@@ -364,6 +364,7 @@ export interface DashboardResponse {
   timezone: string;
   canGoNext: boolean;
   canGoPrev: boolean;
+  isEditable: boolean;
   daily: {
     habits: DailyHabitItem[];
     doneCount: number;
@@ -476,4 +477,162 @@ export async function deleteHydration(id: string): Promise<{ ok: boolean }> {
     },
   });
   return parseJsonOrThrow<{ ok: boolean }>(res, "Could not undo water entry");
+}
+
+export type FoodCategory =
+  | "PROTEIN"
+  | "FRUIT"
+  | "VEGETABLE"
+  | "DAIRY"
+  | "PULSE"
+  | "GRAIN"
+  | "NUTS_SEEDS"
+  | "PREPARED_DISH"
+  | "SUPPLEMENT"
+  | "OTHER";
+
+export type FoodDietType = "VEG" | "EGG" | "NON_VEG";
+export type FoodBasis = "G" | "ML";
+export type NutritionConfidence = "LABEL" | "DATABASE" | "ESTIMATED_RECIPE";
+
+export interface FoodServingItem {
+  id: string;
+  label: string;
+  amountInBasis: number;
+  isDefault: boolean;
+}
+
+export interface FoodListItem {
+  id: string;
+  ownerUserId: string | null;
+  name: string;
+  aliases: string[];
+  category: FoodCategory;
+  dietType: FoodDietType;
+  basis: FoodBasis;
+  requiresCooking: boolean;
+  confidence: NutritionConfidence | null;
+  defaultServing: FoodServingItem | null;
+  per100: { kcal: number | null; protein: number | null };
+  perDefaultServing: { kcal: number | null; protein: number | null };
+}
+
+export interface FoodDetail extends Omit<FoodListItem, "confidence" | "defaultServing" | "per100" | "perDefaultServing"> {
+  notes: string | null;
+  servings: FoodServingItem[];
+  nutrition: {
+    reference: string;
+    confidence: NutritionConfidence;
+    notes: string | null;
+  } | null;
+  nutrients: Array<{
+    id: string;
+    nutrientKey: string;
+    amountPer100: number;
+    nutrient: {
+      key: string;
+      name: string;
+      unit: string;
+      kind: "MACRO" | "MICRO";
+    };
+  }>;
+}
+
+export interface CustomFoodPayload {
+  name: string;
+  aliases?: string[];
+  category: FoodCategory;
+  dietType: FoodDietType;
+  basis: FoodBasis;
+  requiresCooking?: boolean;
+  notes?: string | null;
+  reference?: string;
+  confidence?: NutritionConfidence;
+  nutrients: {
+    kcal: number;
+    protein: number;
+    carbs?: number | null;
+    fat?: number | null;
+    fibre?: number | null;
+    calcium?: number | null;
+    iron?: number | null;
+  };
+  servings: Array<{
+    label: string;
+    amountInBasis: number;
+    isDefault?: boolean;
+  }>;
+}
+
+export async function fetchFoods(params?: {
+  q?: string;
+  category?: FoodCategory;
+  limit?: number;
+}): Promise<{ foods: FoodListItem[] }> {
+  const qs = new URLSearchParams();
+  if (params?.q) qs.set("q", params.q);
+  if (params?.category) qs.set("category", params.category);
+  if (params?.limit) qs.set("limit", String(params.limit));
+  const query = qs.toString();
+  const res = await fetch(`/api/foods${query ? `?${query}` : ""}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ foods: FoodListItem[] }>(res, "Failed to search foods");
+}
+
+export async function fetchFoodDetail(id: string): Promise<{ food: FoodDetail }> {
+  const res = await fetch(`/api/foods/${encodeURIComponent(id)}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ food: FoodDetail }>(res, "Failed to load food details");
+}
+
+export async function createCustomFood(
+  payload: CustomFoodPayload
+): Promise<{ food: FoodDetail }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/foods", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ food: FoodDetail }>(res, "Could not save custom food");
+}
+
+export async function updateCustomFood(
+  id: string,
+  payload: CustomFoodPayload
+): Promise<{ food: FoodDetail }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/foods/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ food: FoodDetail }>(res, "Could not update custom food");
+}
+
+export async function deleteCustomFood(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/foods/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete custom food");
 }

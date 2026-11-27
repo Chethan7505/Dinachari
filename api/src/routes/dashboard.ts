@@ -15,6 +15,7 @@ import {
   PROTEIN_ALTERNATIVES,
   resolveWaterTargetForDate,
   validateEditableDate,
+  validateViewDate,
 } from "../domain/habits.js";
 import type { AppEnv } from "../env.js";
 import { AppError } from "../lib/errors.js";
@@ -98,7 +99,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
         auth.user.id,
         async (tx) => {
           const { timezone, today } = await getUserToday(tx, auth.user.id);
-          const validated = validateEditableDate(requestedDate, today);
+          const validated = validateViewDate(requestedDate, today);
           if (!validated.ok) {
             throw new AppError(400, validated.code, validated.message);
           }
@@ -236,7 +237,8 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
             today,
             timezone,
             canGoNext: date < today,
-            canGoPrev: date > earliestAllowed,
+            canGoPrev: true,
+            isEditable: date >= earliestAllowed,
             daily: {
               habits: dailyHabits,
               doneCount,

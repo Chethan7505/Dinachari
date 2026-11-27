@@ -2,8 +2,6 @@ import {
   Apple,
   Bean,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Droplets,
   Dumbbell,
   Egg,
@@ -23,6 +21,7 @@ import {
   Button,
   Card,
   Chip,
+  DateNavigator,
   EmptyState,
   ProgressBar,
   Sheet,
@@ -296,27 +295,22 @@ export function HomePage({ user }: { user: AuthUser }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label="Previous day"
-            disabled={!data.canGoPrev}
-            onClick={() => setSelectedDate(shiftIsoDate(data.date, -1))}
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label="Next day"
-            disabled={!data.canGoNext}
-            onClick={() => setSelectedDate(shiftIsoDate(data.date, 1))}
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </div>
+        <DateNavigator
+          date={data.date}
+          today={data.today}
+          canGoNext={data.canGoNext}
+          onChange={(nextDate) => setSelectedDate(nextDate)}
+        />
       </div>
+
+      {!data.isEditable && (
+        <div
+          role="status"
+          className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]"
+        >
+          Viewing read-only — days older than 14 days cannot be edited.
+        </div>
+      )}
 
       {/* Segmented daily progress (no combined percentage or health score) */}
       <Card>
@@ -374,9 +368,10 @@ export function HomePage({ user }: { user: AuthUser }) {
                 <button
                   key={habit.key}
                   type="button"
+                  disabled={!data.isEditable}
                   onClick={() => void handleDailyTap(habit)}
                   aria-pressed={habit.done}
-                  className={`flex min-h-[64px] w-full items-center justify-between gap-3 rounded-[var(--radius-card)] border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                  className={`flex min-h-[64px] w-full items-center justify-between gap-3 rounded-[var(--radius-card)] border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-default disabled:opacity-75 ${
                     habit.done
                       ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                       : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-muted)]"
@@ -431,7 +426,7 @@ export function HomePage({ user }: { user: AuthUser }) {
             </div>
           </div>
 
-          {data.hydration.entries.length > 0 && (
+          {data.hydration.entries.length > 0 && data.isEditable && (
             <Button
               variant="ghost"
               size="sm"
@@ -458,6 +453,7 @@ export function HomePage({ user }: { user: AuthUser }) {
               key={ml}
               variant="secondary"
               size="sm"
+              disabled={!data.isEditable}
               onClick={() => void handleAddWater(ml)}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -498,6 +494,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                   <Button
                     variant="secondary"
                     size="sm"
+                    disabled={!data.isEditable}
                     onClick={() => void handleLogWeekly(habit.key, habit.label)}
                     aria-label={`Log ${habit.label}`}
                   >

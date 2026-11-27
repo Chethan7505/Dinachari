@@ -80,6 +80,7 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let habitDefBId = "";
       let habitLogBId = "";
       let hydrationBId = "";
+      let customFoodBId = "";
       const logDate = new Date("2026-11-27T00:00:00.000Z");
 
       const sessionB = await withUserDb(
@@ -132,6 +133,19 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             },
           });
           hydrationBId = hydB.id;
+          const foodB = await tx.food.create({
+            data: {
+              ownerUserId: userB.id,
+              name: `Bob Custom Food ${runId}`,
+              category: "OTHER",
+              dietType: "VEG",
+              basis: "G",
+              servings: {
+                create: [{ label: "100 g", amountInBasis: 100, isDefault: true }],
+              },
+            },
+          });
+          customFoodBId = foodB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -172,6 +186,7 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.habitDefinition.findUnique({ where: { id: habitDefBId } })).toBeNull();
           expect(await tx.habitLog.findUnique({ where: { id: habitLogBId } })).toBeNull();
           expect(await tx.hydrationEntry.findUnique({ where: { id: hydrationBId } })).toBeNull();
+          expect(await tx.food.findUnique({ where: { id: customFoodBId } })).toBeNull();
 
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },

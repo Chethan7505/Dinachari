@@ -75,6 +75,41 @@ enum HabitKind {
   WEEKLY
 }
 
+enum NutrientKind {
+  MACRO
+  MICRO
+}
+
+enum FoodCategory {
+  PROTEIN
+  FRUIT
+  VEGETABLE
+  DAIRY
+  PULSE
+  GRAIN
+  NUTS_SEEDS
+  PREPARED_DISH
+  SUPPLEMENT
+  OTHER
+}
+
+enum FoodDietType {
+  VEG
+  EGG
+  NON_VEG
+}
+
+enum FoodBasis {
+  G
+  ML
+}
+
+enum NutritionConfidence {
+  LABEL
+  DATABASE
+  ESTIMATED_RECIPE
+}
+
 model User {
   id               String            @id @default(uuid()) @db.Uuid
   googleSub        String            @unique @map("google_sub")
@@ -89,6 +124,7 @@ model User {
   habitDefinitions HabitDefinition[]
   habitLogs        HabitLog[]
   hydrationEntries HydrationEntry[]
+  customFoods      Food[]
 
   @@map("users")
 }
@@ -221,4 +257,77 @@ model HydrationEntry {
   @@unique([userId, clientRequestId])
   @@index([userId, logDate])
   @@map("hydration_entries")
+}
+
+model Nutrient {
+  key    String              @id
+  name   String
+  unit   String
+  kind   NutrientKind
+  values FoodNutrientValue[]
+
+  @@map("nutrients")
+}
+
+model Food {
+  id              String              @id @default(uuid()) @db.Uuid
+  ownerUserId     String?             @map("owner_user_id") @db.Uuid
+  name            String
+  aliases         String[]            @default([])
+  category        FoodCategory
+  dietType        FoodDietType        @map("diet_type")
+  basis           FoodBasis
+  requiresCooking Boolean             @default(false) @map("requires_cooking")
+  notes           String?
+  isActive        Boolean             @default(true) @map("is_active")
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner     User?               @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  nutrients FoodNutrientValue[]
+  nutrition FoodNutrition?
+  servings  FoodServing[]
+
+  @@index([ownerUserId, isActive])
+  @@index([category, isActive])
+  @@map("foods")
+}
+
+model FoodNutrientValue {
+  id           String @id @default(uuid()) @db.Uuid
+  foodId       String @map("food_id") @db.Uuid
+  nutrientKey  String @map("nutrient_key")
+  amountPer100 Float  @map("amount_per_100")
+
+  food     Food     @relation(fields: [foodId], references: [id], onDelete: Cascade)
+  nutrient Nutrient @relation(fields: [nutrientKey], references: [key], onDelete: Cascade)
+
+  @@unique([foodId, nutrientKey])
+  @@index([nutrientKey])
+  @@map("food_nutrient_values")
+}
+
+model FoodNutrition {
+  id         String              @id @default(uuid()) @db.Uuid
+  foodId     String              @unique @map("food_id") @db.Uuid
+  reference  String
+  confidence NutritionConfidence
+  notes      String?
+
+  food Food @relation(fields: [foodId], references: [id], onDelete: Cascade)
+
+  @@map("food_nutrition")
+}
+
+model FoodServing {
+  id            String  @id @default(uuid()) @db.Uuid
+  foodId        String  @map("food_id") @db.Uuid
+  label         String
+  amountInBasis Float   @map("amount_in_basis")
+  isDefault     Boolean @default(false) @map("is_default")
+
+  food Food @relation(fields: [foodId], references: [id], onDelete: Cascade)
+
+  @@index([foodId])
+  @@map("food_servings")
 }

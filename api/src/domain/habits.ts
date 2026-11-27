@@ -180,7 +180,7 @@ export type DateValidationResult =
   | { ok: true; date: string }
   | { ok: false; code: "INVALID_DATE" | "FUTURE_DATE" | "DATE_TOO_OLD"; message: string };
 
-export function validateEditableDate(
+export function validateViewDate(
   requestedDate: string | undefined,
   userToday: string
 ): DateValidationResult {
@@ -195,15 +195,24 @@ export function validateEditableDate(
       message: "Future dates cannot be viewed or logged.",
     };
   }
+  return { ok: true, date: target };
+}
+
+export function validateEditableDate(
+  requestedDate: string | undefined,
+  userToday: string
+): DateValidationResult {
+  const viewCheck = validateViewDate(requestedDate, userToday);
+  if (!viewCheck.ok) return viewCheck;
   const earliestAllowed = addDaysToDateString(userToday, -MAX_EDITABLE_DAYS_PAST);
-  if (target < earliestAllowed) {
+  if (viewCheck.date < earliestAllowed) {
     return {
       ok: false,
       code: "DATE_TOO_OLD",
       message: `Dates older than ${MAX_EDITABLE_DAYS_PAST} days cannot be edited.`,
     };
   }
-  return { ok: true, date: target };
+  return viewCheck;
 }
 
 export function getDailyRequiredQuantity(habitKey: string): number {

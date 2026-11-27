@@ -20,6 +20,7 @@ import {
 } from "./lib/api";
 
 const LazyHomePage = lazy(() => import("./pages/HomePage"));
+const LazyFoodsPage = lazy(() => import("./pages/FoodsPage"));
 const LazyOnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
 const LazySettingsPage = lazy(() => import("./pages/SettingsPage"));
 
@@ -199,7 +200,7 @@ function OnboardingRoute() {
   );
 }
 
-function AuthenticatedShellRoute({ view }: { view: "home" | "settings" }) {
+function AuthenticatedShellRoute({ view }: { view: "home" | "foods" | "settings" }) {
   const navigate = useNavigate();
   const [status, setStatus] = useState<"loading" | "ready" | "unauthenticated" | "error">("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -278,6 +279,10 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "settings" }) {
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <LazyHomePage user={user} />
         </Suspense>
+      ) : view === "foods" ? (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <LazyFoodsPage />
+        </Suspense>
       ) : (
         <Suspense fallback={<Skeleton className="h-48 w-full" />}>
           <LazySettingsPage
@@ -298,6 +303,7 @@ export function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/onboarding" element={<OnboardingRoute />} />
         <Route path="/app" element={<AuthenticatedShellRoute view="home" />} />
+        <Route path="/foods" element={<AuthenticatedShellRoute view="foods" />} />
         <Route path="/settings" element={<AuthenticatedShellRoute view="settings" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

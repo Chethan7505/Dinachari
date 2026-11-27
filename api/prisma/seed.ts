@@ -1,10 +1,125 @@
-// Phase 1A seed script: no default user records are seeded.
-// User and UserProfile rows are created dynamically on first Google OIDC login.
+import { PrismaClient } from "@prisma/client";
+import { SEED_FOODS, SEED_NUTRIENTS } from "./seedFoodsData.js";
+
+const prisma = new PrismaClient();
+
 async function main() {
-  console.log("Seed complete: no static records required for Phase 1A.");
+  for (const nutrient of SEED_NUTRIENTS) {
+    await prisma.nutrient.upsert({
+      where: { key: nutrient.key },
+      update: {
+        name: nutrient.name,
+        unit: nutrient.unit,
+        kind: nutrient.kind,
+      },
+      create: nutrient,
+    });
+  }
+
+  let created = 0;
+  let updated = 0;
+
+  for (const item of SEED_FOODS) {
+    const existing = await prisma.food.findFirst({
+      where: {
+        ownerUserId: null,
+        name: item.name,
+      },
+      select: { id: true },
+    });
+
+    const nutrientCreates = Object.entries(item.nutrients).map(
+      ([nutrientKey, amountPer100]) => ({
+        nutrientKey,
+        amountPer100,
+      })
+    );
+
+    if (existing) {
+      await prisma.food.update({
+        where: { id: existing.id },
+        data: {
+          aliases: item.aliases,
+          category: item.category,
+          dietType: item.dietType,
+          basis: item.basis,
+          requiresCooking: item.requiresCooking ?? false,
+          notes: item.notes ?? null,
+          isActive: true,
+          nutrition: {
+            upsert: {
+              update: {
+                reference: item.reference,
+                confidence: item.confidence,
+                notes: item.notes ?? null,
+              },
+              create: {
+                reference: item.reference,
+                confidence: item.confidence,
+                notes: item.notes ?? null,
+              },
+            },
+          },
+          nutrients: {
+            deleteMany: {},
+            create: nutrientCreates,
+          },
+          servings: {
+            deleteMany: {},
+            create: item.servings.map((s) => ({
+              label: s.label,
+              amountInBasis: s.amountInBasis,
+              isDefault: Boolean(s.isDefault),
+            })),
+          },
+        },
+      });
+      updated += 1;
+    } else {
+      await prisma.food.create({
+        data: {
+          ownerUserId: null,
+          name: item.name,
+          aliases: item.aliases,
+          category: item.category,
+          dietType: item.dietType,
+          basis: item.basis,
+          requiresCooking: item.requiresCooking ?? false,
+          notes: item.notes ?? null,
+          isActive: true,
+          nutrition: {
+            create: {
+              reference: item.reference,
+              confidence: item.confidence,
+              notes: item.notes ?? null,
+            },
+          },
+          nutrients: {
+            create: nutrientCreates,
+          },
+          servings: {
+            create: item.servings.map((s) => ({
+              label: s.label,
+              amountInBasis: s.amountInBasis,
+              isDefault: Boolean(s.isDefault),
+            })),
+          },
+        },
+      });
+      created += 1;
+    }
+  }
+
+  console.log(
+    `Seed complete: ${SEED_NUTRIENTS.length} nutrients, ${created} foods created, ${updated} foods updated.`
+  );
 }
 
-main().catch((err) => {
-  console.error("Seed failed:", err);
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error("Seed failed:", err);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

@@ -75,3 +75,16 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 - **Timezone & date window:** Server computes the user's `today` using `UserProfile.timezone` (default `Asia/Kolkata`) via `Intl.DateTimeFormat` and restricts dashboard viewing/editing to `[today - 14 days, today]`.
 - **Historical water targets:** `GET /api/dashboard?date=YYYY-MM-DD` resolves `WATER_ML` from the latest `NutritionTarget` row whose `effectiveFrom` local date is `<= date`, preserving historical targets when a user updates their water goal.
 - **No combined health score:** Daily progress displays `"X of Y done"` with a segmented bar (one segment per habit).
+
+## 6. Shared Nutrition Database & Custom Foods (Phase 2A)
+
+- **No new dependencies:** Search ranking, nutrient unit conversion, and `DateNavigator` reuse existing packages (`zod`, `lucide-react`, Prisma, React).
+- **Schema & RLS design:**
+  - `nutrients` is a read-only lookup table (`SELECT` only for `app_user`).
+  - `foods` supports shared foods (`owner_user_id IS NULL`) and user-owned custom foods (`owner_user_id = user_id`). RLS permits `app_user` to `SELECT` shared + own foods, and `INSERT/UPDATE/DELETE` only rows where `owner_user_id = current_user_id`. Child tables (`food_nutrient_values`, `food_nutrition`, `food_servings`) inherit the same ownership rules via `EXISTS (...)` RLS policies.
+  - Missing `food_nutrient_values` rows represent **unknown** (`null`), never `0`. `sumNutrients()` reports `missingCounts` per nutrient so the UI can flag incomplete data honestly.
+- **Data Sources & Licences:**
+  - **USDA FoodData Central** ([https://fdc.nal.usda.gov/](https://fdc.nal.usda.gov/)): **CC0 1.0 Universal (Public Domain)** — permits copying, modifying, and building products with no permission required. Used for single-ingredient foods (eggs, chicken, fish, milk, curd, paneer, fruits, vegetables, pulses, grains, nuts/seeds).
+  - **Indian Nutrient Databank (INDB)** ([https://www.anuvaad.org.in/](https://www.anuvaad.org.in/), *Current Developments in Nutrition*, 2024): **CC BY 4.0** — permits sharing and adapting with attribution. Used alongside standard home-style PG recipe estimates (`confidence = ESTIMATED_RECIPE`) for prepared South Indian dishes (idli, dosa, sambar, bele saru, upma, baths, palya, curries).
+  - **ICMR-NIN IFCT 2017** was **not** copied because its copyright statement prohibits storing or reproducing its tables in an electronic format to create a product without prior written permission.
+- **Food safety:** Raw sprouts are excluded from the shared seed; only cooked green gram sprouts are included.

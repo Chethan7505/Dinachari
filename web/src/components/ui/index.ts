@@ -1,6 +1,7 @@
 export { Button, type ButtonProps } from "./Button";
 export { Card, type CardProps } from "./Card";
 export { Chip, type ChipProps } from "./Chip";
+export { DateNavigator, type DateNavigatorProps } from "./DateNavigator";
 export { Badge, ProgressBar, type BadgeProps, type ProgressBarProps } from "./Display";
 export {
   DateField,

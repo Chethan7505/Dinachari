@@ -1,4 +1,4 @@
-import { Home, LogOut, Settings, User as UserIcon } from "lucide-react";
+import { Home, LogOut, Settings, User as UserIcon, Utensils } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import type { AuthUser } from "../lib/api";
@@ -12,6 +12,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { to: "/app", label: "Home", icon: Home },
+  { to: "/foods", label: "Foods", icon: Utensils },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -158,7 +159,10 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
           aria-label="Mobile navigation"
           className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs md:hidden"
         >
-          <div className="grid grid-cols-2">
+          <div
+            className="grid"
+            style={{ gridTemplateColumns: `repeat(${NAV_ITEMS.length}, minmax(0, 1fr))` }}
+          >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               return (
