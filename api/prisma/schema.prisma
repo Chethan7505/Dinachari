@@ -108,6 +108,36 @@ enum WorkoutStatus {
   CANCELLED
 }
 
+enum ReminderType {
+  DAILY_LOG_REVIEW
+  BREAKFAST_LOG
+  LUNCH_LOG
+  DINNER_LOG
+  WATER_INTAKE
+  SUPPLEMENT
+  WORKOUT
+  WEIGHT_RECORDING
+  SLEEP_LOG
+  CUSTOM
+}
+
+enum ReminderFrequency {
+  DAILY
+  WEEKDAYS
+  WEEKENDS
+  CUSTOM
+}
+
+enum DeliveryStatus {
+  SENT
+  SKIPPED_REVIEWED
+  SKIPPED_QUIET_HOURS
+  SKIPPED_DISABLED
+  SKIPPED_NO_SUBSCRIPTION
+  FAILED_RETRYABLE
+  FAILED_PERMANENT
+}
+
 enum MealType {
   BREAKFAST
   LUNCH
@@ -210,6 +240,11 @@ model User {
   customExercises  Exercise[]
   workoutSessions  WorkoutSession[]
   workoutTemplates WorkoutTemplate[]
+  notificationPreference NotificationPreference?
+  pushSubscriptions      PushSubscription[]
+  reminderSchedules      ReminderSchedule[]
+  notificationDeliveries NotificationDelivery[]
+  dailyReviews           DailyReview[]
 
   @@map("users")
 }
@@ -821,4 +856,104 @@ model WorkoutTemplateExercise {
 
   @@index([templateId])
   @@map("workout_template_exercises")
+}
+
+// --- Notifications & Reminders (Phase 4) -------------------------------------
+
+model NotificationPreference {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @unique @map("user_id") @db.Uuid
+  pushEnabled        Boolean  @default(false) @map("push_enabled")
+  dailyReviewEnabled Boolean  @default(true) @map("daily_review_enabled")
+  dailyReviewTime    String   @default("20:45") @map("daily_review_time")
+  timezone           String   @default("Asia/Kolkata")
+  quietHoursStart    String?  @map("quiet_hours_start")
+  quietHoursEnd      String?  @map("quiet_hours_end")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model PushSubscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  userAgent     String?   @map("user_agent")
+  deviceLabel   String?   @map("device_label")
+  isActive      Boolean   @default(true) @map("is_active")
+  lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@index([userId, isActive])
+  @@map("push_subscriptions")
+}
+
+model ReminderSchedule {
+  id            String            @id @default(uuid()) @db.Uuid
+  userId        String            @map("user_id") @db.Uuid
+  type          ReminderType
+  title         String
+  message       String
+  targetRoute   String            @default("/app") @map("target_route")
+  scheduledTime String            @default("20:45") @map("scheduled_time")
+  frequency     ReminderFrequency @default(DAILY)
+  weekdays      Int[]             @default([])
+  timezone      String            @default("Asia/Kolkata")
+  enabled       Boolean           @default(true)
+  isCustom      Boolean           @default(false) @map("is_custom")
+  deletedAt     DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@index([userId, enabled])
+  @@map("reminder_schedules")
+}
+
+model NotificationDelivery {
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String         @map("user_id") @db.Uuid
+  reminderId     String         @map("reminder_id") @db.Uuid
+  subscriptionId String?        @map("subscription_id") @db.Uuid
+  logDate        DateTime       @map("log_date") @db.Date
+  scheduledTime  String         @map("scheduled_time")
+  dispatchedAt   DateTime       @default(now()) @map("dispatched_at") @db.Timestamptz(6)
+  status         DeliveryStatus
+  errorCode      String?        @map("error_code")
+  retryCount     Int            @default(0) @map("retry_count")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reminder     ReminderSchedule  @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+  subscription PushSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, logDate])
+  @@index([userId, reminderId, logDate])
+  @@map("notification_deliveries")
+}
+
+model DailyReview {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  logDate     DateTime @map("log_date") @db.Date
+  completedAt DateTime @default(now()) @map("completed_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, logDate])
+  @@index([userId, logDate])
+  @@map("daily_reviews")
 }

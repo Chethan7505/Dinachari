@@ -111,3 +111,16 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 - **Workout habit reconciliation:** Completed `STRENGTH` sessions (`WorkoutSession.category = 'STRENGTH' && status = 'COMPLETED'`) create a single derived `HabitLog` (`habitKey = 'strength_training'`, `source = 'SYSTEM'`, `sourceRecordId = session.id`), regardless of how many exercises/sets the workout contains. Editing, changing category away from `STRENGTH`, marking incomplete/cancelled, or deleting removes/updates the derived `HabitLog`. `aggregateHabitQuantitiesByDate` prevents double-counting with manual taps on the same date.
 - **Offline queue:** Added a lightweight `localStorage` outbox (`web/src/lib/offlineQueue.ts`) for offline supplement intake and workout logging, relying on `clientRequestId` idempotency so reconnection sync never creates duplicates.
 - **Zero-cost dependencies:** No new packages or paid services were added in Phase 3B.
+
+## Phase 4 — Notifications, Daily Reminders & Scheduler
+
+- **Web Push library:** Added `web-push` (BSD-3-Clause, free, no paid service) and `@types/web-push` in `api/` for VAPID-authenticated Web Push delivery.
+- **Vercel Hobby Cron verification (verified 2026-11-27):**
+  - Legacy Vercel Cron Jobs on Hobby are limited to **once per day** (`https://vercel.com/docs/cron-jobs/usage-and-pricing`) and run in **UTC** with hour-level jitter.
+  - `20:45 Asia/Kolkata` (`UTC+05:30`, no DST) maps to `15:15 UTC`, configured in `vercel.json` as `"schedule": "15 15 * * *"` hitting `/api/internal/cron/dispatch-reminders` with `Authorization: Bearer $CRON_SECRET`.
+  - Limitation: A once-daily Hobby cron reliably supports the primary `20:45 Asia/Kolkata` reminder (subject to Vercel Hobby's hour-level execution window), but cannot guarantee arbitrary per-user local times across other timezones. The `ReminderScheduler` interface (`VercelCronTrigger`, `ManualDevelopmentTrigger`, `FutureSelfHostedTrigger`) keeps the trigger swappable.
+- **Web Push & Service Worker references (verified 2026-11-27):**
+  - MDN Push API (`https://developer.mozilla.org/en-US/docs/Web/API/Push_API`)
+  - MDN Notifications API (`https://developer.mozilla.org/en-US/docs/Web/API/Notifications_API`)
+  - MDN Service Worker `push` & `notificationclick` (`https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerGlobalScope/push_event`)
+- **Daily review suppression & dedupe:** `DailyReview` tracks explicit user completion (`"Today's data reviewed"`). When completed for `logDate`, `DAILY_LOG_REVIEW` is suppressed (`SKIPPED_REVIEWED`). `NotificationDelivery` prevents duplicate dispatches per `(userId, reminderId, logDate)` while supporting multiple device subscriptions per user. HTTP 404/410 responses from push services deactivate expired subscriptions.

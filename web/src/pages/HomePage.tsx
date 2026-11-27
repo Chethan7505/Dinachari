@@ -17,7 +17,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { LogMealSheet } from "../components/LogMealSheet";
 import { LogWorkoutSheet } from "../components/LogWorkoutSheet";
 import {
@@ -36,6 +36,7 @@ import {
   createSupplementIntake,
   deleteHabitLog,
   deleteHydration,
+  fetchDailyReview,
   fetchDashboard,
   fetchHealthSummary,
   fetchMeals,
@@ -43,9 +44,11 @@ import {
   fetchWorkoutsDashboard,
   logHabit,
   logHydration,
+  setDailyReview,
   WORKOUT_CATEGORY_LABELS,
   type AuthUser,
   type DailyHabitItem,
+  type DailyReviewResponse,
   type DashboardResponse,
   type HealthSummaryResponse,
   type MealsDayResponse,
@@ -86,12 +89,17 @@ function shortWeekday(isoDate: string): string {
 }
 
 export function HomePage({ user }: { user: AuthUser }) {
+  const [searchParams] = useSearchParams();
+  const highlightChecklist = searchParams.get("highlight") === "checklist";
+
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [mealsData, setMealsData] = useState<MealsDayResponse | null>(null);
   const [healthSummary, setHealthSummary] = useState<HealthSummaryResponse | null>(null);
   const [suppsDash, setSuppsDash] = useState<SupplementsDashboardResponse | null>(null);
   const [workoutsDash, setWorkoutsDash] = useState<WorkoutsDashboardResponse | null>(null);
+  const [dailyReview, setDailyReviewState] = useState<DailyReviewResponse | null>(null);
+  const [togglingReview, setTogglingReview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,18 +126,20 @@ export function HomePage({ user }: { user: AuthUser }) {
     setLoading(true);
     setError(null);
     try {
-      const [res, mealsRes, healthRes, suppsRes, workoutsRes] = await Promise.all([
+      const [res, mealsRes, healthRes, suppsRes, workoutsRes, reviewRes] = await Promise.all([
         fetchDashboard(date),
         fetchMeals(date).catch(() => null),
         fetchHealthSummary(date).catch(() => null),
         fetchSupplementsDashboard(date).catch(() => null),
         fetchWorkoutsDashboard(date).catch(() => null),
+        fetchDailyReview(date).catch(() => null),
       ]);
       setData(res);
       setMealsData(mealsRes);
       setHealthSummary(healthRes);
       setSuppsDash(suppsRes);
       setWorkoutsDash(workoutsRes);
+      setDailyReviewState(reviewRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your dashboard");
     } finally {
@@ -343,7 +353,7 @@ export function HomePage({ user }: { user: AuthUser }) {
       )}
 
       {/* Segmented daily progress (no combined percentage or health score) */}
-      <Card>
+      <Card className={highlightChecklist ? "ring-2 ring-[var(--accent)]" : ""}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-semibold">Today&apos;s progress</h2>
           <span className="text-sm font-semibold text-[var(--accent-ink)]">
@@ -368,6 +378,55 @@ export function HomePage({ user }: { user: AuthUser }) {
             />
           ))}
         </div>
+
+        {/* Daily review completion */}
+        {dailyReview && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 text-xs">
+            {dailyReview.completed ? (
+              <>
+                <span className="font-medium text-[var(--accent-ink)]">
+                  Today&apos;s records reviewed.
+                </span>
+                {data.isEditable && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={togglingReview}
+                    onClick={() => {
+                      setTogglingReview(true);
+                      void setDailyReview(false, data.date)
+                        .then(() => loadDashboard(data.date))
+                        .finally(() => setTogglingReview(false));
+                    }}
+                  >
+                    Reopen
+                  </Button>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="text-[var(--text-secondary)]">
+                  Daily review · Have you updated today&apos;s records?
+                </span>
+                {data.isEditable && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={togglingReview}
+                    onClick={() => {
+                      setTogglingReview(true);
+                      void setDailyReview(true, data.date)
+                        .then(() => loadDashboard(data.date))
+                        .finally(() => setTogglingReview(false));
+                    }}
+                  >
+                    Today&apos;s data reviewed
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </Card>
 
       {/* Nutrition summary + Log a meal */}

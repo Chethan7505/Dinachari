@@ -1,0 +1,546 @@
+import { Bell, BellOff, Edit2, Plus, Send, Smartphone, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  createPushSubscription,
+  createReminder,
+  deletePushSubscription,
+  deleteReminder,
+  DELIVERY_STATUS_LABELS,
+  fetchNotificationHistory,
+  fetchNotificationPreferences,
+  fetchNotificationPublicKey,
+  fetchPushSubscriptions,
+  fetchReminders,
+  REMINDER_FREQUENCY_LABELS,
+  sendTestNotification,
+  updateNotificationPreferences,
+  updateReminder,
+  type NotificationHistoryRecord,
+  type NotificationPreferenceRecord,
+  type PushSubscriptionRecord,
+  type ReminderFrequency,
+  type ReminderScheduleRecord,
+} from "../lib/api";
+import { getBrowserPermissionState, subscribeCurrentBrowser } from "../lib/notifications";
+import { Badge, Button, Card, Chip, SelectField, Sheet, Skeleton, TextField } from "./ui";
+
+const WEEKDAYS = [
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+  { value: 0, label: "Sun" },
+];
+
+export function NotificationSettingsSection() {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const [vapidConfigured, setVapidConfigured] = useState(false);
+  const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
+  const [permissionState, setPermissionState] = useState(() => getBrowserPermissionState());
+
+  const [pref, setPref] = useState<NotificationPreferenceRecord | null>(null);
+  const [subscriptions, setSubscriptions] = useState<PushSubscriptionRecord[]>([]);
+  const [reminders, setReminders] = useState<ReminderScheduleRecord[]>([]);
+  const [history, setHistory] = useState<NotificationHistoryRecord[]>([]);
+
+  const [subscribing, setSubscribing] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
+
+  // Quiet hours edit
+  const [quietStart, setQuietStart] = useState("");
+  const [quietEnd, setQuietEnd] = useState("");
+
+  // Reminder sheet
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingReminder, setEditingReminder] = useState<ReminderScheduleRecord | null>(null);
+  const [remTitle, setRemTitle] = useState("");
+  const [remMessage, setRemMessage] = useState("");
+  const [remTime, setRemTime] = useState("20:45");
+  const [remFreq, setRemFreq] = useState<ReminderFrequency>("DAILY");
+  const [remWeekdays, setRemWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [remEnabled, setRemEnabled] = useState(true);
+  const [savingRem, setSavingRem] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [keyRes, prefRes, subsRes, remRes, histRes] = await Promise.all([
+        fetchNotificationPublicKey(),
+        fetchNotificationPreferences(),
+        fetchPushSubscriptions(),
+        fetchReminders(),
+        fetchNotificationHistory(),
+      ]);
+      setVapidConfigured(keyRes.configured);
+      setVapidPublicKey(keyRes.publicKey);
+      setPref(prefRes.preference);
+      setQuietStart(prefRes.preference.quietHoursStart ?? "");
+      setQuietEnd(prefRes.preference.quietHoursEnd ?? "");
+      setSubscriptions(subsRes.subscriptions);
+      setReminders(remRes.reminders);
+      setHistory(histRes.history);
+      setPermissionState(getBrowserPermissionState());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load notification settings");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  async function handleEnableNotifications() {
+    setError(null);
+    setStatusMsg(null);
+    if (!vapidConfigured || !vapidPublicKey) {
+      setError("Server push keys (VAPID) are not configured yet. In-app reminders remain active.");
+      return;
+    }
+    setSubscribing(true);
+    try {
+      const subPayload = await subscribeCurrentBrowser(vapidPublicKey);
+      await createPushSubscription(subPayload);
+      setStatusMsg("Notifications enabled for this device.");
+      await loadAll();
+    } catch (err) {
+      setPermissionState(getBrowserPermissionState());
+      setError(err instanceof Error ? err.message : "Could not enable notifications");
+    } finally {
+      setSubscribing(false);
+    }
+  }
+
+  async function handleSendTest() {
+    setError(null);
+    setStatusMsg(null);
+    setSendingTest(true);
+    try {
+      const res = await sendTestNotification();
+      setStatusMsg(`Test notification dispatched to ${res.sent} device(s).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send test notification");
+    } finally {
+      setSendingTest(false);
+    }
+  }
+
+  async function handleSaveQuietHours() {
+    setError(null);
+    try {
+      await updateNotificationPreferences({
+        quietHoursStart: quietStart.trim() || null,
+        quietHoursEnd: quietEnd.trim() || null,
+      });
+      setStatusMsg("Quiet hours saved.");
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save quiet hours");
+    }
+  }
+
+  function openReminderEditor(rem: ReminderScheduleRecord | null) {
+    setEditingReminder(rem);
+    if (rem) {
+      setRemTitle(rem.title);
+      setRemMessage(rem.message);
+      setRemTime(rem.scheduledTime);
+      setRemFreq(rem.frequency);
+      setRemWeekdays(rem.weekdays);
+      setRemEnabled(rem.enabled);
+    } else {
+      setRemTitle("");
+      setRemMessage("");
+      setRemTime("20:45");
+      setRemFreq("DAILY");
+      setRemWeekdays([1, 2, 3, 4, 5]);
+      setRemEnabled(true);
+    }
+    setSheetOpen(true);
+  }
+
+  async function handleSaveReminder() {
+    if (!remTitle.trim() || !remMessage.trim()) {
+      setError("Reminder title and message are required.");
+      return;
+    }
+    setSavingRem(true);
+    setError(null);
+    try {
+      if (editingReminder) {
+        await updateReminder(editingReminder.id, {
+          title: remTitle.trim(),
+          message: remMessage.trim(),
+          scheduledTime: remTime,
+          frequency: remFreq,
+          weekdays: remFreq === "CUSTOM" ? remWeekdays : [],
+          enabled: remEnabled,
+        });
+      } else {
+        await createReminder({
+          type: "CUSTOM",
+          title: remTitle.trim(),
+          message: remMessage.trim(),
+          scheduledTime: remTime,
+          frequency: remFreq,
+          weekdays: remFreq === "CUSTOM" ? remWeekdays : [],
+          enabled: remEnabled,
+        });
+      }
+      setSheetOpen(false);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save reminder");
+    } finally {
+      setSavingRem(false);
+    }
+  }
+
+  if (loading && !pref) {
+    return (
+      <Card>
+        <Skeleton className="h-6 w-1/3" />
+        <Skeleton className="mt-3 h-24 w-full" />
+      </Card>
+    );
+  }
+
+  const permissionBadge =
+    permissionState === "unavailable"
+      ? { label: "Unavailable in this browser", tone: "neutral" as const }
+      : permissionState === "denied"
+        ? { label: "Permission denied", tone: "amber" as const }
+        : subscriptions.length > 0 && pref?.pushEnabled
+          ? { label: "Subscription active", tone: "accent" as const }
+          : permissionState === "granted"
+            ? { label: "Permission granted", tone: "neutral" as const }
+            : { label: "Not enabled", tone: "neutral" as const };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold">Notifications &amp; Daily Reminders</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Daily data-entry reminder at 20:45 ({pref?.timezone ?? "Asia/Kolkata"}).
+            </p>
+          </div>
+          <Badge tone={permissionBadge.tone}>{permissionBadge.label}</Badge>
+        </div>
+
+        {permissionState === "denied" && (
+          <p className="mt-3 rounded-[var(--radius-control)] bg-[var(--amber-soft)] px-3 py-2 text-xs text-[var(--amber-ink)]">
+            Notifications are blocked in your browser settings. To re-enable, allow notifications for this site in your browser&apos;s site permissions, then tap Enable notifications below.
+          </p>
+        )}
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {permissionState !== "unavailable" && permissionState !== "denied" && (
+            <Button
+              size="sm"
+              onClick={() => void handleEnableNotifications()}
+              disabled={subscribing}
+            >
+              <Bell className="h-4 w-4" aria-hidden="true" />
+              {subscribing
+                ? "Enabling..."
+                : subscriptions.length > 0
+                  ? "Subscribe this device"
+                  : "Enable notifications"}
+            </Button>
+          )}
+
+          {pref?.pushEnabled && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                void updateNotificationPreferences({ pushEnabled: false }).then(loadAll)
+              }
+            >
+              <BellOff className="h-4 w-4" aria-hidden="true" />
+              Pause push
+            </Button>
+          )}
+
+          {!pref?.pushEnabled && subscriptions.length > 0 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                void updateNotificationPreferences({ pushEnabled: true }).then(loadAll)
+              }
+            >
+              Resume push
+            </Button>
+          )}
+
+          {subscriptions.length > 0 && vapidConfigured && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={sendingTest}
+              onClick={() => void handleSendTest()}
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              {sendingTest ? "Sending..." : "Send test notification"}
+            </Button>
+          )}
+        </div>
+
+        {error && (
+          <p role="alert" className="mt-3 text-xs text-[var(--danger)]">
+            {error}
+          </p>
+        )}
+        {statusMsg && (
+          <p role="status" className="mt-3 text-xs text-[var(--accent-ink)]">
+            {statusMsg}
+          </p>
+        )}
+
+        {/* Subscribed devices */}
+        {subscriptions.length > 0 && (
+          <div className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              Subscribed devices
+            </h3>
+            <ul className="space-y-1.5 text-xs">
+              {subscriptions.map((sub) => (
+                <li
+                  key={sub.id}
+                  className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] px-3 py-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <Smartphone className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
+                    <span className="font-medium">{sub.deviceLabel || "Web browser"}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void deletePushSubscription(sub.id).then(loadAll)}
+                    aria-label="Remove device subscription"
+                    className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Quiet hours */}
+        <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            Quiet hours (optional)
+          </h3>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <div>
+              <label htmlFor="qh-start" className="block text-xs text-[var(--text-secondary)]">
+                Start
+              </label>
+              <input
+                id="qh-start"
+                type="time"
+                value={quietStart}
+                onChange={(e) => setQuietStart(e.target.value)}
+                className="mt-1 min-h-[40px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs"
+              />
+            </div>
+            <div>
+              <label htmlFor="qh-end" className="block text-xs text-[var(--text-secondary)]">
+                End
+              </label>
+              <input
+                id="qh-end"
+                type="time"
+                value={quietEnd}
+                onChange={(e) => setQuietEnd(e.target.value)}
+                className="mt-1 min-h-[40px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs"
+              />
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => void handleSaveQuietHours()}>
+              Save quiet hours
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Reminder schedules */}
+      <Card>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Reminder schedules</h2>
+          <Button size="sm" variant="secondary" onClick={() => openReminderEditor(null)}>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add reminder
+          </Button>
+        </div>
+
+        <ul className="mt-3 divide-y divide-[var(--border-subtle)]">
+          {reminders.map((rem) => (
+            <li key={rem.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold">{rem.title}</span>
+                  <Badge tone={rem.enabled ? "accent" : "neutral"}>
+                    {rem.enabled ? "Enabled" : "Disabled"}
+                  </Badge>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {rem.scheduledTime} · {REMINDER_FREQUENCY_LABELS[rem.frequency]} ({rem.timezone})
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    void updateReminder(rem.id, { enabled: !rem.enabled }).then(loadAll)
+                  }
+                >
+                  {rem.enabled ? "Disable" : "Enable"}
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => openReminderEditor(rem)}
+                  aria-label={`Edit ${rem.title}`}
+                  className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)]"
+                >
+                  <Edit2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+                {rem.isCustom && (
+                  <button
+                    type="button"
+                    onClick={() => void deleteReminder(rem.id).then(loadAll)}
+                    aria-label={`Delete ${rem.title}`}
+                    className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      {/* Delivery history */}
+      {history.length > 0 && (
+        <Card>
+          <h2 className="mb-2 text-base font-semibold">Recent reminder history</h2>
+          <ul className="divide-y divide-[var(--border-subtle)] text-xs">
+            {history.slice(0, 10).map((item) => (
+              <li key={item.id} className="flex items-center justify-between gap-2 py-2">
+                <div>
+                  <span className="font-medium text-[var(--text-primary)]">{item.reminderTitle}</span>
+                  <span className="ml-2 text-[var(--text-secondary)]">{item.logDate}</span>
+                </div>
+                <Badge tone={item.status === "SENT" ? "accent" : "neutral"}>
+                  {DELIVERY_STATUS_LABELS[item.status]}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {/* Reminder editor sheet */}
+      <Sheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title={editingReminder ? "Edit reminder" : "New reminder"}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSheetOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void handleSaveReminder()} disabled={savingRem}>
+              {savingRem ? "Saving..." : "Save reminder"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <TextField
+            id="rem-title"
+            label="Title"
+            value={remTitle}
+            onChange={(e) => setRemTitle(e.target.value)}
+            placeholder="Time for your daily check-in!"
+          />
+          <TextField
+            id="rem-msg"
+            label="Message"
+            value={remMessage}
+            onChange={(e) => setRemMessage(e.target.value)}
+            placeholder="Update your meals, water, and activity records."
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="rem-time" className="block text-sm font-medium">
+                Local time
+              </label>
+              <input
+                id="rem-time"
+                type="time"
+                value={remTime}
+                onChange={(e) => setRemTime(e.target.value)}
+                className="mt-1.5 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm"
+              />
+            </div>
+            <SelectField
+              id="rem-freq"
+              label="Frequency"
+              value={remFreq}
+              onChange={(e) => setRemFreq(e.target.value as ReminderFrequency)}
+            >
+              {(Object.keys(REMINDER_FREQUENCY_LABELS) as ReminderFrequency[]).map((f) => (
+                <option key={f} value={f}>
+                  {REMINDER_FREQUENCY_LABELS[f]}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+
+          {remFreq === "CUSTOM" && (
+            <div className="flex flex-wrap gap-1.5">
+              {WEEKDAYS.map((w) => (
+                <Chip
+                  key={w.value}
+                  selected={remWeekdays.includes(w.value)}
+                  onClick={() =>
+                    setRemWeekdays((prev) =>
+                      prev.includes(w.value)
+                        ? prev.filter((d) => d !== w.value)
+                        : [...prev, w.value]
+                    )
+                  }
+                >
+                  {w.label}
+                </Chip>
+              ))}
+            </div>
+          )}
+
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={remEnabled}
+              onChange={(e) => setRemEnabled(e.target.checked)}
+              className="h-4 w-4 accent-[var(--accent)]"
+            />
+            Enabled
+          </label>
+        </div>
+      </Sheet>
+    </div>
+  );
+}

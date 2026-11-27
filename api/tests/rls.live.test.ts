@@ -91,6 +91,8 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let checkinBId = "";
       let supplementBId = "";
       let workoutBId = "";
+      let reminderBId = "";
+      let reviewBId = "";
       const logDate = new Date("2026-11-27T00:00:00.000Z");
 
       const sessionB = await withUserDb(
@@ -261,6 +263,19 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             },
           });
           workoutBId = wkB.id;
+          const remB = await tx.reminderSchedule.create({
+            data: {
+              userId: userB.id,
+              type: "DAILY_LOG_REVIEW",
+              title: "Bob Reminder",
+              message: "Check in",
+            },
+          });
+          reminderBId = remB.id;
+          const revB = await tx.dailyReview.create({
+            data: { userId: userB.id, logDate },
+          });
+          reviewBId = revB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -312,6 +327,8 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.dailyCheckin.findUnique({ where: { id: checkinBId } })).toBeNull();
           expect(await tx.supplement.findUnique({ where: { id: supplementBId } })).toBeNull();
           expect(await tx.workoutSession.findUnique({ where: { id: workoutBId } })).toBeNull();
+          expect(await tx.reminderSchedule.findUnique({ where: { id: reminderBId } })).toBeNull();
+          expect(await tx.dailyReview.findUnique({ where: { id: reviewBId } })).toBeNull();
 
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },

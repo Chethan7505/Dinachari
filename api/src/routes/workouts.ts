@@ -557,17 +557,54 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
           const editCheck = validateEditableDate(logDateStr, today);
           if (!editCheck.ok) throw new AppError(400, editCheck.code, editCheck.message);
 
+          const exIdMap = new Map<string, string>();
           if (body.data.exercises.length > 0) {
             const exIds = [...new Set(body.data.exercises.map((e) => e.exerciseId))];
             const foundEx = await tx.exercise.findMany({
               where: { id: { in: exIds }, isActive: true },
               select: { id: true },
             });
-            const foundSet = new Set(foundEx.map((e) => e.id));
+            for (const e of foundEx) {
+              exIdMap.set(e.id, e.id);
+            }
+
             for (const eid of exIds) {
-              if (!foundSet.has(eid)) {
-                throw new AppError(422, "EXERCISE_NOT_FOUND", `Exercise ${eid} not found`);
+              if (exIdMap.has(eid)) continue;
+
+              // Resolve fallback unseeded default exercise IDs (00000000-0000-4000-8000-000000000001..9)
+              const fallbackMatch = /^00000000-0000-4000-8000-00000000000(\d)$/.exec(eid);
+              if (fallbackMatch) {
+                const idx = Number(fallbackMatch[1]) - 1;
+                const defEx = DEFAULT_EXERCISES[idx];
+                if (defEx) {
+                  const existingByName = await tx.exercise.findFirst({
+                    where: { name: defEx.name, isActive: true },
+                    select: { id: true },
+                  });
+                  if (existingByName) {
+                    exIdMap.set(eid, existingByName.id);
+                    continue;
+                  }
+                  const createdEx = await tx.exercise.create({
+                    data: {
+                      ownerUserId: userId,
+                      name: defEx.name,
+                      category: defEx.category,
+                      muscleGroup: defEx.muscleGroup,
+                      equipment: defEx.equipment,
+                      description: defEx.description,
+                      metricType: defEx.metricType,
+                      isCustom: false,
+                      isActive: true,
+                    },
+                    select: { id: true },
+                  });
+                  exIdMap.set(eid, createdEx.id);
+                  continue;
+                }
               }
+
+              throw new AppError(422, "EXERCISE_NOT_FOUND", `Exercise ${eid} not found`);
             }
           }
 
@@ -588,7 +625,7 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
               clientRequestId: body.data.clientRequestId,
               exercises: {
                 create: body.data.exercises.map((ex, idx) => ({
-                  exerciseId: ex.exerciseId,
+                  exerciseId: exIdMap.get(ex.exerciseId) ?? ex.exerciseId,
                   sortOrder: idx,
                   notes: ex.notes ?? null,
                   sets: {

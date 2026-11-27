@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { NotificationSettingsSection } from "../components/NotificationSettingsSection";
 import { ThemeSelector } from "../components/ThemeToggle";
 import { Badge, Button, Card, EmptyState, NumberField, Skeleton } from "../components/ui";
 import {
@@ -207,7 +208,10 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
         )}
       </Card>
 
-      {/* Section 2: Appearance */}
+      {/* Section 2: Notifications & Reminders */}
+      <NotificationSettingsSection />
+
+      {/* Section 3: Appearance */}
       <Card>
         <h2 className="text-base font-semibold">Appearance</h2>
         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">

@@ -1978,3 +1978,319 @@ export async function fetchExerciseProgression(
     "Failed to load exercise progression"
   );
 }
+
+// ─── Notifications, Reminders & Daily Review (Phase 4) ────────────────────────
+
+export type ReminderType =
+  | "DAILY_LOG_REVIEW"
+  | "BREAKFAST_LOG"
+  | "LUNCH_LOG"
+  | "DINNER_LOG"
+  | "WATER_INTAKE"
+  | "SUPPLEMENT"
+  | "WORKOUT"
+  | "WEIGHT_RECORDING"
+  | "SLEEP_LOG"
+  | "CUSTOM";
+
+export type ReminderFrequency = "DAILY" | "WEEKDAYS" | "WEEKENDS" | "CUSTOM";
+
+export type DeliveryStatus =
+  | "SENT"
+  | "SKIPPED_REVIEWED"
+  | "SKIPPED_QUIET_HOURS"
+  | "SKIPPED_DISABLED"
+  | "SKIPPED_NO_SUBSCRIPTION"
+  | "FAILED_RETRYABLE"
+  | "FAILED_PERMANENT";
+
+export const REMINDER_FREQUENCY_LABELS: Record<ReminderFrequency, string> = {
+  DAILY: "Daily",
+  WEEKDAYS: "Weekdays",
+  WEEKENDS: "Weekends",
+  CUSTOM: "Custom days",
+};
+
+export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
+  SENT: "Sent",
+  SKIPPED_REVIEWED: "Skipped - already reviewed",
+  SKIPPED_QUIET_HOURS: "Skipped - quiet hours",
+  SKIPPED_DISABLED: "Skipped - disabled",
+  SKIPPED_NO_SUBSCRIPTION: "Skipped - no device subscribed",
+  FAILED_RETRYABLE: "Delivery failed (temporary)",
+  FAILED_PERMANENT: "Device subscription expired",
+};
+
+export interface NotificationPreferenceRecord {
+  id: string;
+  pushEnabled: boolean;
+  dailyReviewEnabled: boolean;
+  dailyReviewTime: string;
+  timezone: string;
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  deviceLabel: string | null;
+  userAgent: string | null;
+  isActive: boolean;
+  lastSuccessAt: string | null;
+  createdAt: string;
+}
+
+export interface ReminderScheduleRecord {
+  id: string;
+  type: ReminderType;
+  title: string;
+  message: string;
+  targetRoute: string;
+  scheduledTime: string;
+  frequency: ReminderFrequency;
+  weekdays: number[];
+  timezone: string;
+  enabled: boolean;
+  isCustom: boolean;
+}
+
+export interface NotificationHistoryRecord {
+  id: string;
+  logDate: string;
+  reminderTitle: string;
+  status: DeliveryStatus;
+  dispatchedAt: string;
+}
+
+export interface DailyReviewResponse {
+  date: string;
+  today: string;
+  completed: boolean;
+  completedAt: string | null;
+}
+
+export async function fetchNotificationPublicKey(): Promise<{
+  configured: boolean;
+  publicKey: string | null;
+}> {
+  const res = await fetch("/api/notifications/public-key", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ configured: boolean; publicKey: string | null }>(
+    res,
+    "Failed to check notification configuration"
+  );
+}
+
+export async function fetchNotificationPreferences(): Promise<{
+  preference: NotificationPreferenceRecord;
+}> {
+  const res = await fetch("/api/notifications/preferences", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ preference: NotificationPreferenceRecord }>(
+    res,
+    "Failed to load notification preferences"
+  );
+}
+
+export async function updateNotificationPreferences(
+  payload: Partial<{
+    pushEnabled: boolean;
+    dailyReviewEnabled: boolean;
+    dailyReviewTime: string;
+    timezone: string;
+    quietHoursStart: string | null;
+    quietHoursEnd: string | null;
+  }>
+): Promise<{ preference: NotificationPreferenceRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/notifications/preferences", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ preference: NotificationPreferenceRecord }>(
+    res,
+    "Could not update notification preferences"
+  );
+}
+
+export async function fetchPushSubscriptions(): Promise<{
+  subscriptions: PushSubscriptionRecord[];
+}> {
+  const res = await fetch("/api/notifications/subscriptions", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ subscriptions: PushSubscriptionRecord[] }>(
+    res,
+    "Failed to load subscribed devices"
+  );
+}
+
+export async function createPushSubscription(payload: {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  deviceLabel?: string | null;
+  userAgent?: string | null;
+}): Promise<{ subscription: PushSubscriptionRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/notifications/subscriptions", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ subscription: PushSubscriptionRecord }>(
+    res,
+    "Could not save device subscription"
+  );
+}
+
+export async function deletePushSubscription(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/notifications/subscriptions/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not remove device");
+}
+
+export async function fetchReminders(): Promise<{ reminders: ReminderScheduleRecord[] }> {
+  const res = await fetch("/api/reminders", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ reminders: ReminderScheduleRecord[] }>(
+    res,
+    "Failed to load reminders"
+  );
+}
+
+export async function createReminder(payload: {
+  type?: ReminderType;
+  title: string;
+  message: string;
+  targetRoute?: string;
+  scheduledTime: string;
+  frequency: ReminderFrequency;
+  weekdays?: number[];
+  enabled?: boolean;
+}): Promise<{ reminder: ReminderScheduleRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/reminders", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ reminder: ReminderScheduleRecord }>(res, "Could not create reminder");
+}
+
+export async function updateReminder(
+  id: string,
+  payload: Partial<{
+    title: string;
+    message: string;
+    scheduledTime: string;
+    frequency: ReminderFrequency;
+    weekdays: number[];
+    enabled: boolean;
+  }>
+): Promise<{ reminder: ReminderScheduleRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/reminders/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ reminder: ReminderScheduleRecord }>(res, "Could not update reminder");
+}
+
+export async function deleteReminder(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/reminders/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete reminder");
+}
+
+export async function fetchNotificationHistory(): Promise<{
+  history: NotificationHistoryRecord[];
+}> {
+  const res = await fetch("/api/notifications/history", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ history: NotificationHistoryRecord[] }>(
+    res,
+    "Failed to load notification history"
+  );
+}
+
+export async function sendTestNotification(): Promise<{ sent: number; failed: number }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/notifications/test", {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ sent: number; failed: number }>(
+    res,
+    "Could not send test notification"
+  );
+}
+
+export async function fetchDailyReview(date?: string): Promise<DailyReviewResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/daily-review${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<DailyReviewResponse>(res, "Failed to load daily review status");
+}
+
+export async function setDailyReview(
+  completed: boolean,
+  date?: string
+): Promise<{ date: string; completed: boolean; completedAt: string | null }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/daily-review", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify({ completed, date }),
+  });
+  return parseJsonOrThrow<{ date: string; completed: boolean; completedAt: string | null }>(
+    res,
+    "Could not update daily review status"
+  );
+}

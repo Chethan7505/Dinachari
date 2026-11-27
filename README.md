@@ -119,3 +119,21 @@ Before releasing UI changes, manually verify every modal/sheet (including **Log 
 1. Run `npm run db:seed --workspace=api` (with `DIRECT_URL` set) to seed the default exercise library (`Push-ups`, `Squats`, `Lunges`, `Plank`, `Dumbbell rows`, `Dumbbell curls`, `Walking`, `Running`, `Cycling`).
 2. Log in and open **Supplements** (via the **More** sheet on mobile or sidebar on desktop) to create supplements with multi-ingredient compositions, schedules, and intake logs.
 3. Open **Workouts** to log quick or detailed strength/cardio/walking sessions, create routine templates, and verify that completed strength sessions automatically update the weekly **Strength training** habit on **Home** without double-counting.
+
+## Web Push Notifications & Daily Reminder Setup
+
+1. Generate VAPID keys locally (free, no third-party account needed):
+
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+
+2. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (e.g. `mailto:you@example.com`), and `CRON_SECRET` (16+ random characters) in `.env` (locally) and Vercel Environment Variables (production).
+3. In the app, go to **Settings → Notifications & Daily Reminders** and tap **Enable notifications** (permission is only requested on explicit user action).
+4. **Testing locally without waiting until 20:45 IST:**
+   - Use the **Send test notification** button in **Settings → Notifications & Daily Reminders**, or
+   - Trigger the protected scheduler manually with `CRON_SECRET`:
+     ```bash
+     curl -X POST http://localhost:3001/api/internal/cron/dispatch-reminders -H "Authorization: Bearer YOUR_CRON_SECRET"
+     ```
+5. **Vercel Hobby Cron limitation:** `vercel.json` schedules `15 15 * * *` (15:15 UTC = 20:45 `Asia/Kolkata`). Vercel Hobby allows at most one cron run per day with up to ~1 hour of execution jitter. Browser push notifications require an installed PWA or supported browser with notifications allowed in OS settings.

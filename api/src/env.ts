@@ -24,6 +24,10 @@ export const envSchema = z.object({
     .string()
     .url("APP_URL must be a valid URL")
     .transform((url) => url.replace(/\/+$/, "")),
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
+  CRON_SECRET: z.string().optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

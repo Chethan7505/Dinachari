@@ -10,6 +10,7 @@ import { createDashboardRouter } from "./routes/dashboard.js";
 import { createFoodsRouter } from "./routes/foods.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createMealsRouter } from "./routes/meals.js";
+import { createNotificationsRouter } from "./routes/notifications.js";
 import { createOnboardingRouter } from "./routes/onboarding.js";
 import { createProfileRouter } from "./routes/profile.js";
 import { createSupplementsRouter } from "./routes/supplements.js";
@@ -51,6 +52,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createHealthRouter({ env, db }));
   app.use("/api", createSupplementsRouter({ env, db }));
   app.use("/api", createWorkoutsRouter({ env, db }));
+  app.use("/api", createNotificationsRouter({ env, db }));
 
   app.use((_req, res) => {
     res.status(404).json({

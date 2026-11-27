@@ -26,5 +26,11 @@
       "src": "/(.*)",
       "dest": "/index.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/internal/cron/dispatch-reminders",
+      "schedule": "15 15 * * *"
+    }
   ]
 }
