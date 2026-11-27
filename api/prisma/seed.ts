@@ -1,7 +1,20 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import dotenv from "dotenv";
 import { SEED_FOODS, SEED_NUTRIENTS } from "./seedFoodsData.js";
 
-const prisma = new PrismaClient();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+
+const seedUrl = process.env.DIRECT_URL || process.env.DATABASE_URL;
+if (!seedUrl) {
+  throw new Error("DIRECT_URL (owner role) or DATABASE_URL must be set to run seed.");
+}
+
+const prisma = new PrismaClient({
+  datasources: { db: { url: seedUrl } },
+});
 
 async function main() {
   for (const nutrient of SEED_NUTRIENTS) {
