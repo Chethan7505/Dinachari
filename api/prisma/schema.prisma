@@ -70,6 +70,11 @@ enum TargetKey {
   WEIGHT_KG
 }
 
+enum HabitKind {
+  DAILY
+  WEEKLY
+}
+
 model User {
   id               String            @id @default(uuid()) @db.Uuid
   googleSub        String            @unique @map("google_sub")
@@ -81,6 +86,9 @@ model User {
   sessions         Session[]
   bodyMetrics      BodyMetric[]
   nutritionTargets NutritionTarget[]
+  habitDefinitions HabitDefinition[]
+  habitLogs        HabitLog[]
+  hydrationEntries HydrationEntry[]
 
   @@map("users")
 }
@@ -158,4 +166,59 @@ model NutritionTarget {
 
   @@index([userId, key, effectiveFrom])
   @@map("nutrition_targets")
+}
+
+model HabitDefinition {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  key         String
+  label       String
+  kind        HabitKind
+  targetCount Int?      @map("target_count")
+  icon        String
+  sortOrder   Int       @map("sort_order")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([userId, kind, sortOrder])
+  @@map("habit_definitions")
+}
+
+model HabitLog {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  habitKey        String       @map("habit_key")
+  logDate         DateTime     @map("log_date") @db.Date
+  quantity        Int          @default(1)
+  alternativeKey  String?      @map("alternative_key")
+  source          RecordSource @default(MANUAL)
+  clientRequestId String       @map("client_request_id")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@index([userId, habitKey, logDate])
+  @@map("habit_logs")
+}
+
+model HydrationEntry {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  amountMl        Int          @map("amount_ml")
+  loggedAt        DateTime     @default(now()) @map("logged_at") @db.Timestamptz(6)
+  logDate         DateTime     @map("log_date") @db.Date
+  source          RecordSource @default(MANUAL)
+  clientRequestId String       @map("client_request_id")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@map("hydration_entries")
 }

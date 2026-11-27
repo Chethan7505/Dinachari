@@ -23,6 +23,7 @@ function createMockDb(): PrismaClient {
   const sessions: Array<Record<string, unknown>> = [];
   const bodyMetrics: Array<Record<string, unknown>> = [];
   const nutritionTargets: Array<Record<string, unknown>> = [];
+  const habitDefs: Array<Record<string, unknown>> = [];
 
   function buildClient(rlsCtx: { userId?: string; tokenHash?: string }) {
     return {
@@ -156,6 +157,26 @@ function createMockDb(): PrismaClient {
               if (effDiff !== 0) return effDiff;
               return (b.createdAt as Date).getTime() - (a.createdAt as Date).getTime();
             });
+        },
+      },
+      habitDefinition: {
+        async findMany(args: { where: { userId: string } }) {
+          return habitDefs.filter(
+            (d) => d.userId === args.where.userId && d.userId === rlsCtx.userId
+          );
+        },
+        async createMany(args: { data: Array<Record<string, unknown>> }) {
+          let count = 0;
+          for (const item of args.data) {
+            if (rlsCtx.userId !== item.userId) {
+              throw new Error("RLS violation on habit_definitions");
+            }
+            if (!habitDefs.some((d) => d.userId === item.userId && d.key === item.key)) {
+              habitDefs.push({ id: crypto.randomUUID(), ...item, createdAt: new Date() });
+              count += 1;
+            }
+          }
+          return { count };
         },
       },
     };

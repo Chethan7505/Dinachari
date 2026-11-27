@@ -67,3 +67,11 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 | `--accent` (with `#ffffff` text) | `#0f766e` | `#0f766e` | **5.4:1** (white on `#0f766e`) |
 | `--accent-ink` | `#0f5c55` | `#5eead4` | **7.9:1** (light on `#ffffff`), **11.9:1** (dark on `#131d19`) |
 | `--secondary` / `--secondary-ink` | `#b45309` / `#92400e` | `#f59e0b` / `#fcd34d` | **6.4:1** (light `#92400e` on `#fef3c7`), **10.7:1** (dark `#fcd34d` on `#2d210a`) |
+
+## 5. Daily & Weekly Dashboard Architecture (Phase 1C)
+
+- **No new dependencies:** All timezone date math (`Intl.DateTimeFormat`), Monday-to-Sunday week boundaries, and the 7-day habit completion grid use standard Web/Node APIs and CSS Grid, avoiding Recharts or date library bundle weight on the Home screen.
+- **Idempotent logging:** `habit_logs` and `hydration_entries` enforce `UNIQUE (user_id, client_request_id)` in Postgres so rapid double-taps or network retries return the existing row without duplicating counts.
+- **Timezone & date window:** Server computes the user's `today` using `UserProfile.timezone` (default `Asia/Kolkata`) via `Intl.DateTimeFormat` and restricts dashboard viewing/editing to `[today - 14 days, today]`.
+- **Historical water targets:** `GET /api/dashboard?date=YYYY-MM-DD` resolves `WATER_ML` from the latest `NutritionTarget` row whose `effectiveFrom` local date is `<= date`, preserving historical targets when a user updates their water goal.
+- **No combined health score:** Daily progress displays `"X of Y done"` with a segmented bar (one segment per habit).

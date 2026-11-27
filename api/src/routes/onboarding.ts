@@ -15,6 +15,7 @@ import type { AppEnv } from "../env.js";
 import { AppError } from "../lib/errors.js";
 import { createRequireAuth } from "../middleware/auth.js";
 import { createCsrfMiddleware } from "../middleware/csrf.js";
+import { ensureDefaultHabits } from "./dashboard.js";
 import { PROFILE_SELECT } from "./profile.js";
 
 const onboardingBodySchema = z.object({
@@ -201,6 +202,8 @@ export function createOnboardingRouter(deps: { env: AppEnv; db: PrismaClient }):
             where: { userId: auth.user.id },
             orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
           });
+
+          await ensureDefaultHabits(tx, auth.user.id);
 
           return { profile, bodyMetric, storedTargets, idempotentReplay: alreadyCompleted };
         },

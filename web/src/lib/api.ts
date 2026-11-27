@@ -316,3 +316,164 @@ export async function logout(): Promise<void> {
   });
   await parseJsonOrThrow<{ ok: boolean }>(res, "Failed to log out");
 }
+
+export interface HabitLogRow {
+  id: string;
+  userId: string;
+  habitKey: string;
+  logDate: string;
+  quantity: number;
+  alternativeKey: string | null;
+  source: string;
+  clientRequestId: string;
+  createdAt: string;
+}
+
+export interface DailyHabitItem {
+  key: string;
+  label: string;
+  icon: string;
+  requiredQuantity: number;
+  loggedQuantity: number;
+  done: boolean;
+  alternatives: ReadonlyArray<{ key: string; label: string }> | null;
+  logs: HabitLogRow[];
+}
+
+export interface WeeklyHabitItem {
+  key: string;
+  label: string;
+  icon: string;
+  targetCount: number;
+  count: number;
+}
+
+export interface HydrationEntryRow {
+  id: string;
+  userId: string;
+  amountMl: number;
+  loggedAt: string;
+  logDate: string;
+  source: string;
+  clientRequestId: string;
+}
+
+export interface DashboardResponse {
+  date: string;
+  today: string;
+  timezone: string;
+  canGoNext: boolean;
+  canGoPrev: boolean;
+  daily: {
+    habits: DailyHabitItem[];
+    doneCount: number;
+    totalCount: number;
+  };
+  hydration: {
+    date: string;
+    totalMl: number;
+    targetMl: number | null;
+    entries: HydrationEntryRow[];
+  };
+  weekly: {
+    weekStart: string;
+    weekEnd: string;
+    habits: WeeklyHabitItem[];
+  };
+  sevenDayGrid: {
+    dates: string[];
+    rows: Array<{
+      key: string;
+      label: string;
+      days: Array<{
+        date: string;
+        quantity: number;
+        requiredQuantity: number;
+        done: boolean;
+      }>;
+    }>;
+  };
+}
+
+export async function fetchDashboard(date?: string): Promise<DashboardResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/dashboard${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<DashboardResponse>(res, "Failed to load dashboard");
+}
+
+export async function logHabit(
+  key: string,
+  payload: {
+    quantity?: number;
+    alternativeKey?: string | null;
+    date?: string;
+    clientRequestId: string;
+  }
+): Promise<{ log: HabitLogRow; idempotentReplay: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/habits/${encodeURIComponent(key)}/log`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ log: HabitLogRow; idempotentReplay: boolean }>(
+    res,
+    "Could not log habit"
+  );
+}
+
+export async function deleteHabitLog(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/habits/logs/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not undo habit log");
+}
+
+export async function logHydration(payload: {
+  amountMl: number;
+  date?: string;
+  clientRequestId: string;
+}): Promise<{ entry: HydrationEntryRow; idempotentReplay: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/hydration", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ entry: HydrationEntryRow; idempotentReplay: boolean }>(
+    res,
+    "Could not log water"
+  );
+}
+
+export async function deleteHydration(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/hydration/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not undo water entry");
+}

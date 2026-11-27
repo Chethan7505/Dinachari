@@ -1,0 +1,635 @@
+import {
+  Apple,
+  Bean,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Droplets,
+  Dumbbell,
+  Egg,
+  Fish,
+  Leaf,
+  Milk,
+  Nut,
+  Plus,
+  RotateCcw,
+  Salad,
+  Scale,
+  Utensils,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Badge,
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  ProgressBar,
+  Sheet,
+  Skeleton,
+  Toast,
+} from "../components/ui";
+import {
+  deleteHabitLog,
+  deleteHydration,
+  fetchDashboard,
+  logHabit,
+  logHydration,
+  type AuthUser,
+  type DailyHabitItem,
+  type DashboardResponse,
+} from "../lib/api";
+import { formatQuantity, formatReadableDate } from "../lib/format";
+
+const HABIT_ICONS: Record<string, typeof Egg> = {
+  egg: Egg,
+  milk: Milk,
+  apple: Apple,
+  salad: Salad,
+  bean: Bean,
+  nut: Nut,
+  leaf: Leaf,
+  utensils: Utensils,
+  fish: Fish,
+  dumbbell: Dumbbell,
+  scale: Scale,
+};
+
+function shiftIsoDate(isoDate: string, delta: number): string {
+  const d = new Date(`${isoDate}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+}
+
+function formatDayLabel(date: string, today: string): string {
+  if (date === today) return "Today";
+  if (date === shiftIsoDate(today, -1)) return "Yesterday";
+  return formatReadableDate(date) || date;
+}
+
+function shortWeekday(isoDate: string): string {
+  const d = new Date(`${isoDate}T00:00:00.000Z`);
+  return new Intl.DateTimeFormat("en-GB", { weekday: "narrow", timeZone: "UTC" }).format(d);
+}
+
+export function HomePage({ user }: { user: AuthUser }) {
+  const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
+  const [data, setData] = useState<DashboardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [altSheetHabit, setAltSheetHabit] = useState<DailyHabitItem | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    tone?: "neutral" | "danger";
+    undo?: () => Promise<void>;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback(
+    (message: string, tone: "neutral" | "danger" = "neutral", undo?: () => Promise<void>) => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      setToast({ message, tone, undo });
+      toastTimerRef.current = window.setTimeout(() => setToast(null), 4500);
+    },
+    []
+  );
+
+  const loadDashboard = useCallback(async (date?: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchDashboard(date);
+      setData(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load your dashboard");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDashboard(selectedDate);
+  }, [loadDashboard, selectedDate]);
+
+  async function handleLogDailyHabit(habit: DailyHabitItem, alternativeKey: string | null) {
+    if (!data) return;
+    const clientRequestId = crypto.randomUUID();
+
+    // Optimistic update
+    setData((prev) => {
+      if (!prev) return prev;
+      const nextHabits = prev.daily.habits.map((h) => {
+        if (h.key !== habit.key) return h;
+        const nextQty = h.loggedQuantity + 1;
+        return {
+          ...h,
+          loggedQuantity: nextQty,
+          done: nextQty >= h.requiredQuantity,
+        };
+      });
+      return {
+        ...prev,
+        daily: {
+          habits: nextHabits,
+          doneCount: nextHabits.filter((h) => h.done).length,
+          totalCount: nextHabits.length,
+        },
+      };
+    });
+
+    try {
+      const { log } = await logHabit(habit.key, {
+        quantity: 1,
+        alternativeKey,
+        date: data.date,
+        clientRequestId,
+      });
+      await loadDashboard(data.date);
+      showToast(`Logged ${habit.label}`, "neutral", async () => {
+        await deleteHabitLog(log.id);
+        await loadDashboard(data.date);
+      });
+    } catch (err) {
+      await loadDashboard(data.date);
+      showToast(
+        err instanceof Error ? err.message : "Could not log habit",
+        "danger"
+      );
+    }
+  }
+
+  async function handleDailyTap(habit: DailyHabitItem) {
+    if (habit.done && habit.logs.length > 0) {
+      // Undo latest log for this habit on this date
+      const latest = habit.logs[0]!;
+      try {
+        await deleteHabitLog(latest.id);
+        await loadDashboard(data?.date);
+        showToast(`Undid ${habit.label}`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Could not undo", "danger");
+      }
+      return;
+    }
+
+    if (habit.alternatives && habit.alternatives.length > 0) {
+      setAltSheetHabit(habit);
+      return;
+    }
+
+    await handleLogDailyHabit(habit, null);
+  }
+
+  async function handleAddWater(amountMl: number) {
+    if (!data) return;
+    const clientRequestId = crypto.randomUUID();
+
+    // Optimistic update
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            hydration: {
+              ...prev.hydration,
+              totalMl: prev.hydration.totalMl + amountMl,
+            },
+          }
+        : prev
+    );
+
+    try {
+      await logHydration({ amountMl, date: data.date, clientRequestId });
+      await loadDashboard(data.date);
+      showToast(`Added ${amountMl} ml water`);
+    } catch (err) {
+      await loadDashboard(data.date);
+      showToast(err instanceof Error ? err.message : "Could not add water", "danger");
+    }
+  }
+
+  async function handleUndoLastWater() {
+    if (!data || data.hydration.entries.length === 0) return;
+    const latest = data.hydration.entries[0]!;
+    try {
+      await deleteHydration(latest.id);
+      await loadDashboard(data.date);
+      showToast(`Removed ${latest.amountMl} ml`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not undo water", "danger");
+    }
+  }
+
+  async function handleLogWeekly(key: string, label: string) {
+    if (!data) return;
+    const clientRequestId = crypto.randomUUID();
+
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            weekly: {
+              ...prev.weekly,
+              habits: prev.weekly.habits.map((h) =>
+                h.key === key ? { ...h, count: h.count + 1 } : h
+              ),
+            },
+          }
+        : prev
+    );
+
+    try {
+      const { log } = await logHabit(key, {
+        quantity: 1,
+        date: data.date,
+        clientRequestId,
+      });
+      await loadDashboard(data.date);
+      showToast(`Logged ${label}`, "neutral", async () => {
+        await deleteHabitLog(log.id);
+        await loadDashboard(data.date);
+      });
+    } catch (err) {
+      await loadDashboard(data.date);
+      showToast(err instanceof Error ? err.message : "Could not log weekly habit", "danger");
+    }
+  }
+
+  if (loading && !data) {
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-12 w-2/3" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-56 w-full" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <Card className="text-center">
+        <p role="alert" className="text-sm text-[var(--danger)]">
+          {error}
+        </p>
+        <Button className="mt-4" onClick={() => void loadDashboard(selectedDate)}>
+          Try again
+        </Button>
+      </Card>
+    );
+  }
+
+  if (!data) return null;
+
+  const firstName = user.name.split(" ")[0] || user.name;
+  const waterTarget = data.hydration.targetMl;
+
+  return (
+    <div className="space-y-6">
+      {/* Header: greeting + date switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Hello, {firstName}</h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            {formatDayLabel(data.date, data.today)}
+            {data.date === data.today ? ` · ${formatReadableDate(data.date)}` : ""}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label="Previous day"
+            disabled={!data.canGoPrev}
+            onClick={() => setSelectedDate(shiftIsoDate(data.date, -1))}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label="Next day"
+            disabled={!data.canGoNext}
+            onClick={() => setSelectedDate(shiftIsoDate(data.date, 1))}
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+
+      {/* Segmented daily progress (no combined percentage or health score) */}
+      <Card>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Today&apos;s progress</h2>
+          <span className="text-sm font-semibold text-[var(--accent-ink)]">
+            {data.daily.doneCount} of {data.daily.totalCount} done
+          </span>
+        </div>
+
+        <div
+          className="mt-3 grid gap-1.5"
+          style={{
+            gridTemplateColumns: `repeat(${Math.max(1, data.daily.totalCount)}, minmax(0, 1fr))`,
+          }}
+          aria-label={`${data.daily.doneCount} of ${data.daily.totalCount} daily habits done`}
+        >
+          {data.daily.habits.map((h) => (
+            <div
+              key={h.key}
+              title={`${h.label}: ${h.done ? "Done" : "Not done"}`}
+              className={`h-2.5 rounded-full transition-colors ${
+                h.done ? "bg-[var(--accent)]" : "bg-[var(--bg-surface-muted)]"
+              }`}
+            />
+          ))}
+        </div>
+      </Card>
+
+      {/* Today's checklist */}
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold">Today&apos;s checklist</h2>
+        {data.daily.habits.length === 0 ? (
+          <EmptyState
+            title="No daily habits yet"
+            description="Tap below to reload your default daily checklist."
+            action={
+              <Button size="sm" onClick={() => void loadDashboard(data.date)}>
+                Reload checklist
+              </Button>
+            }
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {data.daily.habits.map((habit) => {
+              const Icon = HABIT_ICONS[habit.icon] ?? Check;
+              const statusText =
+                habit.requiredQuantity > 1
+                  ? `${habit.loggedQuantity} of ${formatQuantity(habit.requiredQuantity, "servings")}`
+                  : habit.done
+                    ? "Done"
+                    : "Tap to log";
+
+              return (
+                <button
+                  key={habit.key}
+                  type="button"
+                  onClick={() => void handleDailyTap(habit)}
+                  aria-pressed={habit.done}
+                  className={`flex min-h-[64px] w-full items-center justify-between gap-3 rounded-[var(--radius-card)] border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                    habit.done
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-muted)]"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                        habit.done
+                          ? "bg-[var(--accent)] text-white"
+                          : "bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <div className="text-sm font-semibold">{habit.label}</div>
+                      <div className="text-xs text-[var(--text-secondary)]">{statusText}</div>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${
+                      habit.done
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        : "border-[var(--border-strong)]"
+                    }`}
+                  >
+                    {habit.done && <Check className="h-4 w-4" aria-hidden="true" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Water */}
+      <Card>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-ink)]">
+              <Droplets className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold">Water</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                {waterTarget
+                  ? `${data.hydration.totalMl} of ${waterTarget} ml`
+                  : `${data.hydration.totalMl} ml logged`}
+              </p>
+            </div>
+          </div>
+
+          {data.hydration.entries.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void handleUndoLastWater()}
+              aria-label="Undo last water entry"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Undo
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-3">
+          <ProgressBar
+            value={data.hydration.totalMl}
+            max={waterTarget ?? 2000}
+            label="Daily water intake"
+          />
+        </div>
+
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {[200, 250, 500].map((ml) => (
+            <Button
+              key={ml}
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleAddWater(ml)}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {ml} ml
+            </Button>
+          ))}
+        </div>
+      </Card>
+
+      {/* This week */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">This week</h2>
+          <span className="text-xs text-[var(--text-muted)]">
+            {formatReadableDate(data.weekly.weekStart)} –{" "}
+            {formatReadableDate(data.weekly.weekEnd)}
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {data.weekly.habits.map((habit) => {
+            const Icon = HABIT_ICONS[habit.icon] ?? Check;
+            return (
+              <Card key={habit.key} padding="sm">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <div className="text-sm font-medium">{habit.label}</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {habit.count} of {formatQuantity(habit.targetCount, "days")}
+                      </div>
+                    </div>
+                  </div>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleLogWeekly(habit.key, habit.label)}
+                    aria-label={`Log ${habit.label}`}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />1
+                  </Button>
+                </div>
+                <div className="mt-2.5">
+                  <ProgressBar
+                    value={habit.count}
+                    max={habit.targetCount}
+                    label={`${habit.label} weekly progress`}
+                  />
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Last 7 days grid */}
+      <Card>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Last 7 days</h2>
+          <Badge>Daily habits</Badge>
+        </div>
+
+        <div className="mt-4 space-y-2.5 overflow-x-auto">
+          <div className="grid grid-cols-[1fr_repeat(7,28px)] items-center gap-1.5 text-center text-[11px] font-medium text-[var(--text-muted)]">
+            <span className="text-left">Habit</span>
+            {data.sevenDayGrid.dates.map((d) => (
+              <span key={d} title={d}>
+                {shortWeekday(d)}
+              </span>
+            ))}
+          </div>
+
+          {data.sevenDayGrid.rows.map((row) => (
+            <div
+              key={row.key}
+              className="grid grid-cols-[1fr_repeat(7,28px)] items-center gap-1.5"
+            >
+              <span className="truncate text-xs font-medium text-[var(--text-primary)]">
+                {row.label}
+              </span>
+              {row.days.map((cell) => (
+                <span
+                  key={cell.date}
+                  title={`${row.label} on ${cell.date}: ${cell.quantity}/${cell.requiredQuantity}`}
+                  className={`mx-auto h-5 w-5 rounded-md border transition-colors ${
+                    cell.done
+                      ? "border-[var(--accent)] bg-[var(--accent)]"
+                      : cell.quantity > 0
+                        ? "border-[var(--secondary)] bg-[var(--secondary-soft)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]"
+                  }`}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {/* Alternatives Sheet (e.g. Protein) */}
+      <Sheet
+        open={Boolean(altSheetHabit)}
+        onClose={() => setAltSheetHabit(null)}
+        title={altSheetHabit ? `Log ${altSheetHabit.label}` : "Log habit"}
+      >
+        {altSheetHabit && (
+          <div className="space-y-4">
+            <p className="text-xs text-[var(--text-secondary)]">
+              Pick what counted, or skip details to log right away.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {(altSheetHabit.alternatives ?? []).map((alt) => (
+                <Chip
+                  key={alt.key}
+                  selected={false}
+                  onClick={() => {
+                    const target = altSheetHabit;
+                    setAltSheetHabit(null);
+                    void handleLogDailyHabit(target, alt.key);
+                  }}
+                >
+                  {alt.label}
+                </Chip>
+              ))}
+            </div>
+            <Button
+              variant="ghost"
+              className="w-full"
+              onClick={() => {
+                const target = altSheetHabit;
+                setAltSheetHabit(null);
+                void handleLogDailyHabit(target, null);
+              }}
+            >
+              Skip details
+            </Button>
+          </div>
+        )}
+      </Sheet>
+
+      {/* Undo Toast */}
+      {toast && (
+        <div className="fixed bottom-20 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium shadow-lg sm:bottom-6">
+          <span
+            className={
+              toast.tone === "danger" ? "text-[var(--danger)]" : "text-[var(--text-primary)]"
+            }
+          >
+            {toast.message}
+          </span>
+          {toast.undo && (
+            <button
+              type="button"
+              onClick={() => {
+                const fn = toast.undo;
+                setToast(null);
+                if (fn) void fn();
+              }}
+              className="font-semibold text-[var(--accent-ink)] underline underline-offset-2"
+            >
+              Undo
+            </button>
+          )}
+        </div>
+      )}
+      {/* Keep Toast import tree-shaken cleanly if unused directly */}
+      {false && <Toast message="" />}
+    </div>
+  );
+}
+
+export default HomePage;

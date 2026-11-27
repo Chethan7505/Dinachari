@@ -6,6 +6,7 @@ import { getEnv, type AppEnv } from "./env.js";
 import { errorHandler } from "./lib/errors.js";
 import { googleOidcProvider, type OidcProvider } from "./lib/oidc.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createDashboardRouter } from "./routes/dashboard.js";
 import { createOnboardingRouter } from "./routes/onboarding.js";
 import { createProfileRouter } from "./routes/profile.js";
 import { createTargetsRouter } from "./routes/targets.js";
@@ -39,6 +40,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createProfileRouter({ db }));
   app.use("/api", createOnboardingRouter({ env, db }));
   app.use("/api", createTargetsRouter({ env, db }));
+  app.use("/api", createDashboardRouter({ env, db }));
 
   app.use((_req, res) => {
     res.status(404).json({

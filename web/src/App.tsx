@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import {
   BrowserRouter,
-  Link,
   Navigate,
   Route,
   Routes,
@@ -20,6 +19,7 @@ import {
   type UserProfile,
 } from "./lib/api";
 
+const LazyHomePage = lazy(() => import("./pages/HomePage"));
 const LazyOnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
 const LazySettingsPage = lazy(() => import("./pages/SettingsPage"));
 
@@ -275,21 +275,9 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "settings" }) {
       )}
 
       {view === "home" ? (
-        <div className="space-y-4">
-          <Card padding="lg">
-            <h1 className="text-2xl font-semibold">Hello, {user.name}</h1>
-            <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-              Your profile and daily targets are set up. Review or adjust your targets anytime in{" "}
-              <Link
-                to="/settings"
-                className="font-medium text-[var(--accent-ink)] underline underline-offset-4"
-              >
-                Settings
-              </Link>
-              .
-            </p>
-          </Card>
-        </div>
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <LazyHomePage user={user} />
+        </Suspense>
       ) : (
         <Suspense fallback={<Skeleton className="h-48 w-full" />}>
           <LazySettingsPage
