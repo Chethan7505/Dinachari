@@ -21,7 +21,8 @@ export type TargetKey =
   | "FRUIT_SERVINGS"
   | "VEG_G"
   | "DAIRY_ML"
-  | "WEIGHT_KG";
+  | "WEIGHT_KG"
+  | "SLEEP_DURATION_MIN";
 
 export type TargetOrigin =
   | "CALCULATED"
@@ -650,19 +651,19 @@ export type MealType =
 export type MealSource = "MANUAL" | "TEMPLATE" | "AI_CONFIRMED";
 
 export const SATISFACTION_LABELS: Record<number, string> = {
-  1: "Not satisfied",
-  2: "Slightly satisfied",
-  3: "Moderately satisfied",
-  4: "Very satisfied",
-  5: "Completely satisfied",
+  1: "Very unsatisfied",
+  2: "Somewhat unsatisfied",
+  3: "Neutral",
+  4: "Satisfied",
+  5: "Very satisfied",
 };
 
 export const FULLNESS_LABELS: Record<number, string> = {
   1: "Still hungry",
-  2: "A little full",
-  3: "Comfortably full",
+  2: "Slightly hungry",
+  3: "Comfortably satisfied",
   4: "Very full",
-  5: "Overfull",
+  5: "Uncomfortably full",
 };
 
 export const APPETITE_LABELS: Record<number, string> = {
@@ -948,4 +949,384 @@ export async function fetchMealsInsights(): Promise<MealsInsightsResponse> {
     headers: { Accept: "application/json" },
   });
   return parseJsonOrThrow<MealsInsightsResponse>(res, "Failed to load meal insights");
+}
+
+// ─── Health Tracking (Phase 3A) ───────────────────────────────────────────────
+
+export type TimeOfDay = "MORNING" | "MIDDAY" | "AFTERNOON" | "EVENING" | "UNKNOWN";
+
+export const SLEEP_QUALITY_LABELS: Record<number, string> = {
+  1: "Very poor",
+  2: "Poor",
+  3: "Okay",
+  4: "Good",
+  5: "Restful",
+};
+
+export const CHECKIN_ENERGY_LABELS: Record<number, string> = {
+  1: "Exhausted",
+  2: "Low",
+  3: "Moderate",
+  4: "Good",
+  5: "Energised",
+};
+
+export const CHECKIN_APPETITE_LABELS: Record<number, string> = {
+  1: "None",
+  2: "Low",
+  3: "Normal",
+  4: "Strong",
+  5: "Very hungry",
+};
+
+export const CHECKIN_WELLNESS_LABELS: Record<number, string> = {
+  1: "Unwell",
+  2: "Off",
+  3: "Okay",
+  4: "Good",
+  5: "Great",
+};
+
+export const TIME_OF_DAY_LABELS: Record<TimeOfDay, string> = {
+  MORNING: "Morning",
+  MIDDAY: "Midday",
+  AFTERNOON: "Afternoon",
+  EVENING: "Evening",
+  UNKNOWN: "Not specified",
+};
+
+export interface WeightEntryRecord {
+  id: string;
+  measuredAt: string;
+  logDate: string;
+  weightKg: number;
+  notes: string | null;
+  source: string;
+}
+
+export interface WeightStatsResponse {
+  latestWeightKg: number | null;
+  latestDate: string | null;
+  earliestWeightKg: number | null;
+  currentWeekAvgKg: number | null;
+  previousWeekAvgKg: number | null;
+  changeFromPreviousWeekKg: number | null;
+  changeSinceStartKg: number | null;
+  distanceFromTargetKg: number | null;
+  weeklyAverages: Array<{ weekStart: string; weekEnd: string; avgKg: number; count: number }>;
+  monthlyAverages: Array<{ month: string; avgKg: number; count: number }>;
+  bmi: BmiAssessment | null;
+}
+
+export interface WeightResponse {
+  today: string;
+  targetWeightKg: number | null;
+  entries: WeightEntryRecord[];
+  stats: WeightStatsResponse;
+}
+
+export interface BodyMeasurementRecord {
+  id: string;
+  measuredAt: string;
+  logDate: string;
+  waistCm: number | null;
+  chestCm: number | null;
+  armCm: number | null;
+  thighCm: number | null;
+  notes: string | null;
+}
+
+export interface SleepEntryRecord {
+  id: string;
+  sleepStart: string;
+  wakeAt: string;
+  logDate: string;
+  durationMinutes: number;
+  selfQuality: number | null;
+  deviceScore: number | null;
+  notes: string | null;
+  source: string;
+}
+
+export interface SleepResponse {
+  today: string;
+  sleepTargetMinutes: number | null;
+  entries: SleepEntryRecord[];
+  stats: {
+    entryCount: number;
+    avgDurationMinutes: number | null;
+    avgBedtime: string | null;
+    avgWakeTime: string | null;
+  };
+}
+
+export interface OutdoorEntryRecord {
+  id: string;
+  logDate: string;
+  minutes: number;
+  timeOfDay: TimeOfDay;
+  notes: string | null;
+  source: string;
+}
+
+export interface OutdoorResponse {
+  today: string;
+  weekStart: string;
+  weekEnd: string;
+  weeklyTotalMinutes: number;
+  todayTotalMinutes: number;
+  entries: OutdoorEntryRecord[];
+}
+
+export interface DailyCheckinRecord {
+  id: string;
+  logDate: string;
+  energy: number;
+  appetite: number;
+  wellness: number;
+  notes: string | null;
+}
+
+export interface CheckinResponse {
+  date: string;
+  today: string;
+  isEditable: boolean;
+  checkin: DailyCheckinRecord | null;
+}
+
+export interface HealthSummaryResponse {
+  date: string;
+  latestWeightKg: number | null;
+  weeklyAvgWeightKg: number | null;
+  lastSleepMinutes: number | null;
+  outdoorMinutesToday: number | null;
+  checkinToday: { energy: number; appetite: number; wellness: number } | null;
+}
+
+export interface HealthInsightsResponse {
+  weeklyAverageWeight: Array<{ weekStart: string; weekEnd: string; avgKg: number; count: number }>;
+  sleepVsEnergy: Array<{ date: string; sleepHours: number; energy: number }>;
+}
+
+export async function fetchWeight(from?: string, to?: string): Promise<WeightResponse> {
+  const qs = new URLSearchParams();
+  if (from) qs.set("from", from);
+  if (to) qs.set("to", to);
+  const query = qs.toString();
+  const res = await fetch(`/api/weight${query ? `?${query}` : ""}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<WeightResponse>(res, "Failed to load weight entries");
+}
+
+export async function createWeight(payload: {
+  weightKg: number;
+  measuredAt?: string;
+  date?: string;
+  notes?: string | null;
+  clientRequestId: string;
+}): Promise<{ entry: WeightEntryRecord; idempotentReplay: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/weight", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ entry: WeightEntryRecord; idempotentReplay: boolean }>(
+    res,
+    "Could not log weight"
+  );
+}
+
+export async function deleteWeight(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/weight/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete weight entry");
+}
+
+export async function fetchMeasurements(): Promise<{ entries: BodyMeasurementRecord[] }> {
+  const res = await fetch("/api/measurements", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ entries: BodyMeasurementRecord[] }>(
+    res,
+    "Failed to load measurements"
+  );
+}
+
+export async function createMeasurement(payload: {
+  waistCm?: number | null;
+  chestCm?: number | null;
+  armCm?: number | null;
+  thighCm?: number | null;
+  notes?: string | null;
+  clientRequestId: string;
+}): Promise<{ entry: BodyMeasurementRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/measurements", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ entry: BodyMeasurementRecord }>(res, "Could not save measurements");
+}
+
+export async function deleteMeasurement(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/measurements/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete measurement");
+}
+
+export async function fetchSleep(from?: string, to?: string): Promise<SleepResponse> {
+  const qs = new URLSearchParams();
+  if (from) qs.set("from", from);
+  if (to) qs.set("to", to);
+  const query = qs.toString();
+  const res = await fetch(`/api/sleep${query ? `?${query}` : ""}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<SleepResponse>(res, "Failed to load sleep entries");
+}
+
+export async function createSleep(payload: {
+  sleepStart: string;
+  wakeAt: string;
+  selfQuality?: number | null;
+  deviceScore?: number | null;
+  notes?: string | null;
+  clientRequestId: string;
+}): Promise<{ entry: SleepEntryRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/sleep", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ entry: SleepEntryRecord }>(res, "Could not log sleep");
+}
+
+export async function deleteSleep(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/sleep/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete sleep entry");
+}
+
+export async function fetchOutdoor(from?: string, to?: string): Promise<OutdoorResponse> {
+  const qs = new URLSearchParams();
+  if (from) qs.set("from", from);
+  if (to) qs.set("to", to);
+  const query = qs.toString();
+  const res = await fetch(`/api/outdoor${query ? `?${query}` : ""}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<OutdoorResponse>(res, "Failed to load outdoor entries");
+}
+
+export async function createOutdoor(payload: {
+  minutes: number;
+  timeOfDay: TimeOfDay;
+  date?: string;
+  notes?: string | null;
+  clientRequestId: string;
+}): Promise<{ entry: OutdoorEntryRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/outdoor", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ entry: OutdoorEntryRecord }>(res, "Could not log outdoor time");
+}
+
+export async function deleteOutdoor(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/outdoor/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete outdoor entry");
+}
+
+export async function fetchCheckin(date?: string): Promise<CheckinResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/checkin${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<CheckinResponse>(res, "Failed to load daily check-in");
+}
+
+export async function upsertCheckin(payload: {
+  date?: string;
+  energy: number;
+  appetite: number;
+  wellness: number;
+  notes?: string | null;
+}): Promise<{ checkin: DailyCheckinRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/checkin", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ checkin: DailyCheckinRecord }>(res, "Could not save check-in");
+}
+
+export async function fetchHealthSummary(date?: string): Promise<HealthSummaryResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/health-data/summary${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<HealthSummaryResponse>(res, "Failed to load health summary");
+}
+
+export async function fetchHealthInsights(): Promise<HealthInsightsResponse> {
+  const res = await fetch("/api/health-data/insights", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<HealthInsightsResponse>(res, "Failed to load health insights");
 }

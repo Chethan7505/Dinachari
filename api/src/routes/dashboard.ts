@@ -4,6 +4,7 @@ import { z } from "zod";
 import { withUserDb } from "../db.js";
 import {
   addDaysToDateString,
+  aggregateHabitQuantitiesByDate,
   DEFAULT_HABIT_DEFINITIONS,
   DEFAULT_TIMEZONE,
   getDailyRequiredQuantity,
@@ -145,19 +146,12 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
             }),
           ]);
 
-          // Aggregate habit quantities by habitKey -> dateStr -> quantity
-          const qtyByHabitDate = new Map<string, Map<string, number>>();
+          // Aggregate habit quantities by habitKey -> dateStr -> quantity (reconciling derived vs manual)
+          const qtyByHabitDate = aggregateHabitQuantitiesByDate(logs);
           const logsOnSelectedDate = new Map<string, typeof logs>();
 
           for (const log of logs) {
             const dStr = toIsoDate(log.logDate);
-            let dateMap = qtyByHabitDate.get(log.habitKey);
-            if (!dateMap) {
-              dateMap = new Map<string, number>();
-              qtyByHabitDate.set(log.habitKey, dateMap);
-            }
-            dateMap.set(dStr, (dateMap.get(dStr) ?? 0) + log.quantity);
-
             if (dStr === date) {
               const list = logsOnSelectedDate.get(log.habitKey) ?? [];
               list.push(log);

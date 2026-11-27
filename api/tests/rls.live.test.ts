@@ -84,6 +84,11 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let mealBId = "";
       let mealItemBId = "";
       let mealTemplateBId = "";
+      let weightBId = "";
+      let measurementBId = "";
+      let sleepBId = "";
+      let outdoorBId = "";
+      let checkinBId = "";
       const logDate = new Date("2026-11-27T00:00:00.000Z");
 
       const sessionB = await withUserDb(
@@ -184,6 +189,57 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             },
           });
           mealTemplateBId = tplB.id;
+          const wB = await tx.weightEntry.create({
+            data: {
+              userId: userB.id,
+              measuredAt: new Date(),
+              logDate,
+              weightKg: 65,
+              clientRequestId: `rls-w-${runId}`,
+            },
+          });
+          weightBId = wB.id;
+          const bmB = await tx.bodyMeasurement.create({
+            data: {
+              userId: userB.id,
+              measuredAt: new Date(),
+              logDate,
+              waistCm: 80,
+              clientRequestId: `rls-bm-${runId}`,
+            },
+          });
+          measurementBId = bmB.id;
+          const slB = await tx.sleepEntry.create({
+            data: {
+              userId: userB.id,
+              sleepStart: new Date(Date.now() - 7 * 3600000),
+              wakeAt: new Date(),
+              logDate,
+              durationMinutes: 420,
+              clientRequestId: `rls-sl-${runId}`,
+            },
+          });
+          sleepBId = slB.id;
+          const outB = await tx.outdoorEntry.create({
+            data: {
+              userId: userB.id,
+              logDate,
+              minutes: 20,
+              timeOfDay: "MORNING",
+              clientRequestId: `rls-out-${runId}`,
+            },
+          });
+          outdoorBId = outB.id;
+          const ciB = await tx.dailyCheckin.create({
+            data: {
+              userId: userB.id,
+              logDate,
+              energy: 4,
+              appetite: 3,
+              wellness: 4,
+            },
+          });
+          checkinBId = ciB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -228,6 +284,11 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.meal.findUnique({ where: { id: mealBId } })).toBeNull();
           expect(await tx.mealItem.findUnique({ where: { id: mealItemBId } })).toBeNull();
           expect(await tx.mealTemplate.findUnique({ where: { id: mealTemplateBId } })).toBeNull();
+          expect(await tx.weightEntry.findUnique({ where: { id: weightBId } })).toBeNull();
+          expect(await tx.bodyMeasurement.findUnique({ where: { id: measurementBId } })).toBeNull();
+          expect(await tx.sleepEntry.findUnique({ where: { id: sleepBId } })).toBeNull();
+          expect(await tx.outdoorEntry.findUnique({ where: { id: outdoorBId } })).toBeNull();
+          expect(await tx.dailyCheckin.findUnique({ where: { id: checkinBId } })).toBeNull();
 
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },

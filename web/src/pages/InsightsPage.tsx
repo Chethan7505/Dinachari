@@ -4,16 +4,22 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
+  Line,
+  LineChart,
   ReferenceLine,
   ResponsiveContainer,
+  Scatter,
+  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { Button, Card, EmptyState, Skeleton } from "../components/ui";
 import {
+  fetchHealthInsights,
   fetchMealsInsights,
   MEAL_TYPE_LABELS,
+  type HealthInsightsResponse,
   type MealsInsightsResponse,
 } from "../lib/api";
 
@@ -28,6 +34,7 @@ function shortDayLabel(isoDate: string): string {
 
 export function InsightsPage() {
   const [data, setData] = useState<MealsInsightsResponse | null>(null);
+  const [healthData, setHealthData] = useState<HealthInsightsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,8 +42,12 @@ export function InsightsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchMealsInsights();
+      const [res, hRes] = await Promise.all([
+        fetchMealsInsights(),
+        fetchHealthInsights().catch(() => null),
+      ]);
       setData(res);
+      setHealthData(hRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load insights");
     } finally {
@@ -163,6 +174,51 @@ export function InsightsPage() {
           </div>
         )}
       </Card>
+
+      {/* Descriptive health patterns (shown only with >= 7 data points) */}
+      {healthData && healthData.sleepVsEnergy.length >= 7 && (
+        <Card>
+          <div className="mb-3">
+            <h2 className="text-base font-semibold">Sleep duration vs next-day energy</h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Patterns, not causes — descriptive summary only, not medical advice.
+            </p>
+          </div>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ScatterChart margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                <XAxis type="number" dataKey="sleepHours" name="Sleep" unit=" h" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
+                <YAxis type="number" dataKey="energy" name="Energy" domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
+                <Tooltip cursor={{ strokeDasharray: "3 3" }} />
+                <Scatter name="Days" data={healthData.sleepVsEnergy} fill="var(--accent)" />
+              </ScatterChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      )}
+
+      {healthData && healthData.weeklyAverageWeight.length >= 7 && (
+        <Card>
+          <div className="mb-3">
+            <h2 className="text-base font-semibold">Weekly average weight over time</h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Patterns, not causes — descriptive summary only, not medical advice.
+            </p>
+          </div>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={healthData.weeklyAverageWeight} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                <XAxis dataKey="weekStart" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
+                <YAxis domain={["auto", "auto"]} unit=" kg" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
+                <Tooltip />
+                <Line type="monotone" dataKey="avgKg" name="Weekly avg (kg)" stroke="var(--accent)" strokeWidth={2.5} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

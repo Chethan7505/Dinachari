@@ -118,6 +118,7 @@ export const TARGET_META: Record<TargetKey, { label: string; unit: string }> = {
   VEG_G: { label: "Vegetables", unit: "g" },
   DAIRY_ML: { label: "Dairy (milk/curd)", unit: "ml" },
   WEIGHT_KG: { label: "Target weight", unit: "kg" },
+  SLEEP_DURATION_MIN: { label: "Sleep duration goal", unit: "min" },
 };
 
 export function originLabel(origin: TargetOrigin): string {

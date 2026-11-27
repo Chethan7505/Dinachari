@@ -102,3 +102,14 @@ npm run typecheck
    - `APP_URL` (your production `https://...vercel.app` URL, no trailing slash)
 4. Add `https://<your-app>.vercel.app/api/auth/google/callback` to Authorized Redirect URIs in Google Cloud Console.
 5. Deploy. Run `npx prisma migrate deploy --schema=api/prisma/schema.prisma` against your production database before first login.
+
+## Responsive & Pop-up Verification Checklist
+
+Before releasing UI changes, manually verify every modal/sheet (including **Log a meal**, **Add food**, **Habit alternatives**, and **More** nav sheet) in both light and dark themes at:
+
+- `360 x 640` (small Android phone portrait) — sticky header & footer visible, no horizontal overflow, 1–5 rating labels legible
+- `390 x 844` (standard phone portrait) — bottom sheet <= 92% viewport height, body scrolls smoothly
+- `768` wide (tablet) — centred dialog, `<= 640px` wide
+- `1280` wide (desktop) — centred dialog, `<= 90%` viewport height, sidebar navigation visible
+- Phone landscape (~`640 x 360`) — sticky footer buttons reachable without clipping
+- `200%` browser zoom — focus trap, Escape close, and scroll work without off-screen controls

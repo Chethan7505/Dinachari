@@ -62,3 +62,39 @@ export function parseDecimalInput(raw: string): number | null {
   if (!/^-?\d+(\.\d+)?$/.test(normalized)) return Number.NaN;
   return Number(normalized);
 }
+
+/**
+ * Formats a meal item's quantity and serving unit cleanly, avoiding awkward
+ * strings like "1 2 egg".
+ * Examples:
+ * - (2, "1 egg") -> "2 eggs"
+ * - (3, "1 idli") -> "3 idlis"
+ * - (1, "2 eggs") -> "2 eggs"
+ * - (2, "2 eggs") -> "2 × 2 eggs"
+ * - (150, "g") -> "150 g"
+ */
+export function formatMealItemQuantity(quantity: number, unit: string): string {
+  const trimmed = unit.trim();
+  const onePrefixMatch = /^1\s+(.+)$/.exec(trimmed);
+  if (onePrefixMatch) {
+    const noun = onePrefixMatch[1]!.trim();
+    if (Math.abs(quantity) === 1) {
+      return `1 ${noun}`;
+    }
+    const lower = noun.toLowerCase();
+    if (INVARIANT_UNITS.has(lower) || lower.endsWith("s")) {
+      return `${quantity} ${noun}`;
+    }
+    return `${quantity} ${noun}s`;
+  }
+
+  const numPrefixMatch = /^(\d+(?:\.\d+)?)\s+(.+)$/.exec(trimmed);
+  if (numPrefixMatch) {
+    if (Math.abs(quantity) === 1) {
+      return trimmed;
+    }
+    return `${quantity} × ${trimmed}`;
+  }
+
+  return formatQuantity(quantity, trimmed);
+}

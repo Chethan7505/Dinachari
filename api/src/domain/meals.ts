@@ -297,20 +297,20 @@ export function computeProteinGap(
 
 /** Satisfaction rating labels — never merged with fullness. */
 export const SATISFACTION_LABELS: Readonly<Record<number, string>> = {
-  1: "Not satisfied",
-  2: "Slightly satisfied",
-  3: "Moderately satisfied",
-  4: "Very satisfied",
-  5: "Completely satisfied",
+  1: "Very unsatisfied",
+  2: "Somewhat unsatisfied",
+  3: "Neutral",
+  4: "Satisfied",
+  5: "Very satisfied",
 };
 
 /** Fullness rating labels — never merged with satisfaction. */
 export const FULLNESS_LABELS: Readonly<Record<number, string>> = {
   1: "Still hungry",
-  2: "A little full",
-  3: "Comfortably full",
+  2: "Slightly hungry",
+  3: "Comfortably satisfied",
   4: "Very full",
-  5: "Overfull",
+  5: "Uncomfortably full",
 };
 
 /** Appetite rating labels — optional field, displayed separately. */

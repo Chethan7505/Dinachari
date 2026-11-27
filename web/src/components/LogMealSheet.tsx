@@ -1,4 +1,4 @@
-import { BookmarkPlus, Check, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, BookmarkPlus, Check, Plus, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   APPETITE_LABELS,
@@ -96,6 +96,63 @@ function computeItemNutrients(item: DraftItem): {
   };
 }
 
+function RatingScaleRow({
+  label,
+  labels,
+  value,
+  onChange,
+  optional = false,
+}: {
+  label: string;
+  labels: Readonly<Record<number, string>>;
+  value: number | null;
+  onChange: (next: number | null) => void;
+  optional?: boolean;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-sm font-medium text-[var(--text-primary)]">
+          {label}
+          {optional && (
+            <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">(optional)</span>
+          )}
+        </span>
+        <span className="text-xs font-medium text-[var(--accent-ink)]">
+          {value !== null ? `${value}/5 · ${labels[value]}` : "Not rated"}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={`${label} rating`}>
+        {[1, 2, 3, 4, 5].map((n) => {
+          const selected = value === n;
+          return (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onChange(selected ? null : n)}
+              className={`flex min-h-[44px] flex-col items-center justify-center rounded-[var(--radius-control)] border px-1 py-1.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                selected
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)]"
+              }`}
+            >
+              <span className="text-sm font-semibold leading-none">{n}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex justify-between gap-2 text-[11px] leading-tight text-[var(--text-muted)]">
+        <span>1: {labels[1]}</span>
+        <span className="text-center">3: {labels[3]}</span>
+        <span className="text-right">5: {labels[5]}</span>
+      </div>
+    </div>
+  );
+}
+
 export interface LogMealSheetProps {
   open: boolean;
   onClose: () => void;
@@ -115,6 +172,7 @@ export function LogMealSheet({
 }: LogMealSheetProps) {
   const isEditing = Boolean(initialMeal);
 
+  const [step, setStep] = useState<"form" | "search" | "credits">("form");
   const [mealType, setMealType] = useState<MealType>(() =>
     suggestMealTypeForHour(new Date().getHours())
   );
@@ -140,7 +198,7 @@ export function LogMealSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedMealId, setSavedMealId] = useState<string | null>(null);
-  const [creditSuggestions, setCreditSuggestions] = useState<HabitCreditSuggestion[] | null>(null);
+  const [creditSuggestions, setCreditSuggestions] = useState<HabitCreditSuggestion[]>([]);
   const [selectedCredits, setSelectedCredits] = useState<Record<string, boolean>>({});
   const [confirmingCredits, setConfirmingCredits] = useState(false);
 
@@ -164,12 +222,12 @@ export function LogMealSheet({
     }
   }, []);
 
-  // Initialize form when opened
   useEffect(() => {
     if (!open) return;
+    setStep("form");
     setError(null);
     setSavedMealId(null);
-    setCreditSuggestions(null);
+    setCreditSuggestions([]);
     setSaveAsTemplate(false);
     setTemplateName("");
 
@@ -211,16 +269,15 @@ export function LogMealSheet({
     }
   }, [open, initialMeal, initialTemplateId, applyTemplateDraft]);
 
-  // Food search debounce
   useEffect(() => {
-    if (!open || creditSuggestions) return;
+    if (!open || step !== "search") return;
     let active = true;
     const timer = window.setTimeout(() => {
       setSearching(true);
       void fetchFoods({
         q: searchQuery.trim() || undefined,
         category: searchCategory === "ALL" ? undefined : searchCategory,
-        limit: 15,
+        limit: 30,
       })
         .then((res) => {
           if (active) setSearchResults(res.foods);
@@ -234,7 +291,7 @@ export function LogMealSheet({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [open, searchQuery, searchCategory, creditSuggestions]);
+  }, [open, step, searchQuery, searchCategory]);
 
   async function handleAddFood(foodId: string) {
     setAddingFoodId(foodId);
@@ -253,6 +310,7 @@ export function LogMealSheet({
           unit,
         },
       ]);
+      setStep("form");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add food");
     } finally {
@@ -365,6 +423,7 @@ export function LogMealSheet({
           initialChecked[h.habitKey] = h.suggested && !h.alreadyDone;
         }
         setSelectedCredits(initialChecked);
+        setStep("credits");
       } else {
         onClose();
       }
@@ -401,19 +460,50 @@ export function LogMealSheet({
     }
   }
 
+  const sheetTitle =
+    step === "credits"
+      ? "Tick matching habits?"
+      : step === "search"
+        ? "Add food"
+        : isEditing
+          ? "Edit meal"
+          : "Log a meal";
+
+  const sheetFooter =
+    step === "credits" ? (
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onClose} disabled={confirmingCredits}>
+          Skip
+        </Button>
+        <Button onClick={() => void handleConfirmCredits()} disabled={confirmingCredits}>
+          <Check className="h-4 w-4" aria-hidden="true" />
+          {confirmingCredits ? "Confirming..." : "Confirm habits"}
+        </Button>
+      </div>
+    ) : step === "search" ? (
+      <div className="flex justify-between gap-2">
+        <Button variant="ghost" onClick={() => setStep("form")}>
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to meal
+        </Button>
+        <span className="self-center text-xs text-[var(--text-secondary)]">
+          {items.length} {items.length === 1 ? "item" : "items"} added
+        </span>
+      </div>
+    ) : (
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <Button onClick={() => void handleSave()} disabled={saving}>
+          {saving ? "Saving..." : isEditing ? "Save changes" : "Log meal"}
+        </Button>
+      </div>
+    );
+
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title={
-        creditSuggestions
-          ? "Tick matching habits?"
-          : isEditing
-            ? "Edit meal"
-            : "Log a meal"
-      }
-    >
-      {creditSuggestions ? (
+    <Sheet open={open} onClose={onClose} title={sheetTitle} footer={sheetFooter}>
+      {step === "credits" ? (
         <div className="space-y-4">
           <p className="text-sm text-[var(--text-secondary)]">
             Based on the foods in this meal, confirm any daily or weekly habits you&apos;d like to tick:
@@ -457,15 +547,77 @@ export function LogMealSheet({
               {error}
             </p>
           )}
+        </div>
+      ) : step === "search" ? (
+        <div className="space-y-3">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search foods (idli, dal, egg, curd...)"
+              aria-label="Search foods to add"
+              autoFocus
+              className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] pr-3 pl-9 text-base focus:border-[var(--accent)] focus:outline-none"
+            />
+          </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={onClose} disabled={confirmingCredits}>
-              Skip
-            </Button>
-            <Button onClick={() => void handleConfirmCredits()} disabled={confirmingCredits}>
-              <Check className="h-4 w-4" aria-hidden="true" />
-              {confirmingCredits ? "Confirming..." : "Confirm habits"}
-            </Button>
+          <div className="flex flex-wrap gap-1.5">
+            {SEARCH_CATEGORIES.map((c) => (
+              <Chip
+                key={c.value}
+                selected={searchCategory === c.value}
+                onClick={() => setSearchCategory(c.value)}
+              >
+                {c.label}
+              </Chip>
+            ))}
+          </div>
+
+          <div className="space-y-1.5">
+            {searching ? (
+              <p className="py-4 text-center text-xs text-[var(--text-muted)]">Searching...</p>
+            ) : searchResults.length === 0 ? (
+              <p className="py-4 text-center text-xs text-[var(--text-muted)]">
+                No matching foods found.
+              </p>
+            ) : (
+              searchResults.map((food) => (
+                <div
+                  key={food.id}
+                  className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">{food.name}</div>
+                    <div className="text-xs text-[var(--text-secondary)]">
+                      {food.defaultServing
+                        ? food.defaultServing.label
+                        : `100 ${food.basis.toLowerCase()}`}
+                      {food.perDefaultServing.kcal !== null
+                        ? ` · ~${Math.round(food.perDefaultServing.kcal)} kcal`
+                        : ""}
+                      {food.perDefaultServing.protein !== null
+                        ? ` · ~${food.perDefaultServing.protein} g protein`
+                        : ""}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={addingFoodId === food.id}
+                    onClick={() => void handleAddFood(food.id)}
+                    aria-label={`Add ${food.name}`}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Add
+                  </Button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       ) : (
@@ -505,229 +657,129 @@ export function LogMealSheet({
             )}
           </div>
 
-          {/* Food search */}
-          <div className="space-y-2.5 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search foods (idli, dal, egg, curd...)"
-                aria-label="Search foods to add"
-                className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] pr-3 pl-9 text-sm focus:border-[var(--accent)] focus:outline-none"
-              />
+          {/* Foods section — opens full-height search step */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold">Foods ({items.length})</h3>
+                {items.length > 0 && (
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    approx. {liveTotals.kcal} kcal · {liveTotals.protein} g protein
+                  </p>
+                )}
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => setStep("search")}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add food
+              </Button>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {SEARCH_CATEGORIES.map((c) => (
-                <Chip
-                  key={c.value}
-                  selected={searchCategory === c.value}
-                  onClick={() => setSearchCategory(c.value)}
-                >
-                  {c.label}
-                </Chip>
-              ))}
-            </div>
+            {items.length === 0 ? (
+              <p className="rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] p-4 text-center text-xs text-[var(--text-secondary)]">
+                No foods added yet. Tap &ldquo;Add food&rdquo; to search the food library.
+              </p>
+            ) : (
+              <>
+                {liveTotals.missingCount > 0 && (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    approx. totals — some items are missing nutrient data
+                  </p>
+                )}
 
-            <div className="max-h-40 space-y-1.5 overflow-y-auto">
-              {searching ? (
-                <p className="py-2 text-xs text-[var(--text-muted)]">Searching...</p>
-              ) : searchResults.length === 0 ? (
-                <p className="py-2 text-xs text-[var(--text-muted)]">No matching foods found.</p>
-              ) : (
-                searchResults.map((food) => (
-                  <div
-                    key={food.id}
-                    className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-medium">{food.name}</div>
-                      <div className="text-xs text-[var(--text-secondary)]">
-                        {food.defaultServing ? food.defaultServing.label : `100 ${food.basis.toLowerCase()}`}
-                        {food.perDefaultServing.kcal !== null
-                          ? ` · ~${Math.round(food.perDefaultServing.kcal)} kcal`
-                          : ""}
-                        {food.perDefaultServing.protein !== null
-                          ? ` · ~${food.perDefaultServing.protein} g protein`
-                          : ""}
+                <div className="space-y-2">
+                  {items.map((item) => {
+                    const unitOptions = [
+                      ...item.food.servings.map((s) => ({ value: s.label, label: s.label })),
+                      {
+                        value: item.food.basis.toLowerCase(),
+                        label: item.food.basis.toLowerCase(),
+                      },
+                    ];
+                    const itemCalc = computeItemNutrients(item);
+
+                    return (
+                      <div
+                        key={item.localId}
+                        className="space-y-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-medium">{item.food.name}</div>
+                            {item.food.requiresCooking && (
+                              <p className="text-xs font-medium text-[var(--amber-ink)]">
+                                Cook thoroughly before eating
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeItem(item.localId)}
+                            aria-label={`Remove ${item.food.name}`}
+                            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <NumberField
+                            id={`qty-${item.localId}`}
+                            label="Quantity"
+                            value={item.quantityRaw}
+                            onValueChange={(v) => updateItem(item.localId, { quantityRaw: v })}
+                          />
+                          <SelectField
+                            id={`unit-${item.localId}`}
+                            label="Unit"
+                            value={item.unit}
+                            onChange={(e) => updateItem(item.localId, { unit: e.target.value })}
+                          >
+                            {unitOptions.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </SelectField>
+                        </div>
+
+                        {itemCalc && (
+                          <div className="text-xs text-[var(--text-secondary)]">
+                            approx. {itemCalc.basisAmount} {item.food.basis.toLowerCase()}
+                            {itemCalc.kcal !== null ? ` · ${Math.round(itemCalc.kcal)} kcal` : ""}
+                            {itemCalc.protein !== null ? ` · ${itemCalc.protein} g protein` : ""}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={addingFoodId === food.id}
-                      onClick={() => void handleAddFood(food.id)}
-                      aria-label={`Add ${food.name}`}
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add
-                    </Button>
-                  </div>
-                ))
-              )}
-            </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
 
-          {/* Added items */}
-          {items.length > 0 && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Added foods ({items.length})</h3>
-                <span className="text-xs text-[var(--text-secondary)]">
-                  approx. {liveTotals.kcal} kcal · {liveTotals.protein} g protein
-                </span>
-              </div>
+          {/* Satisfaction & Fullness — strictly separate, with full descriptive labels */}
+          <div className="space-y-4">
+            <RatingScaleRow
+              label="Satisfaction"
+              labels={SATISFACTION_LABELS}
+              value={satisfaction}
+              onChange={setSatisfaction}
+            />
 
-              {liveTotals.missingCount > 0 && (
-                <p className="text-xs text-[var(--text-muted)]">
-                  approx. totals — some items are missing nutrient data
-                </p>
-              )}
+            <RatingScaleRow
+              label="Fullness"
+              labels={FULLNESS_LABELS}
+              value={fullness}
+              onChange={setFullness}
+            />
 
-              <div className="space-y-2">
-                {items.map((item) => {
-                  const unitOptions = [
-                    ...item.food.servings.map((s) => ({ value: s.label, label: s.label })),
-                    {
-                      value: item.food.basis.toLowerCase(),
-                      label: item.food.basis.toLowerCase(),
-                    },
-                  ];
-                  const itemCalc = computeItemNutrients(item);
-
-                  return (
-                    <div
-                      key={item.localId}
-                      className="space-y-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="text-sm font-medium">{item.food.name}</div>
-                          {item.food.requiresCooking && (
-                            <p className="text-xs font-medium text-[var(--amber-ink)]">
-                              Cook thoroughly before eating
-                            </p>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeItem(item.localId)}
-                          aria-label={`Remove ${item.food.name}`}
-                          className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <NumberField
-                          id={`qty-${item.localId}`}
-                          label="Quantity"
-                          value={item.quantityRaw}
-                          onValueChange={(v) => updateItem(item.localId, { quantityRaw: v })}
-                        />
-                        <SelectField
-                          id={`unit-${item.localId}`}
-                          label="Unit"
-                          value={item.unit}
-                          onChange={(e) => updateItem(item.localId, { unit: e.target.value })}
-                        >
-                          {unitOptions.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </SelectField>
-                      </div>
-
-                      {itemCalc && (
-                        <div className="text-xs text-[var(--text-secondary)]">
-                          approx. {itemCalc.basisAmount} {item.food.basis.toLowerCase()}
-                          {itemCalc.kcal !== null ? ` · ${Math.round(itemCalc.kcal)} kcal` : ""}
-                          {itemCalc.protein !== null ? ` · ${itemCalc.protein} g protein` : ""}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Satisfaction & Fullness — strictly separate */}
-          <div className="space-y-3">
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-sm font-medium">Satisfaction</span>
-                {satisfaction !== null && (
-                  <span className="text-xs text-[var(--text-secondary)]">
-                    {SATISFACTION_LABELS[satisfaction]}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Satisfaction rating">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Chip
-                    key={n}
-                    selected={satisfaction === n}
-                    onClick={() => setSatisfaction(satisfaction === n ? null : n)}
-                  >
-                    {n}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-sm font-medium">Fullness</span>
-                {fullness !== null && (
-                  <span className="text-xs text-[var(--text-secondary)]">
-                    {FULLNESS_LABELS[fullness]}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Fullness rating">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Chip
-                    key={n}
-                    selected={fullness === n}
-                    onClick={() => setFullness(fullness === n ? null : n)}
-                  >
-                    {n}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-sm font-medium text-[var(--text-secondary)]">
-                  Appetite before meal (optional)
-                </span>
-                {appetite !== null && (
-                  <span className="text-xs text-[var(--text-secondary)]">
-                    {APPETITE_LABELS[appetite]}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Appetite rating">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Chip
-                    key={n}
-                    selected={appetite === n}
-                    onClick={() => setAppetite(appetite === n ? null : n)}
-                  >
-                    {n}
-                  </Chip>
-                ))}
-              </div>
-            </div>
+            <RatingScaleRow
+              label="Appetite before meal"
+              labels={APPETITE_LABELS}
+              value={appetite}
+              onChange={setAppetite}
+              optional
+            />
           </div>
 
           <TextField
@@ -768,15 +820,6 @@ export function LogMealSheet({
               {error}
             </p>
           )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={onClose} disabled={saving}>
-              Cancel
-            </Button>
-            <Button onClick={() => void handleSave()} disabled={saving}>
-              {saving ? "Saving..." : isEditing ? "Save changes" : "Log meal"}
-            </Button>
-          </div>
         </div>
       )}
     </Sheet>

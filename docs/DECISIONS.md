@@ -95,3 +95,11 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 - **Explicit user confirmation:** Meal logging never silently ticks habits; suggestions are returned to the user for explicit confirmation, which writes `HabitLog` rows with `source = 'MEAL'` and `mealId`. Deleting or replacing items on a meal removes its linked `HabitLog` rows.
 - **Separate meal feeling scales:** `satisfaction` (1 = Not satisfied .. 5 = Completely satisfied), `fullness` (1 = Still hungry .. 5 = Overfull), and optional `appetite` (1 = No appetite .. 5 = Very hungry) are stored and displayed separately and never merged into one score.
 - **Charts dependency:** Added `recharts` (MIT license, free) in `web/` for 7-day protein and meal-feeling charts, lazy-loaded inside `InsightsPage.tsx` so the main bundle stays small.
+
+## Phase 3A — Pop-up Layout, Weight, Sleep, Sunlight & Daily Check-in
+
+- **Responsive `Sheet` component:** Uses `position: fixed`, `max-h-[92dvh]` (mobile bottom sheet) and `sm:max-h-[90dvh]` + `sm:w-[min(640px,calc(100vw-32px))]` (desktop centred dialog), sticky header/footer, single scrolling body (`overscroll-contain`), body scroll lock, Escape close, and focus trap/restore. Meal food search opens as a full-height step inside the sheet instead of a nested scroll box.
+- **Circular mean for sleep times:** `circularMeanTimeMinutes` averages bedtimes and wake times on the 24-hour circle (`atan2(mean(sin θ), mean(cos θ))`) so bedtimes around midnight (e.g. 23:30 and 00:30) average to 00:00 rather than 12:00.
+- **Weight habit reconciliation:** Logging a weight entry writes a derived `HabitLog` (`habitKey = 'weight_recordings'`, `source = 'SYSTEM'`, `sourceRecordId = weightEntry.id`). `aggregateHabitQuantitiesByDate` ensures derived entries on a date count without adding manual `+1` taps on the same date, preventing double counting. Deleting the weight entry deletes the derived `HabitLog`.
+- **Mobile navigation overflow:** The mobile bottom bar shows up to 5 items (4 primary tabs + a `"More"` button that opens a `Sheet` for `Foods` and `Settings`), keeping all 6 destinations accessible on desktop sidebar and mobile without crowding.
+- **Dependencies:** No new runtime dependencies added in Phase 3A (reused `recharts` and `lucide-react`).

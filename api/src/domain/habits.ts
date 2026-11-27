@@ -247,3 +247,52 @@ export function resolveWaterTargetForDate(
 
   return null;
 }
+
+export interface HabitLogForAggregation {
+  habitKey: string;
+  logDate: Date;
+  quantity: number;
+  source: string;
+  sourceRecordId?: string | null;
+}
+
+/**
+ * Aggregates habit quantities by habitKey -> YYYY-MM-DD -> quantity.
+ * Reconciliation rule: for each (habitKey, date), if derived entries exist
+ * (e.g. `source === "SYSTEM"` or `sourceRecordId != null`), they count and any
+ * manual +1 on that date does not add to them; otherwise manual entries count.
+ */
+export function aggregateHabitQuantitiesByDate(
+  logs: ReadonlyArray<HabitLogForAggregation>
+): Map<string, Map<string, number>> {
+  const buckets = new Map<string, Map<string, { derived: number; manual: number }>>();
+
+  for (const log of logs) {
+    const dStr = log.logDate.toISOString().slice(0, 10);
+    let dateMap = buckets.get(log.habitKey);
+    if (!dateMap) {
+      dateMap = new Map();
+      buckets.set(log.habitKey, dateMap);
+    }
+    const bucket = dateMap.get(dStr) ?? { derived: 0, manual: 0 };
+    const isDerived = log.source === "SYSTEM" || Boolean(log.sourceRecordId);
+    if (isDerived) {
+      // Derived records for a given date count once per day for weight_recordings,
+      // or sum derived quantities when distinct derived records exist.
+      bucket.derived = Math.max(bucket.derived, log.quantity);
+    } else {
+      bucket.manual += log.quantity;
+    }
+    dateMap.set(dStr, bucket);
+  }
+
+  const result = new Map<string, Map<string, number>>();
+  for (const [habitKey, dateMap] of buckets.entries()) {
+    const qtyMap = new Map<string, number>();
+    for (const [dStr, bucket] of dateMap.entries()) {
+      qtyMap.set(dStr, bucket.derived > 0 ? bucket.derived : bucket.manual);
+    }
+    result.set(habitKey, qtyMap);
+  }
+  return result;
+}

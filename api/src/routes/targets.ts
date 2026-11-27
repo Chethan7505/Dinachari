@@ -16,6 +16,7 @@ const targetKeySchema = z.enum([
   "VEG_G",
   "DAIRY_ML",
   "WEIGHT_KG",
+  "SLEEP_DURATION_MIN",
 ]);
 
 const DEFAULT_UNITS: Record<TargetKey, string> = {
@@ -27,6 +28,7 @@ const DEFAULT_UNITS: Record<TargetKey, string> = {
   VEG_G: "g",
   DAIRY_ML: "ml",
   WEIGHT_KG: "kg",
+  SLEEP_DURATION_MIN: "min",
 };
 
 const putTargetBodySchema = z.object({

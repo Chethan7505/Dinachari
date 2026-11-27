@@ -1,8 +1,9 @@
-import { Home, LogOut, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed } from "lucide-react";
+import { HeartPulse, Home, LogOut, MoreHorizontal, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import type { AuthUser } from "../lib/api";
 import { ThemeToggle } from "./ThemeToggle";
+import { Sheet } from "./ui";
 
 export interface NavItem {
   to: string;
@@ -13,8 +14,9 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { to: "/app", label: "Home", icon: Home },
   { to: "/meals", label: "Meals", icon: UtensilsCrossed },
-  { to: "/foods", label: "Foods", icon: Utensils },
+  { to: "/health", label: "Health", icon: HeartPulse },
   { to: "/insights", label: "Insights", icon: TrendingUp },
+  { to: "/foods", label: "Foods", icon: Utensils },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -27,6 +29,7 @@ interface AppShellProps {
 
 export function AppShell({ user, onLogout, loggingOut = false, children }: AppShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -155,36 +158,83 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
         </main>
       </div>
 
-      {/* Mobile bottom tab bar */}
-      {showNav && (
-        <nav
-          aria-label="Mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs md:hidden"
-        >
-          <div
-            className="grid"
-            style={{ gridTemplateColumns: `repeat(${NAV_ITEMS.length}, minmax(0, 1fr))` }}
-          >
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    `flex min-h-[56px] flex-col items-center justify-center gap-1 text-xs font-medium transition ${
-                      isActive ? "text-[var(--accent-ink)]" : "text-[var(--text-muted)]"
-                    }`
-                  }
-                >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </div>
-        </nav>
-      )}
+      {/* Mobile bottom tab bar — max 5 items; overflow goes into "More" sheet */}
+      {showNav && (() => {
+        const hasOverflow = NAV_ITEMS.length > 5;
+        const primaryItems = hasOverflow ? NAV_ITEMS.slice(0, 4) : NAV_ITEMS;
+        const overflowItems = hasOverflow ? NAV_ITEMS.slice(4) : [];
+        const colCount = primaryItems.length + (hasOverflow ? 1 : 0);
+
+        return (
+          <>
+            <nav
+              aria-label="Mobile navigation"
+              className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs md:hidden"
+            >
+              <div
+                className="grid"
+                style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
+              >
+                {primaryItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      className={({ isActive }) =>
+                        `flex min-h-[56px] flex-col items-center justify-center gap-1 text-xs font-medium transition ${
+                          isActive ? "text-[var(--accent-ink)]" : "text-[var(--text-muted)]"
+                        }`
+                      }
+                    >
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+                {hasOverflow && (
+                  <button
+                    type="button"
+                    onClick={() => setMoreOpen(true)}
+                    aria-expanded={moreOpen}
+                    className="flex min-h-[56px] flex-col items-center justify-center gap-1 text-xs font-medium text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+                  >
+                    <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                    <span>More</span>
+                  </button>
+                )}
+              </div>
+            </nav>
+
+            {hasOverflow && (
+              <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
+                <div className="space-y-1.5">
+                  {overflowItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMoreOpen(false)}
+                        className={({ isActive }) =>
+                          `flex min-h-[48px] items-center gap-3 rounded-[var(--radius-control)] px-3.5 text-sm font-medium transition ${
+                            isActive
+                              ? "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                              : "text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
+                          }`
+                        }
+                      >
+                        <Icon className="h-5 w-5" aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              </Sheet>
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 }

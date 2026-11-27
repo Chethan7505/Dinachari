@@ -51,6 +51,15 @@ enum RecordSource {
   WEARABLE
   SYSTEM
   MEAL
+  IMPORT
+}
+
+enum TimeOfDay {
+  MORNING
+  MIDDAY
+  AFTERNOON
+  EVENING
+  UNKNOWN
 }
 
 enum MealType {
@@ -84,6 +93,7 @@ enum TargetKey {
   VEG_G
   DAIRY_ML
   WEIGHT_KG
+  SLEEP_DURATION_MIN
 }
 
 enum HabitKind {
@@ -143,6 +153,11 @@ model User {
   customFoods      Food[]
   meals            Meal[]
   mealTemplates    MealTemplate[]
+  weightEntries    WeightEntry[]
+  bodyMeasurements BodyMeasurement[]
+  sleepEntries     SleepEntry[]
+  outdoorEntries   OutdoorEntry[]
+  dailyCheckins    DailyCheckin[]
 
   @@map("users")
 }
@@ -251,6 +266,7 @@ model HabitLog {
   source          RecordSource @default(MANUAL)
   clientRequestId String       @map("client_request_id")
   mealId          String?      @map("meal_id") @db.Uuid
+  sourceRecordId  String?      @map("source_record_id") @db.Uuid
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -260,6 +276,7 @@ model HabitLog {
   @@index([userId, logDate])
   @@index([userId, habitKey, logDate])
   @@index([mealId])
+  @@index([sourceRecordId])
   @@map("habit_logs")
 }
 
@@ -426,4 +443,111 @@ model MealTemplateItem {
 
   @@index([templateId])
   @@map("meal_template_items")
+}
+
+model WeightEntry {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  measuredAt      DateTime     @map("measured_at") @db.Timestamptz(6)
+  logDate         DateTime     @map("log_date") @db.Date
+  weightKg        Float        @map("weight_kg")
+  notes           String?
+  source          RecordSource @default(MANUAL)
+  externalId      String?      @map("external_id")
+  clientRequestId String       @map("client_request_id")
+  deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@map("weight_entries")
+}
+
+model BodyMeasurement {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  measuredAt      DateTime     @map("measured_at") @db.Timestamptz(6)
+  logDate         DateTime     @map("log_date") @db.Date
+  waistCm         Float?       @map("waist_cm")
+  chestCm         Float?       @map("chest_cm")
+  armCm           Float?       @map("arm_cm")
+  thighCm         Float?       @map("thigh_cm")
+  source          RecordSource @default(MANUAL)
+  notes           String?
+  clientRequestId String       @map("client_request_id")
+  deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@map("body_measurements")
+}
+
+model SleepEntry {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  sleepStart      DateTime     @map("sleep_start") @db.Timestamptz(6)
+  wakeAt          DateTime     @map("wake_at") @db.Timestamptz(6)
+  logDate         DateTime     @map("log_date") @db.Date
+  durationMinutes Int          @map("duration_minutes")
+  selfQuality     Int?         @map("self_quality")
+  deviceScore     Int?         @map("device_score")
+  stagesJson      Json?        @map("stages_json")
+  source          RecordSource @default(MANUAL)
+  externalId      String?      @map("external_id")
+  notes           String?
+  clientRequestId String       @map("client_request_id")
+  deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@map("sleep_entries")
+}
+
+model OutdoorEntry {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  logDate         DateTime     @map("log_date") @db.Date
+  minutes         Int
+  timeOfDay       TimeOfDay    @default(UNKNOWN) @map("time_of_day")
+  notes           String?
+  source          RecordSource @default(MANUAL)
+  clientRequestId String       @map("client_request_id")
+  deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@map("outdoor_entries")
+}
+
+model DailyCheckin {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  logDate   DateTime @map("log_date") @db.Date
+  energy    Int
+  appetite  Int
+  wellness  Int
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, logDate])
+  @@index([userId, logDate])
+  @@map("daily_checkins")
 }

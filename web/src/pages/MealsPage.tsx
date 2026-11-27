@@ -15,7 +15,7 @@ import {
   type MealsDayResponse,
   type MealTemplateRecord,
 } from "../lib/api";
-import { formatQuantity } from "../lib/format";
+import { formatMealItemQuantity } from "../lib/format";
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
@@ -325,7 +325,7 @@ export function MealsPage() {
                           )}
                         </div>
                         <span className="text-xs text-[var(--text-secondary)]">
-                          {formatQuantity(item.quantity, item.unit)}
+                          {formatMealItemQuantity(item.quantity, item.unit)}
                         </span>
                       </li>
                     ))}

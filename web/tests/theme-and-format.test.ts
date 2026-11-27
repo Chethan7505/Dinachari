@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatMealItemQuantity,
   formatQuantity,
   formatReadableDate,
   parseDecimalInput,
@@ -64,5 +65,14 @@ describe("Pluralisation and formatting helpers", () => {
     expect(parseDecimalInput(" 180.5 ")).toBe(180.5);
     expect(parseDecimalInput("")).toBeNull();
     expect(Number.isNaN(parseDecimalInput("abc"))).toBe(true);
+  });
+
+  it("formats meal item quantities cleanly without '1 2 egg' duplication", () => {
+    expect(formatMealItemQuantity(1, "1 egg")).toBe("1 egg");
+    expect(formatMealItemQuantity(2, "1 egg")).toBe("2 eggs");
+    expect(formatMealItemQuantity(3, "1 idli")).toBe("3 idlis");
+    expect(formatMealItemQuantity(1, "2 eggs")).toBe("2 eggs");
+    expect(formatMealItemQuantity(2, "2 eggs")).toBe("2 × 2 eggs");
+    expect(formatMealItemQuantity(150, "g")).toBe("150 g");
   });
 });

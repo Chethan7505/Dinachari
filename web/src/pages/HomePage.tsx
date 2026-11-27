@@ -17,6 +17,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { LogMealSheet } from "../components/LogMealSheet";
 import {
   Badge,
@@ -34,12 +35,14 @@ import {
   deleteHabitLog,
   deleteHydration,
   fetchDashboard,
+  fetchHealthSummary,
   fetchMeals,
   logHabit,
   logHydration,
   type AuthUser,
   type DailyHabitItem,
   type DashboardResponse,
+  type HealthSummaryResponse,
   type MealsDayResponse,
 } from "../lib/api";
 import { formatQuantity, formatReadableDate } from "../lib/format";
@@ -79,6 +82,7 @@ export function HomePage({ user }: { user: AuthUser }) {
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [mealsData, setMealsData] = useState<MealsDayResponse | null>(null);
+  const [healthSummary, setHealthSummary] = useState<HealthSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,12 +108,14 @@ export function HomePage({ user }: { user: AuthUser }) {
     setLoading(true);
     setError(null);
     try {
-      const [res, mealsRes] = await Promise.all([
+      const [res, mealsRes, healthRes] = await Promise.all([
         fetchDashboard(date),
         fetchMeals(date).catch(() => null),
+        fetchHealthSummary(date).catch(() => null),
       ]);
       setData(res);
       setMealsData(mealsRes);
+      setHealthSummary(healthRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your dashboard");
     } finally {
@@ -426,6 +432,65 @@ export function HomePage({ user }: { user: AuthUser }) {
               </p>
             </div>
           )}
+      </Card>
+
+      {/* Compact Health summary card — shows only what exists */}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Health</h2>
+          <Link
+            to="/health?tab=checkin"
+            className="text-xs font-semibold text-[var(--accent-ink)] underline underline-offset-2"
+          >
+            {healthSummary?.checkinToday ? "Edit check-in" : "Daily check-in"}
+          </Link>
+        </div>
+
+        {healthSummary &&
+        (healthSummary.latestWeightKg !== null ||
+          healthSummary.lastSleepMinutes !== null ||
+          healthSummary.outdoorMinutesToday !== null ||
+          healthSummary.checkinToday !== null) ? (
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {healthSummary.latestWeightKg !== null && (
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">Weight</div>
+                <div className="text-sm font-semibold">{healthSummary.latestWeightKg} kg</div>
+                {healthSummary.weeklyAvgWeightKg !== null && (
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    Wk avg {healthSummary.weeklyAvgWeightKg} kg
+                  </div>
+                )}
+              </div>
+            )}
+            {healthSummary.lastSleepMinutes !== null && (
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">Sleep</div>
+                <div className="text-sm font-semibold">
+                  {Math.floor(healthSummary.lastSleepMinutes / 60)}h {healthSummary.lastSleepMinutes % 60}m
+                </div>
+              </div>
+            )}
+            {healthSummary.outdoorMinutesToday !== null && (
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">Outdoor</div>
+                <div className="text-sm font-semibold">{healthSummary.outdoorMinutesToday} min</div>
+              </div>
+            )}
+            {healthSummary.checkinToday && (
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">Check-in</div>
+                <div className="text-sm font-semibold">
+                  Energy {healthSummary.checkinToday.energy}/5
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">
+            Log weight, sleep, outdoor time, or a check-in on the Health tab.
+          </p>
+        )}
       </Card>
 
       {/* Today's checklist */}
