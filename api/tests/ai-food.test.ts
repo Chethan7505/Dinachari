@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import type { AppEnv } from "../src/env.js";
+import { createGroqFoodProvider } from "../src/lib/ai/groqProvider.js";
 import type { AiFoodProvider } from "../src/lib/ai/types.js";
 import type { GoogleUserClaims, OidcProvider } from "../src/lib/oidc.js";
 
@@ -165,6 +166,10 @@ describe("AI Food Assistant API routes", () => {
       getTextModel: () => "mock-text",
       getVisionModel: () => "mock-vision",
       listAvailableModels: async () => ["mock-text", "mock-vision"],
+      resolveActiveModels: async () => ({
+        textModel: "mock-text",
+        visionModel: "mock-vision",
+      }),
       async analyzeFoodText() {
         return {
           provider: "groq",
@@ -196,6 +201,8 @@ describe("AI Food Assistant API routes", () => {
       dailyLimit: 2,
       usedToday: 0,
       remainingToday: 2,
+      activeTextModel: "mock-text",
+      activeVisionModel: "mock-vision",
     });
 
     // 1st estimate (text) -> matches Idli, does NOT match User B's custom food
@@ -254,5 +261,80 @@ describe("AI Food Assistant API routes", () => {
       .send({ text: "2 eggs" });
     expect(res.status).toBe(503);
     expect(res.body.error.code).toBe("AI_NOT_CONFIGURED");
+  });
+
+  it("recovers from 404 model_not_found via live /models discovery and formats vision payloads without response_format", async () => {
+    const fetchCalls: Array<{ url: string; body?: Record<string, unknown> }> = [];
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const parsedBody = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
+      fetchCalls.push({ url, body: parsedBody });
+
+      if (url.endsWith("/models")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { id: "whisper-large-v3" },
+              { id: "llama-3.3-70b-versatile" },
+              { id: "meta-llama/llama-4-scout-17b-16e-instruct" },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (parsedBody?.model === "stale-deprecated-model") {
+        return new Response(
+          JSON.stringify({ error: { code: "model_not_found", type: "invalid_request_error" } }),
+          { status: 404, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [{ name: "Idli", quantity: 2, unit: "piece", confidence: "HIGH" }],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const provider = createGroqFoodProvider({
+        ...testEnv,
+        GROQ_API_KEY: "gsk_test_key",
+        GROQ_TEXT_MODEL: "stale-deprecated-model",
+        GROQ_VISION_MODEL: "stale-deprecated-model",
+      });
+
+      const textRes = await provider.analyzeFoodText({ text: "2 idlis" });
+      expect(textRes.model).toBe("llama-3.3-70b-versatile");
+      expect(textRes.items[0]?.name).toBe("Idli");
+
+      const photoRes = await provider.analyzeFoodPhoto({
+        imageBase64: "AAAA",
+        mimeType: "image/jpeg",
+      });
+      expect(photoRes.model).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
+
+      // Vision call must NOT send response_format and must send data URL image_url
+      const visionCall = fetchCalls.find(
+        (c) => c.body?.model === "meta-llama/llama-4-scout-17b-16e-instruct"
+      );
+      expect(visionCall?.body?.["response_format"]).toBeUndefined();
+      const userMsg = (visionCall?.body?.["messages"] as Array<{ content: unknown }>)[1];
+      expect(JSON.stringify(userMsg?.content)).toContain("data:image/jpeg;base64,AAAA");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

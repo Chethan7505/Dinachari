@@ -18,6 +18,7 @@ import { createOnboardingRouter } from "./routes/onboarding.js";
 import { createProfileRouter } from "./routes/profile.js";
 import { createSupplementsRouter } from "./routes/supplements.js";
 import { createTargetsRouter } from "./routes/targets.js";
+import { createWearablesRouter } from "./routes/wearables.js";
 import { createWorkoutsRouter } from "./routes/workouts.js";
 
 export interface AppDependencies {
@@ -61,6 +62,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createInventoryRouter({ env, db }));
   app.use("/api", createAnalyticsRouter({ db }));
   app.use("/api", createAiFoodRouter({ env, db, aiProvider: deps.aiProvider }));
+  app.use("/api", createWearablesRouter({ env, db }));
 
   app.use((_req, res) => {
     res.status(404).json({

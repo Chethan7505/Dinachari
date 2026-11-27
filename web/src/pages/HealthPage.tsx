@@ -1,6 +1,7 @@
-import { Moon, Play, Plus, Scale, Smile, Square, Sun, Trash2 } from "lucide-react";
+import { Activity, Moon, Play, Plus, Scale, Smile, Square, Sun, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { ActivityTabPanel } from "../components/ActivityTabPanel";
 import {
   Bar,
   BarChart,
@@ -54,7 +55,7 @@ import {
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
 
-type HealthTab = "body" | "sleep" | "outdoor" | "checkin";
+type HealthTab = "body" | "sleep" | "outdoor" | "checkin" | "activity";
 
 const OUTDOOR_TIMER_KEY = "dinachari_outdoor_timer_start";
 
@@ -255,7 +256,7 @@ export function HealthPage() {
     if (tab === "body") void loadBody();
     else if (tab === "sleep") void loadSleep();
     else if (tab === "outdoor") void loadOutdoor();
-    else void loadCheckin();
+    else if (tab === "checkin") void loadCheckin();
   }, [tab, loadBody, loadSleep, loadOutdoor, loadCheckin]);
 
   // Outdoor timer tick
@@ -491,6 +492,7 @@ export function HealthPage() {
             { id: "sleep", label: "Sleep", icon: Moon },
             { id: "outdoor", label: "Outdoor", icon: Sun },
             { id: "checkin", label: "Check-in", icon: Smile },
+            { id: "activity", label: "Activity", icon: Activity },
           ] as const
         ).map((t) => {
           const Icon = t.icon;
@@ -1126,6 +1128,8 @@ export function HealthPage() {
           )}
         </div>
       )}
+
+      {tab === "activity" && <ActivityTabPanel />}
     </div>
   );
 }

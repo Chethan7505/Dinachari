@@ -97,6 +97,8 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let groceryBId = "";
       let expenseBId = "";
       let aiUsageBId = "";
+      let activityBId = "";
+      let batchBId = "";
       const logDate = new Date("2026-11-27T00:00:00.000Z");
 
       const sessionB = await withUserDb(
@@ -328,6 +330,28 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             },
           });
           aiUsageBId = aiB.id;
+          const actB = await tx.dailyActivitySummary.create({
+            data: {
+              userId: userB.id,
+              logDate,
+              steps: 7000,
+              source: "WEARABLE",
+              externalId: `rls-act-${runId}`,
+            },
+          });
+          activityBId = actB.id;
+          const batchB = await tx.wearableImportBatch.create({
+            data: {
+              userId: userB.id,
+              provider: "HEALTH_CONNECT",
+              recordsReceived: 1,
+              recordsCreated: 1,
+              recordsSkippedDuplicate: 0,
+              recordsSkippedManualConflict: 0,
+              summaryJson: {},
+            },
+          });
+          batchBId = batchB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -385,6 +409,8 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.groceryListItem.findUnique({ where: { id: groceryBId } })).toBeNull();
           expect(await tx.expenseEntry.findUnique({ where: { id: expenseBId } })).toBeNull();
           expect(await tx.aiUsageLog.findUnique({ where: { id: aiUsageBId } })).toBeNull();
+          expect(await tx.dailyActivitySummary.findUnique({ where: { id: activityBId } })).toBeNull();
+          expect(await tx.wearableImportBatch.findUnique({ where: { id: batchBId } })).toBeNull();
 
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },

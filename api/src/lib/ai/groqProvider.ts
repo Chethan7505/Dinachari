@@ -4,6 +4,7 @@ import { AppError } from "../errors.js";
 import type { AiAnalysisResult, AiFoodProvider } from "./types.js";
 
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
+const MODELS_CACHE_TTL_MS = 15 * 60 * 1000;
 
 const SYSTEM_PROMPT = `You are a nutrition logging assistant for an Indian & international food tracker.
 Extract the food items and approximate portions from the user's input.
@@ -26,6 +27,28 @@ Rules:
 - Never give medical advice or health judgments.
 - Be conservative with portion estimates when uncertain and use MEDIUM or LOW confidence.`;
 
+function isNonChatModel(id: string): boolean {
+  return /whisper|tts|orpheus|guard|safeguard|embed/i.test(id);
+}
+
+function pickTextModelFromList(models: string[]): string | null {
+  const chatModels = models.filter((id) => !isNonChatModel(id));
+  return (
+    chatModels.find((id) => /llama-3\.3-70b/i.test(id)) ??
+    chatModels.find((id) => /llama-3\.1|llama-3|qwen|mixtral/i.test(id)) ??
+    chatModels[0] ??
+    null
+  );
+}
+
+function pickVisionModelFromList(models: string[]): string | null {
+  const chatModels = models.filter((id) => !isNonChatModel(id));
+  return (
+    chatModels.find((id) => /llama-4-scout|llama-4-maverick|vision/i.test(id)) ??
+    null
+  );
+}
+
 export function createGroqFoodProvider(env: AppEnv): AiFoodProvider {
   const apiKey = env.GROQ_API_KEY?.trim() || "";
   const configuredTextModel = env.GROQ_TEXT_MODEL?.trim() || "";
@@ -33,51 +56,84 @@ export function createGroqFoodProvider(env: AppEnv): AiFoodProvider {
 
   let cachedModels: { ids: string[]; fetchedAt: number } | null = null;
 
-  async function fetchModels(): Promise<string[]> {
+  async function fetchModels(forceRefresh = false): Promise<string[]> {
     if (!apiKey) return [];
     const now = Date.now();
-    if (cachedModels && now - cachedModels.fetchedAt < 10 * 60 * 1000) {
+    if (!forceRefresh && cachedModels && now - cachedModels.fetchedAt < MODELS_CACHE_TTL_MS) {
       return cachedModels.ids;
     }
 
-    const res = await fetch(`${GROQ_BASE_URL}/models`, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) {
+    try {
+      const res = await fetch(`${GROQ_BASE_URL}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) {
+        return cachedModels?.ids ?? [];
+      }
+      const json = (await res.json()) as { data?: Array<{ id?: string }> };
+      const ids = (json.data ?? []).map((m) => m.id).filter((id): id is string => Boolean(id));
+      cachedModels = { ids, fetchedAt: now };
+      return ids;
+    } catch {
       return cachedModels?.ids ?? [];
     }
-    const json = (await res.json()) as { data?: Array<{ id?: string }> };
-    const ids = (json.data ?? []).map((m) => m.id).filter((id): id is string => Boolean(id));
-    cachedModels = { ids, fetchedAt: now };
-    return ids;
   }
 
-  async function resolveModel(kind: "text" | "vision"): Promise<string> {
-    if (kind === "text" && configuredTextModel) return configuredTextModel;
-    if (kind === "vision" && configuredVisionModel) return configuredVisionModel;
+  async function resolveModel(kind: "text" | "vision", forceDiscover = false): Promise<string> {
+    if (!forceDiscover) {
+      if (kind === "text" && configuredTextModel) return configuredTextModel;
+      if (kind === "vision" && configuredVisionModel) return configuredVisionModel;
+    }
 
-    const models = await fetchModels();
+    const models = await fetchModels(forceDiscover);
     if (kind === "vision") {
-      const found = models.find((id) => /vision|scout|maverick/i.test(id));
+      const found = pickVisionModelFromList(models);
       if (found) return found;
       throw new AppError(
         503,
-        "AI_MODEL_NOT_CONFIGURED",
-        "GROQ_VISION_MODEL is not configured and no vision model was found on Groq."
+        "AI_VISION_UNAVAILABLE",
+        "No active vision model available on your Groq key; use text/voice or manual entry."
       );
     }
-    const foundText = models.find((id) => /llama-3\.3|llama-3\.1|mixtral|qwen/i.test(id)) ?? models[0];
+
+    const foundText = pickTextModelFromList(models);
     if (foundText) return foundText;
     throw new AppError(
       503,
       "AI_MODEL_NOT_CONFIGURED",
-      "GROQ_TEXT_MODEL is not configured and no text model was found on Groq."
+      "No active text model available on your Groq key; please log manually."
     );
   }
 
-  async function callGroqChat(
+  async function postGroqChat(
     model: string,
+    messages: unknown[],
+    isVision: boolean
+  ): Promise<Response> {
+    const payload: Record<string, unknown> = {
+      model,
+      temperature: 0.1,
+      max_tokens: 700,
+      messages,
+    };
+    if (!isVision) {
+      payload["response_format"] = { type: "json_object" };
+    }
+
+    return fetch(`${GROQ_BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(20000),
+    });
+  }
+
+  async function callGroqChat(
+    kind: "text" | "vision",
     messages: unknown[]
   ): Promise<AiAnalysisResult> {
     if (!apiKey) {
@@ -88,25 +144,31 @@ export function createGroqFoodProvider(env: AppEnv): AiFoodProvider {
       );
     }
 
+    let model = await resolveModel(kind, false);
     let res: Response;
     try {
-      res = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          temperature: 0.1,
-          max_tokens: 700,
-          response_format: { type: "json_object" },
-          messages,
-        }),
-        signal: AbortSignal.timeout(20000),
-      });
+      res = await postGroqChat(model, messages, kind === "vision");
     } catch {
       throw new AppError(502, "AI_PROVIDER_UNREACHABLE", "Could not reach AI estimation service.");
+    }
+
+    // If Groq returns 404 (stale/deprecated/unavailable model), discover active models & retry once.
+    if (res.status === 404) {
+      const errBody = (await res.json().catch(() => null)) as {
+        error?: { code?: string; type?: string };
+      } | null;
+      console.warn(
+        `Groq ${kind} model "${model}" returned 404 (${errBody?.error?.code ?? errBody?.error?.type ?? "model_not_found"}); refreshing /models list.`
+      );
+      const fallbackModel = await resolveModel(kind, true);
+      if (fallbackModel !== model) {
+        model = fallbackModel;
+        try {
+          res = await postGroqChat(model, messages, kind === "vision");
+        } catch {
+          throw new AppError(502, "AI_PROVIDER_UNREACHABLE", "Could not reach AI estimation service.");
+        }
+      }
     }
 
     if (res.status === 429) {
@@ -118,10 +180,24 @@ export function createGroqFoodProvider(env: AppEnv): AiFoodProvider {
     }
 
     if (!res.ok) {
+      const errBody = (await res.json().catch(() => null)) as {
+        error?: { code?: string; type?: string; message?: string };
+      } | null;
+      const errCode = errBody?.error?.code ?? errBody?.error?.type ?? `HTTP_${res.status}`;
+      console.error(`Groq API error (${errCode}) for ${kind} model "${model}"`);
+
+      if (res.status === 404 && kind === "vision") {
+        throw new AppError(
+          503,
+          "AI_VISION_UNAVAILABLE",
+          "No active vision model available on your Groq key; use text/voice or manual entry."
+        );
+      }
+
       throw new AppError(
         502,
         "AI_PROVIDER_ERROR",
-        `AI estimation failed (provider status ${res.status}). Please log manually.`
+        `AI estimation failed (${errCode}). Please log manually.`
       );
     }
 
@@ -144,25 +220,37 @@ export function createGroqFoodProvider(env: AppEnv): AiFoodProvider {
     isConfigured: () => Boolean(apiKey),
     getTextModel: () => configuredTextModel || "auto",
     getVisionModel: () => configuredVisionModel || "auto",
-    listAvailableModels: fetchModels,
+    listAvailableModels: () => fetchModels(false),
+
+    async resolveActiveModels() {
+      if (!apiKey) return { textModel: null, visionModel: null };
+      const models = await fetchModels(false);
+      const textModel =
+        (configuredTextModel && (models.length === 0 || models.includes(configuredTextModel))
+          ? configuredTextModel
+          : pickTextModelFromList(models)) ?? null;
+      const visionModel =
+        (configuredVisionModel && (models.length === 0 || models.includes(configuredVisionModel))
+          ? configuredVisionModel
+          : pickVisionModelFromList(models)) ?? null;
+      return { textModel, visionModel };
+    },
 
     async analyzeFoodText({ text, mealType }) {
-      const model = await resolveModel("text");
       const userContent = mealType
         ? `Meal type: ${mealType}\nFood description: ${text}`
         : `Food description: ${text}`;
-      return callGroqChat(model, [
+      return callGroqChat("text", [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: userContent },
       ]);
     },
 
     async analyzeFoodPhoto({ imageBase64, mimeType, notes }) {
-      const model = await resolveModel("vision");
       const promptText = notes?.trim()
         ? `Identify the foods and approximate portions in this meal photo. User note: ${notes.trim()}`
         : "Identify the foods and approximate portions in this meal photo.";
-      return callGroqChat(model, [
+      return callGroqChat("vision", [
         { role: "system", content: SYSTEM_PROMPT },
         {
           role: "user",

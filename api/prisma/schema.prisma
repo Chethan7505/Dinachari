@@ -268,6 +268,8 @@ model User {
   pushSubscriptions      PushSubscription[]
   reminderSchedules      ReminderSchedule[]
   aiUsageLogs            AiUsageLog[]
+  dailyActivitySummaries DailyActivitySummary[]
+  wearableImportBatches  WearableImportBatch[]
   notificationDeliveries NotificationDelivery[]
   dailyReviews           DailyReview[]
   inventoryItems         InventoryItem[]
@@ -1121,4 +1123,55 @@ model AiUsageLog {
 
   @@index([userId, logDate, status])
   @@map("ai_usage_logs")
+}
+
+// --- Wearable Integration & Daily Activity (Phase 8) -------------------------
+
+enum WearableProvider {
+  HEALTH_CONNECT
+  NOISEFIT_EXPORT
+  GENERIC_JSON
+  GENERIC_CSV
+}
+
+model DailyActivitySummary {
+  id                 String       @id @default(uuid()) @db.Uuid
+  userId             String       @map("user_id") @db.Uuid
+  logDate            DateTime     @map("log_date") @db.Date
+  steps              Int?
+  distanceMeters     Float?       @map("distance_meters")
+  activeCaloriesKcal Float?       @map("active_calories_kcal")
+  restingHeartRateBpm Int?        @map("resting_heart_rate_bpm")
+  avgHeartRateBpm    Int?         @map("avg_heart_rate_bpm")
+  spo2Pct            Float?       @map("spo2_pct")
+  source             RecordSource @default(WEARABLE)
+  externalId         String?      @map("external_id")
+  deviceName         String?      @map("device_name")
+  notes              String?
+  deletedAt          DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, logDate])
+  @@map("daily_activity_summaries")
+}
+
+model WearableImportBatch {
+  id                           String           @id @default(uuid()) @db.Uuid
+  userId                       String           @map("user_id") @db.Uuid
+  provider                     WearableProvider
+  importedAt                   DateTime         @default(now()) @map("imported_at") @db.Timestamptz(6)
+  recordsReceived              Int              @map("records_received")
+  recordsCreated               Int              @map("records_created")
+  recordsSkippedDuplicate      Int              @map("records_skipped_duplicate")
+  recordsSkippedManualConflict Int              @map("records_skipped_manual_conflict")
+  summaryJson                  Json             @map("summary_json")
+  createdAt                    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, importedAt])
+  @@map("wearable_import_batches")
 }

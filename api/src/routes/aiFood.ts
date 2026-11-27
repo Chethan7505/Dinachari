@@ -140,12 +140,17 @@ export function createAiFoodRouter(deps: {
   router.get("/ai/status", requireAuth, async (req, res, next) => {
     try {
       const userId = req.auth!.user.id;
-      const { quota } = await getQuotaForUser(userId);
+      const [{ quota }, activeModels] = await Promise.all([
+        getQuotaForUser(userId),
+        aiProvider.resolveActiveModels(),
+      ]);
       res.json({
         configured: aiProvider.isConfigured(),
         dailyLimit: quota.limit,
         usedToday: quota.used,
         remainingToday: quota.remaining,
+        activeTextModel: activeModels.textModel,
+        activeVisionModel: activeModels.visionModel,
       });
     } catch (err) {
       next(err);

@@ -32,7 +32,18 @@ export function parseAiFoodResponse(rawContent: string): {
   try {
     jsonObj = JSON.parse(cleaned);
   } catch {
-    throw new Error("AI returned invalid JSON");
+    // Some vision models wrap JSON in brief prose; extract the outermost JSON object if present.
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      try {
+        jsonObj = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+      } catch {
+        throw new Error("AI returned invalid JSON");
+      }
+    } else {
+      throw new Error("AI returned invalid JSON");
+    }
   }
 
   const parsed = aiPayloadSchema.safeParse(jsonObj);

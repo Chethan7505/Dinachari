@@ -23,6 +23,10 @@ export interface AiFoodProvider {
   getTextModel(): string;
   getVisionModel(): string;
   listAvailableModels(): Promise<string[]>;
+  resolveActiveModels(): Promise<{
+    textModel: string | null;
+    visionModel: string | null;
+  }>;
   analyzeFoodText(input: { text: string; mealType?: string }): Promise<AiAnalysisResult>;
   analyzeFoodPhoto(input: {
     imageBase64: string;

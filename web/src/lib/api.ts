@@ -2811,6 +2811,8 @@ export interface AiStatusResponse {
   dailyLimit: number;
   usedToday: number;
   remainingToday: number;
+  activeTextModel?: string | null;
+  activeVisionModel?: string | null;
 }
 
 export interface AiMatchedItem {
@@ -2886,4 +2888,158 @@ export async function estimateFoodFromPhoto(payload: {
     body: JSON.stringify(payload),
   });
   return parseJsonOrThrow<AiEstimateResponse>(res, "Could not estimate meal from photo");
+}
+
+// ─── Phase 8: Wearables & Daily Activity ──────────────────────────────────────
+
+export type WearableProviderType =
+  | "HEALTH_CONNECT"
+  | "NOISEFIT_EXPORT"
+  | "GENERIC_JSON"
+  | "GENERIC_CSV";
+
+export interface DailyActivitySummaryRecord {
+  id: string;
+  logDate: string;
+  steps: number | null;
+  distanceMeters: number | null;
+  activeCaloriesKcal: number | null;
+  restingHeartRateBpm: number | null;
+  avgHeartRateBpm: number | null;
+  spo2Pct: number | null;
+  source: "MANUAL" | "WEARABLE" | string;
+  deviceName: string | null;
+  notes: string | null;
+}
+
+export interface WearableImportBatchRecord {
+  id: string;
+  provider: WearableProviderType;
+  importedAt: string;
+  recordsReceived: number;
+  recordsCreated: number;
+  recordsSkippedDuplicate: number;
+  recordsSkippedManualConflict: number;
+}
+
+export interface WearableImportPreviewResponse {
+  provider: WearableProviderType;
+  deviceName: string | null;
+  counts: {
+    received: number;
+    toCreate: number;
+    duplicates: number;
+    manualConflicts: number;
+  };
+  breakdown: {
+    activity: number;
+    sleep: number;
+    weight: number;
+    workouts: number;
+  };
+  conflictDetails: Array<{ type: string; logDate: string; reason: string }>;
+}
+
+export async function fetchActivitySummaries(): Promise<{
+  entries: DailyActivitySummaryRecord[];
+}> {
+  const res = await fetch("/api/activity", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ entries: DailyActivitySummaryRecord[] }>(
+    res,
+    "Failed to load activity summaries"
+  );
+}
+
+export async function createManualActivity(payload: {
+  date?: string;
+  steps?: number | null;
+  distanceMeters?: number | null;
+  activeCaloriesKcal?: number | null;
+  restingHeartRateBpm?: number | null;
+  spo2Pct?: number | null;
+  notes?: string | null;
+  clientRequestId: string;
+}): Promise<{ entry: DailyActivitySummaryRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/activity", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ entry: DailyActivitySummaryRecord }>(
+    res,
+    "Could not save activity entry"
+  );
+}
+
+export async function previewWearableImport(payload: {
+  format: "json" | "csv";
+  provider?: WearableProviderType;
+  deviceName?: string | null;
+  payload?: unknown;
+  csvText?: string;
+}): Promise<WearableImportPreviewResponse> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/wearables/import/preview", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<WearableImportPreviewResponse>(
+    res,
+    "Could not preview wearable import"
+  );
+}
+
+export async function confirmWearableImport(payload: {
+  format: "json" | "csv";
+  provider?: WearableProviderType;
+  deviceName?: string | null;
+  payload?: unknown;
+  csvText?: string;
+}): Promise<{
+  batch: WearableImportBatchRecord;
+  counts: WearableImportPreviewResponse["counts"];
+}> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/wearables/import/confirm", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{
+    batch: WearableImportBatchRecord;
+    counts: WearableImportPreviewResponse["counts"];
+  }>(res, "Could not confirm wearable import");
+}
+
+export async function fetchWearableHistory(): Promise<{
+  batches: WearableImportBatchRecord[];
+}> {
+  const res = await fetch("/api/wearables/history", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ batches: WearableImportBatchRecord[] }>(
+    res,
+    "Failed to load wearable import history"
+  );
 }

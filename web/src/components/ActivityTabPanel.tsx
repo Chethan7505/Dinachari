@@ -1,0 +1,191 @@
+import { Activity, Upload } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  createManualActivity,
+  fetchActivitySummaries,
+  fetchWearableHistory,
+  type DailyActivitySummaryRecord,
+  type WearableImportBatchRecord,
+} from "../lib/api";
+import { parseDecimalInput } from "../lib/format";
+import { Badge, Button, Card, EmptyState, NumberField, Skeleton } from "./ui";
+import { WearableImportSheet } from "./WearableImportSheet";
+
+export function ActivityTabPanel() {
+  const [entries, setEntries] = useState<DailyActivitySummaryRecord[]>([]);
+  const [batches, setBatches] = useState<WearableImportBatchRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+
+  // Manual entry
+  const [stepsInput, setStepsInput] = useState("");
+  const [distInput, setDistInput] = useState("");
+  const [rhrInput, setRhrInput] = useState("");
+  const [spo2Input, setSpo2Input] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [actRes, histRes] = await Promise.all([
+        fetchActivitySummaries(),
+        fetchWearableHistory(),
+      ]);
+      setEntries(actRes.entries);
+      setBatches(histRes.batches);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load activity data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function handleSaveManual() {
+    setError(null);
+    const steps = stepsInput.trim() ? parseDecimalInput(stepsInput) : null;
+    const distanceMeters = distInput.trim() ? parseDecimalInput(distInput) : null;
+    const restingHeartRateBpm = rhrInput.trim() ? parseDecimalInput(rhrInput) : null;
+    const spo2Pct = spo2Input.trim() ? parseDecimalInput(spo2Input) : null;
+
+    if (
+      [steps, distanceMeters, restingHeartRateBpm, spo2Pct].some((v) => Number.isNaN(v)) ||
+      (steps === null &&
+        distanceMeters === null &&
+        restingHeartRateBpm === null &&
+        spo2Pct === null)
+    ) {
+      setError("Enter at least one valid activity metric.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await createManualActivity({
+        steps: steps !== null ? Math.round(steps) : null,
+        distanceMeters,
+        restingHeartRateBpm: restingHeartRateBpm !== null ? Math.round(restingHeartRateBpm) : null,
+        spo2Pct,
+        clientRequestId: crypto.randomUUID(),
+      });
+      setStepsInput("");
+      setDistInput("");
+      setRhrInput("");
+      setSpo2Input("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save activity");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading && entries.length === 0) {
+    return <Skeleton className="h-48 w-full" />;
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold">Activity &amp; Wearables</h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Import NoiseFit / Health Connect exports or log daily steps manually. Wearable metrics are estimates, not medical advice.
+            </p>
+          </div>
+          <Button size="sm" onClick={() => setImportOpen(true)}>
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Import Wearable Data
+          </Button>
+        </div>
+
+        {error && (
+          <p role="alert" className="mt-3 text-xs text-[var(--danger)]">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <NumberField id="act-steps" label="Steps" optional value={stepsInput} onValueChange={setStepsInput} />
+          <NumberField id="act-dist" label="Distance (m)" optional value={distInput} onValueChange={setDistInput} />
+          <NumberField id="act-rhr" label="Resting HR (bpm)" optional value={rhrInput} onValueChange={setRhrInput} />
+          <NumberField id="act-spo2" label="SpO2 (%)" optional value={spo2Input} onValueChange={setSpo2Input} />
+        </div>
+        <div className="mt-3 flex justify-end">
+          <Button size="sm" variant="secondary" onClick={() => void handleSaveManual()} disabled={saving}>
+            <Activity className="h-4 w-4" aria-hidden="true" />
+            {saving ? "Saving..." : "Log manual activity"}
+          </Button>
+        </div>
+      </Card>
+
+      <Card>
+        <h3 className="mb-2 text-base font-semibold">Daily activity log</h3>
+        {entries.length === 0 ? (
+          <EmptyState
+            title="No activity summaries yet"
+            description="Import a NoiseFit / Health Connect file or log today's steps above."
+          />
+        ) : (
+          <ul className="divide-y divide-[var(--border-subtle)] text-sm">
+            {entries.slice(0, 14).map((e) => (
+              <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold">{e.logDate}</span>
+                    <Badge tone={e.source === "WEARABLE" ? "accent" : "neutral"}>
+                      {e.source === "WEARABLE" ? "Wearable estimate" : "Manual"}
+                    </Badge>
+                    {e.deviceName && (
+                      <span className="text-xs text-[var(--text-muted)]">{e.deviceName}</span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                    {e.steps !== null ? `${e.steps.toLocaleString()} steps` : "—"}
+                    {e.distanceMeters !== null ? ` · ${(e.distanceMeters / 1000).toFixed(2)} km` : ""}
+                    {e.restingHeartRateBpm !== null ? ` · RHR ${e.restingHeartRateBpm} bpm` : ""}
+                    {e.spo2Pct !== null ? ` · SpO2 ${e.spo2Pct}%` : ""}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {batches.length > 0 && (
+        <Card>
+          <h3 className="mb-2 text-base font-semibold">Recent wearable imports</h3>
+          <ul className="divide-y divide-[var(--border-subtle)] text-xs">
+            {batches.slice(0, 8).map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <span className="font-medium">{b.provider}</span>
+                  <span className="ml-2 text-[var(--text-secondary)]">
+                    {new Date(b.importedAt).toLocaleString()}
+                  </span>
+                </div>
+                <span className="text-[var(--text-secondary)]">
+                  +{b.recordsCreated} created · {b.recordsSkippedDuplicate} dup ·{" "}
+                  {b.recordsSkippedManualConflict} manual kept
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      <WearableImportSheet
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={load}
+      />
+    </div>
+  );
+}
