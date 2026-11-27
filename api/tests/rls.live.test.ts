@@ -59,16 +59,44 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
               expiresAt: sessionBExpiresAt,
             },
           });
+          await tx.bodyMetric.create({
+            data: { userId: userA.id, weightKg: 60, heightCm: 175, source: "MANUAL" },
+          });
+          await tx.nutritionTarget.create({
+            data: {
+              userId: userA.id,
+              key: "KCAL",
+              value: 2100,
+              unit: "kcal",
+              origin: "CALCULATED",
+            },
+          });
         },
         prisma
       );
 
+      let metricBId = "";
+      let targetBId = "";
       const sessionB = await withUserDb(
         userB.id,
         async (tx) => {
           await tx.userProfile.create({
             data: { userId: userB.id, timezone: "Asia/Kolkata", country: "IN" },
           });
+          const metricB = await tx.bodyMetric.create({
+            data: { userId: userB.id, weightKg: 56, heightCm: 180, source: "MANUAL" },
+          });
+          metricBId = metricB.id;
+          const targetB = await tx.nutritionTarget.create({
+            data: {
+              userId: userB.id,
+              key: "KCAL",
+              value: 2479,
+              unit: "kcal",
+              origin: "CALCULATED",
+            },
+          });
+          targetBId = targetB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -104,6 +132,9 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           });
           expect(listSessionB).toEqual([]);
 
+          expect(await tx.bodyMetric.findUnique({ where: { id: metricBId } })).toBeNull();
+          expect(await tx.nutritionTarget.findUnique({ where: { id: targetBId } })).toBeNull();
+
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },
             data: { country: "US" },
@@ -116,6 +147,12 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           });
           expect(updateSessionB.count).toBe(0);
 
+          const updateTargetB = await tx.nutritionTarget.updateMany({
+            where: { id: targetBId },
+            data: { value: 9999 },
+          });
+          expect(updateTargetB.count).toBe(0);
+
           const deleteProfileB = await tx.userProfile.deleteMany({
             where: { userId: userB.id },
           });
@@ -125,6 +162,16 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             where: { id: sessionB.id },
           });
           expect(deleteSessionB.count).toBe(0);
+
+          const deleteMetricB = await tx.bodyMetric.deleteMany({
+            where: { id: metricBId },
+          });
+          expect(deleteMetricB.count).toBe(0);
+
+          const deleteTargetB = await tx.nutritionTarget.deleteMany({
+            where: { id: targetBId },
+          });
+          expect(deleteTargetB.count).toBe(0);
         },
         prisma
       );
@@ -142,6 +189,11 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             where: { id: sessionB.id },
           });
           expect(intactSessionB?.expiresAt.getTime()).toBe(sessionBExpiresAt.getTime());
+
+          const intactTargetB = await tx.nutritionTarget.findUnique({
+            where: { id: targetBId },
+          });
+          expect(intactTargetB?.value).toBe(2479);
         },
         prisma
       );

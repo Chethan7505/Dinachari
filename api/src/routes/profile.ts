@@ -4,6 +4,28 @@ import { withUserDb } from "../db.js";
 import { AppError } from "../lib/errors.js";
 import { createRequireAuth } from "../middleware/auth.js";
 
+export const PROFILE_SELECT = {
+  userId: true,
+  dateOfBirth: true,
+  timezone: true,
+  country: true,
+  genderIdentity: true,
+  sexForEquations: true,
+  heightCm: true,
+  activityLevel: true,
+  goalDirection: true,
+  goals: true,
+  dietType: true,
+  allergies: true,
+  foodsAvoided: true,
+  monthlyFoodBudgetInr: true,
+  livesInHostelOrPg: true,
+  hasFridge: true,
+  hasKettleOrCooking: true,
+  specialisedNeedsFlag: true,
+  onboardingCompletedAt: true,
+} as const;
+
 export function createProfileRouter(deps: { db: PrismaClient }): Router {
   const { db } = deps;
   const router = Router();
@@ -17,13 +39,7 @@ export function createProfileRouter(deps: { db: PrismaClient }): Router {
         (tx) =>
           tx.userProfile.findUnique({
             where: { userId: auth.user.id },
-            select: {
-              userId: true,
-              dateOfBirth: true,
-              timezone: true,
-              country: true,
-              onboardingCompletedAt: true,
-            },
+            select: PROFILE_SELECT,
           }),
         db
       );

@@ -8,28 +8,106 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+enum SexForEquations {
+  MALE
+  FEMALE
+}
+
+enum ActivityLevel {
+  SEDENTARY
+  LIGHT
+  MODERATE
+  VERY
+  EXTREME
+}
+
+enum GoalDirection {
+  GAIN
+  MAINTAIN
+  LOSE
+}
+
+enum GoalTag {
+  BUILD_MUSCLE
+  IMPROVE_ENERGY
+  BETTER_DIGESTION
+  CONSISTENT_ROUTINE
+  WEIGHT_MANAGEMENT
+  HYDRATION
+  FITNESS_STRENGTH
+}
+
+enum DietType {
+  VEGETARIAN
+  EGGETARIAN
+  NON_VEGETARIAN
+  VEGAN
+  OTHER
+}
+
+enum RecordSource {
+  MANUAL
+  AI_CONFIRMED
+  WEARABLE
+  SYSTEM
+}
+
+enum TargetOrigin {
+  CALCULATED
+  STANDARD_REFERENCE
+  USER_SET
+  AI_SUGGESTED
+}
+
+enum TargetKey {
+  KCAL
+  PROTEIN_G
+  FIBRE_G
+  WATER_ML
+  FRUIT_SERVINGS
+  VEG_G
+  DAIRY_ML
+  WEIGHT_KG
+}
+
 model User {
-  id        String       @id @default(uuid()) @db.Uuid
-  googleSub String       @unique @map("google_sub")
-  email     String
-  name      String
-  avatarUrl String?      @map("avatar_url")
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  profile   UserProfile?
-  sessions  Session[]
+  id               String            @id @default(uuid()) @db.Uuid
+  googleSub        String            @unique @map("google_sub")
+  email            String
+  name             String
+  avatarUrl        String?           @map("avatar_url")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  profile          UserProfile?
+  sessions         Session[]
+  bodyMetrics      BodyMetric[]
+  nutritionTargets NutritionTarget[]
 
   @@map("users")
 }
 
 model UserProfile {
-  id                    String    @id @default(uuid()) @db.Uuid
-  userId                String    @unique @map("user_id") @db.Uuid
-  dateOfBirth           DateTime? @map("date_of_birth") @db.Date
-  timezone              String    @default("Asia/Kolkata")
-  country               String    @default("IN")
-  onboardingCompletedAt DateTime? @map("onboarding_completed_at") @db.Timestamptz(6)
-  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                    String           @id @default(uuid()) @db.Uuid
+  userId                String           @unique @map("user_id") @db.Uuid
+  dateOfBirth           DateTime?        @map("date_of_birth") @db.Date
+  timezone              String           @default("Asia/Kolkata")
+  country               String           @default("IN")
+  genderIdentity        String?          @map("gender_identity")
+  sexForEquations       SexForEquations? @map("sex_for_equations")
+  heightCm              Float?           @map("height_cm")
+  activityLevel         ActivityLevel?   @map("activity_level")
+  goalDirection         GoalDirection?   @map("goal_direction")
+  goals                 GoalTag[]        @default([])
+  dietType              DietType?        @map("diet_type")
+  allergies             String[]         @default([])
+  foodsAvoided          String[]         @default([]) @map("foods_avoided")
+  monthlyFoodBudgetInr  Int?             @map("monthly_food_budget_inr")
+  livesInHostelOrPg     Boolean?         @map("lives_in_hostel_or_pg")
+  hasFridge             Boolean?         @map("has_fridge")
+  hasKettleOrCooking    Boolean?         @map("has_kettle_or_cooking")
+  specialisedNeedsFlag  Boolean          @default(false) @map("specialised_needs_flag")
+  onboardingCompletedAt DateTime?        @map("onboarding_completed_at") @db.Timestamptz(6)
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -47,4 +125,37 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+model BodyMetric {
+  id         String       @id @default(uuid()) @db.Uuid
+  userId     String       @map("user_id") @db.Uuid
+  recordedAt DateTime     @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  weightKg   Float        @map("weight_kg")
+  heightCm   Float?       @map("height_cm")
+  waistCm    Float?       @map("waist_cm")
+  source     RecordSource @default(MANUAL)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, recordedAt])
+  @@map("body_metrics")
+}
+
+model NutritionTarget {
+  id            String       @id @default(uuid()) @db.Uuid
+  userId        String       @map("user_id") @db.Uuid
+  key           TargetKey
+  value         Float
+  unit          String
+  effectiveFrom DateTime     @default(now()) @map("effective_from") @db.Timestamptz(6)
+  origin        TargetOrigin
+  note          String?
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, key, effectiveFrom])
+  @@map("nutrition_targets")
 }

@@ -32,3 +32,20 @@ This document records the technical choices, free-tier limits, documentation URL
 - `react`, `react-dom`, `react-router-dom` (MIT, free): Lightweight SPA routing and UI.
 - `tailwindcss`, `@tailwindcss/vite` (MIT, free): Utility-first CSS with minimal production CSS output.
 - `vite`, `vite-plugin-pwa`, `typescript`, `vitest` (MIT, free, dev-only): Fast bundling, web app manifest, and minimal service worker (`navigateFallbackDenylist` excludes `/api/` so OAuth redirects are never intercepted).
+
+## 3. Nutrition Calculations, Constants & Cited Sources (Phase 1B-1)
+
+All domain calculations in `api/src/domain/nutrition.ts` are pure functions, labelled as estimates (`isEstimate: true`) with an explicit `origin` (`CALCULATED`, `STANDARD_REFERENCE`, `USER_SET`, `AI_SUGGESTED`), and never presented as medical advice or prescriptions. No new npm dependencies were added.
+
+| Metric / Target | Formula or Constant | Safety & Scope Rules | Cited Source |
+|---|---|---|---|
+| **BMI & Category** | `weightKg / (heightCm / 100)^2` (rounded to 2 decimals). WHO adult categories: `< 18.5` Underweight, `18.5–24.99` Normal, `25.0–29.99` Overweight, `>= 30.0` Obesity. | Ages **20+** only (`null` + limitation note for ages `< 20`). Includes note on WHO Asia-Pacific thresholds (overweight `23.0`, obesity `25.0`). | [WHO Adult BMI](https://www.who.int/data/gho/data/themes/topics/topic-details/GHO/body-mass-index) |
+| **BMR** | Mifflin-St Jeor: `10 × weightKg + 6.25 × heightCm − 5 × ageYears + 5` (MALE) or `− 161` (FEMALE). | If `sexForEquations` is omitted, returns both female and male values as a range; never guesses. | Mifflin MD et al., *Am J Clin Nutr* 1990;51(2):241–247 |
+| **TDEE** | `BMR × multiplier`: Sedentary `1.2`, Light `1.375`, Moderate `1.55`, Very `1.725`, Extreme `1.9`. | Preserves range if BMR is a range. | Standard Harris-Benedict / Mifflin activity multipliers |
+| **Energy Target (`KCAL`)** | Conservative adjustment capped under ~0.5 kg/week (~500 kcal/day): `GAIN` = `TDEE + 300`, `LOSE` = `max(1200, TDEE − 400)`, `MAINTAIN` = `TDEE`. | Suppressed for `ageYears < 18`, `specialisedNeedsFlag = true`, and `BMI < 18.5` with `LOSE` (offers `MAINTAIN` or `GAIN`). | [NHS Weight Loss Guidance](https://www.nhs.uk/live-well/healthy-weight/managing-your-weight/tips-to-help-you-lose-weight/), [NIH Obesity Guidelines](https://www.nhlbi.nih.gov/health/educational/lose_wt/recommen.htm) |
+| **Protein (`PROTEIN_G`)** | `Math.round(weightKg × 0.83)` g/day (`CALCULATED`). | Suppressed when `specialisedNeedsFlag = true`. | [ICMR-NIN Dietary Guidelines for Indians (2024)](https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI07052024P.pdf) (Adult RDA 0.83 g/kg/day) |
+| **Dietary Fibre (`FIBRE_G`)** | `25` g/day (`STANDARD_REFERENCE`, conservative lower end of 25–30 g/day). | Suppressed when `specialisedNeedsFlag = true`. | [ICMR-NIN Dietary Guidelines for Indians (2024)](https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI07052024P.pdf) |
+| **Water (`WATER_ML`)** | `2000` ml/day (`STANDARD_REFERENCE`, general default ≈ 8 × 250 ml glasses/day; guideline advises 8–12 glasses/day). | Suppressed when `specialisedNeedsFlag = true`. | [ICMR-NIN Dietary Guidelines for Indians (2024)](https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI07052024P.pdf) |
+| **Fruits (`FRUIT_SERVINGS`)** | `1` serving/day (`100` g/day, `STANDARD_REFERENCE`). | Suppressed when `specialisedNeedsFlag = true`. | [ICMR-NIN Dietary Guidelines for Indians (2024)](https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI07052024P.pdf) |
+| **Vegetables (`VEG_G`)** | `400` g/day (`100 g` GLV + `250 g` other + `50 g` roots/tubers, `STANDARD_REFERENCE`). | Suppressed when `specialisedNeedsFlag = true`. | [ICMR-NIN Dietary Guidelines for Indians (2024)](https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI07052024P.pdf) |
+| **Dairy (`DAIRY_ML`)** | `300` ml/day milk/curd (`STANDARD_REFERENCE`, adaptable for vegan/lactose-intolerant diets). | Suppressed when `specialisedNeedsFlag = true`. | [ICMR-NIN Dietary Guidelines for Indians (2024)](https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI07052024P.pdf) |
