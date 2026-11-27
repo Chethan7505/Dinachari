@@ -3043,3 +3043,28 @@ export async function fetchWearableHistory(): Promise<{
     "Failed to load wearable import history"
   );
 }
+
+// ─── Phase 9: Account Export & Deletion ───────────────────────────────────────
+
+export async function exportAccountData(): Promise<Record<string, unknown>> {
+  const res = await fetch("/api/account/export", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<Record<string, unknown>>(res, "Could not export your data");
+}
+
+export async function deleteAccount(confirmText: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/account", {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify({ confirmText }),
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete account");
+}

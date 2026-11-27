@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NotificationSettingsSection } from "../components/NotificationSettingsSection";
 import { ThemeSelector } from "../components/ThemeToggle";
-import { Badge, Button, Card, EmptyState, NumberField, Skeleton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, NumberField, Sheet, Skeleton, TextField } from "../components/ui";
 import {
+  deleteAccount,
+  exportAccountData,
   fetchTargets,
   updateTarget,
   type AuthUser,
@@ -28,6 +30,13 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
   const [editingKey, setEditingKey] = useState<TargetKey | null>(null);
   const [editValueInput, setEditValueInput] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
+
+  // Data & Privacy
+  const [exportingData, setExportingData] = useState(false);
+  const [privacyError, setPrivacyError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [savingTarget, setSavingTarget] = useState(false);
 
   const loadTargets = useCallback(async () => {
@@ -249,6 +258,107 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
           </Button>
         </div>
       </Card>
+
+      {/* Section 4: Data & Privacy */}
+      <Card>
+        <h2 className="text-base font-semibold">Data &amp; Privacy</h2>
+        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+          Download a full copy of your Dinachari records or permanently delete your account.
+        </p>
+
+        {privacyError && (
+          <p role="alert" className="mt-3 text-xs text-[var(--danger)]">
+            {privacyError}
+          </p>
+        )}
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={exportingData}
+            onClick={async () => {
+              setPrivacyError(null);
+              setExportingData(true);
+              try {
+                const payload = await exportAccountData();
+                const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                  type: "application/json",
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `dinachari-export-${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+              } catch (err) {
+                setPrivacyError(err instanceof Error ? err.message : "Could not export data");
+              } finally {
+                setExportingData(false);
+              }
+            }}
+          >
+            {exportingData ? "Exporting..." : "Export my data (JSON)"}
+          </Button>
+
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={() => {
+              setDeleteConfirmText("");
+              setPrivacyError(null);
+              setDeleteOpen(true);
+            }}
+          >
+            Delete my account
+          </Button>
+        </div>
+      </Card>
+
+      <Sheet
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title="Delete your account?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={deleteConfirmText !== "DELETE" || deletingAccount}
+              onClick={async () => {
+                setDeletingAccount(true);
+                setPrivacyError(null);
+                try {
+                  await deleteAccount(deleteConfirmText);
+                  window.location.href = "/";
+                } catch (err) {
+                  setPrivacyError(err instanceof Error ? err.message : "Could not delete account");
+                  setDeletingAccount(false);
+                }
+              }}
+            >
+              {deletingAccount ? "Deleting..." : "Permanently delete"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <p className="text-[var(--text-secondary)]">
+            This permanently deletes your profile, meals, habits, health logs, supplements, workouts, inventory, and expenses. This cannot be undone.
+          </p>
+          <TextField
+            id="delete-confirm-input"
+            label='Type "DELETE" to confirm'
+            value={deleteConfirmText}
+            onChange={(e) => setDeleteConfirmText(e.target.value)}
+            placeholder="DELETE"
+          />
+        </div>
+      </Sheet>
     </div>
   );
 }

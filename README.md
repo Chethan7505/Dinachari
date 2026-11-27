@@ -79,6 +79,12 @@ npm test
 
 To also run the live PostgreSQL RLS isolation test (`api/tests/rls.live.test.ts`), create a free Neon branch, run migrations and set the `app_user` password on that branch, then set `TEST_DATABASE_URL` to the branch's pooled `app_user` URL:
 
+## Deployment & Docs
+
+- **Deployment (Vercel Hobby + Neon Free, ₹0):** See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- **Android Health Connect / NoiseFit PoC:** See [docs/HEALTH_CONNECT_POC.md](docs/HEALTH_CONNECT_POC.md).
+- **Architecture & Decisions:** See [docs/DECISIONS.md](docs/DECISIONS.md).
+
 ```bash
 TEST_DATABASE_URL="postgresql://app_user:PASSWORD@ep-branch-pooler.region.aws.neon.tech/neondb?sslmode=require" npm test
 ```

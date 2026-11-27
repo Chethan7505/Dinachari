@@ -6,6 +6,7 @@ import { getEnv, type AppEnv } from "./env.js";
 import { errorHandler } from "./lib/errors.js";
 import { googleOidcProvider, type OidcProvider } from "./lib/oidc.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createAccountRouter } from "./routes/account.js";
 import { createAiFoodRouter } from "./routes/aiFood.js";
 import { createAnalyticsRouter } from "./routes/analytics.js";
 import { createDashboardRouter } from "./routes/dashboard.js";
@@ -41,9 +42,28 @@ export function createApp(deps: AppDependencies = {}) {
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
 
-  app.get("/api/health", (_req, res) => {
+  // Security headers on all API responses
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
+    next();
+  });
+
+  app.get("/api/health", async (_req, res) => {
+    let dbStatus: "connected" | "error" = "connected";
+    try {
+      if (typeof (db as { $queryRaw?: unknown }).$queryRaw === "function") {
+        await db.$queryRaw`SELECT 1`;
+      }
+    } catch {
+      dbStatus = "error";
+    }
     res.json({
+      ok: true,
       status: "ok",
+      db: dbStatus,
       timestamp: new Date().toISOString(),
     });
   });
@@ -63,6 +83,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createAnalyticsRouter({ db }));
   app.use("/api", createAiFoodRouter({ env, db, aiProvider: deps.aiProvider }));
   app.use("/api", createWearablesRouter({ env, db }));
+  app.use("/api", createAccountRouter({ env, db }));
 
   app.use((_req, res) => {
     res.status(404).json({

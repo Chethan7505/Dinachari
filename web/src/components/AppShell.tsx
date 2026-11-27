@@ -1,8 +1,8 @@
-import { Dumbbell, HeartPulse, Home, LogOut, MoreHorizontal, Package, Pill, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed } from "lucide-react";
+import { Dumbbell, HeartPulse, Home, LogOut, MoreHorizontal, Package, Pill, RefreshCw, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import type { AuthUser } from "../lib/api";
-import { flushOfflineQueue } from "../lib/offlineQueue";
+import { flushOfflineQueue, getOfflineQueueAsync } from "../lib/offlineQueue";
 import { ThemeToggle } from "./ThemeToggle";
 import { Sheet } from "./ui";
 
@@ -34,16 +34,46 @@ interface AppShellProps {
 export function AppShell({ user, onLogout, loggingOut = false, children }: AppShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    void flushOfflineQueue();
-    const onOnline = () => {
-      void flushOfflineQueue();
+    const refreshCount = () => {
+      void getOfflineQueueAsync().then((items) => setPendingSyncCount(items.length));
     };
+
+    refreshCount();
+    void flushOfflineQueue().then(() => refreshCount());
+
+    const onOnline = () => {
+      setIsOnline(true);
+      void flushOfflineQueue().then(() => refreshCount());
+    };
+    const onOffline = () => setIsOnline(false);
+
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("dinachari:offline-queue-changed", refreshCount);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("dinachari:offline-queue-changed", refreshCount);
+    };
   }, []);
+
+  async function handleManualSync() {
+    setSyncing(true);
+    try {
+      const res = await flushOfflineQueue();
+      setPendingSyncCount(res.remaining);
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -167,7 +197,36 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
 
         {/* Main content */}
         <main className="w-full flex-1 px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">
-          <div className="mx-auto max-w-2xl">{children}</div>
+          <div className="mx-auto max-w-2xl">
+            {(!isOnline || pendingSyncCount > 0) && (
+              <div
+                role="status"
+                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]"
+              >
+                <div className="flex items-center gap-2">
+                  <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {!isOnline
+                      ? "Offline — changes will sync when reconnected"
+                      : `${pendingSyncCount} pending change(s) waiting to sync`}
+                    {!isOnline && pendingSyncCount > 0 ? ` (${pendingSyncCount} queued)` : ""}
+                  </span>
+                </div>
+                {isOnline && pendingSyncCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={syncing}
+                    onClick={() => void handleManualSync()}
+                    className="inline-flex items-center gap-1 font-medium text-[var(--accent-ink)] hover:underline disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
+                    {syncing ? "Syncing..." : "Sync now"}
+                  </button>
+                )}
+              </div>
+            )}
+            {children}
+          </div>
         </main>
       </div>
 
