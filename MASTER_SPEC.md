@@ -69,5 +69,10 @@ Known free-tier facts (re-verify before relying on them): Neon Free has hard lim
 - Edit in place. Do not rewrite whole files or re-read the whole repo needlessly (my AI quota is limited).
 - Finish with: what changed, how to run it, how to test it, known gaps, and the suggested next prompt.
 - Never ask me to paste secrets into chat. Tell me which environment variable to set and where.
+- When all checks pass, commit with a clear message and push to `origin main`. Never stage `.env` files or any secret. If a push fails, tell me instead of forcing it.
+
+## 9. UI copy rules
+- Never show placeholder, status or developer text to the user: no "coming soon", "Phase 1C", "TODO", "next", or build notes. If a feature does not exist yet, simply do not show it.
+- Empty states describe what the user can do now ("Log your first meal"), never what will be built later.
 
 When all checks pass, commit with a clear message and push to origin main. Never stage .env files or any secret. If a push fails, tell me instead of forcing it.

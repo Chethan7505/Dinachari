@@ -18,7 +18,7 @@ export default defineConfig({
         short_name: "Dinachari",
         description: "Personal routine, nutrition, and daily tracking PWA",
         theme_color: "#0f766e",
-        background_color: "#f8fafc",
+        background_color: "#f6f8f7",
         display: "standalone",
         start_url: "/",
         scope: "/",

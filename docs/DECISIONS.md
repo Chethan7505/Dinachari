@@ -30,6 +30,8 @@ This document records the technical choices, free-tier limits, documentation URL
 
 ### Web (`web/`)
 - `react`, `react-dom`, `react-router-dom` (MIT, free): Lightweight SPA routing and UI.
+- `zod` (MIT, free): Client-side step validation matching the API schemas without duplicating validation logic patterns. Already used by `api/`; no paid service or billing details required.
+- `lucide-react` (ISC, free): Tree-shakeable outline icons imported individually for navigation, theme toggle, and UI controls; no billing or external network calls.
 - `tailwindcss`, `@tailwindcss/vite` (MIT, free): Utility-first CSS with minimal production CSS output.
 - `vite`, `vite-plugin-pwa`, `typescript`, `vitest` (MIT, free, dev-only): Fast bundling, web app manifest, and minimal service worker (`navigateFallbackDenylist` excludes `/api/` so OAuth redirects are never intercepted).
 
@@ -49,3 +51,19 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 | **Fruits (`FRUIT_SERVINGS`)** | `1` serving/day (`100` g/day, `STANDARD_REFERENCE`). | Suppressed when `specialisedNeedsFlag = true`. | [ICMR-NIN Dietary Guidelines for Indians (2024)](https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI07052024P.pdf) |
 | **Vegetables (`VEG_G`)** | `400` g/day (`100 g` GLV + `250 g` other + `50 g` roots/tubers, `STANDARD_REFERENCE`). | Suppressed when `specialisedNeedsFlag = true`. | [ICMR-NIN Dietary Guidelines for Indians (2024)](https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI07052024P.pdf) |
 | **Dairy (`DAIRY_ML`)** | `300` ml/day milk/curd (`STANDARD_REFERENCE`, adaptable for vegan/lactose-intolerant diets). | Suppressed when `specialisedNeedsFlag = true`. | [ICMR-NIN Dietary Guidelines for Indians (2024)](https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI07052024P.pdf) |
+
+## 4. Design System & Theme Tokens (Phase 1B-3)
+
+- **Typography:** System font stack (`system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`) for zero network font weight and fast rendering on mid-range Android devices.
+- **Route code splitting:** `/onboarding` and `/settings` are lazy-loaded via `React.lazy` so the initial landing bundle stays small.
+- **Colour Palette & WCAG AA Contrast Ratios:**
+
+| Token | Light Mode | Dark Mode | WCAG AA Contrast Check |
+|---|---|---|---|
+| `--bg-canvas` / `--bg-surface` | `#f6f8f7` / `#ffffff` | `#0b1210` / `#131d19` | Base surfaces |
+| `--text-primary` | `#111c18` | `#f1f5f3` | **17.5:1** (light on `#ffffff`), **15.6:1** (dark on `#131d19`) |
+| `--text-secondary` | `#475951` | `#b4c4bc` | **7.2:1** (light on `#ffffff`), **9.3:1** (dark on `#131d19`) |
+| `--text-muted` | `#5c6f66` | `#8fa399` | **5.1:1** (light on `#ffffff`), **6.0:1** (dark on `#131d19`) |
+| `--accent` (with `#ffffff` text) | `#0f766e` | `#0f766e` | **5.4:1** (white on `#0f766e`) |
+| `--accent-ink` | `#0f5c55` | `#5eead4` | **7.9:1** (light on `#ffffff`), **11.9:1** (dark on `#131d19`) |
+| `--secondary` / `--secondary-ink` | `#b45309` / `#92400e` | `#f59e0b` / `#fcd34d` | **6.4:1** (light `#92400e` on `#fef3c7`), **10.7:1** (dark `#fcd34d` on `#2d210a`) |

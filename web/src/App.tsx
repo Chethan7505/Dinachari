@@ -1,25 +1,55 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import {
   BrowserRouter,
+  Link,
   Navigate,
   Route,
   Routes,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { ApiError, fetchMe, logout, type AuthUser } from "./lib/api";
+import { AppShell } from "./components/AppShell";
+import { ThemeToggle, useThemePreference } from "./components/ThemeToggle";
+import { Button, Card, Skeleton } from "./components/ui";
+import {
+  ApiError,
+  fetchMe,
+  fetchProfile,
+  logout,
+  type AuthUser,
+  type UserProfile,
+} from "./lib/api";
+
+const LazyOnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
+const LazySettingsPage = lazy(() => import("./pages/SettingsPage"));
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] px-5">
+      <div className="w-full max-w-sm space-y-3">
+        <Skeleton className="h-6 w-1/2" />
+        <Skeleton className="h-32 w-full" />
+      </div>
+    </div>
+  );
+}
 
 function LandingPage() {
+  useThemePreference();
   const [searchParams] = useSearchParams();
   const errorParam = searchParams.get("error");
   const [checkingSession, setCheckingSession] = useState(true);
   const [signedInUser, setSignedInUser] = useState<AuthUser | null>(null);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
 
   useEffect(() => {
     let active = true;
     fetchMe()
       .then((data) => {
-        if (active) setSignedInUser(data.user);
+        if (active) {
+          setSignedInUser(data.user);
+          setNeedsOnboarding(!data.profile?.onboardingCompletedAt);
+        }
       })
       .catch(() => {
         // Not signed in — stay on landing page
@@ -33,20 +63,22 @@ function LandingPage() {
   }, []);
 
   if (!checkingSession && signedInUser) {
-    return <Navigate to="/app" replace />;
+    return <Navigate to={needsOnboarding ? "/onboarding" : "/app"} replace />;
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center px-5 py-10">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--bg-canvas)] px-5 py-10 text-[var(--text-primary)]">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
+      </div>
+
+      <Card padding="lg" className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-teal-700 text-lg font-semibold text-white">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent)] text-lg font-semibold text-white">
             D
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Dinachari
-          </h1>
-          <p className="mt-1.5 text-sm text-slate-600">
+          <h1 className="text-2xl font-semibold tracking-tight">Dinachari</h1>
+          <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
             Simple daily routine, nutrition, and habit tracking.
           </p>
         </div>
@@ -54,7 +86,7 @@ function LandingPage() {
         {errorParam && (
           <div
             role="alert"
-            className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+            className="mb-4 rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-3.5 py-2.5 text-sm text-[var(--danger)]"
           >
             Sign-in was cancelled or failed ({errorParam}). Please try again.
           </div>
@@ -62,7 +94,7 @@ function LandingPage() {
 
         <a
           href="/api/auth/google"
-          className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-800 shadow-xs transition hover:bg-slate-50 active:bg-slate-100"
+          className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-3 text-sm font-medium text-[var(--text-primary)] shadow-xs transition hover:bg-[var(--bg-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         >
           <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -86,19 +118,92 @@ function LandingPage() {
         </a>
 
         {checkingSession && (
-          <p className="mt-3 text-center text-xs text-slate-400">
-            Checking session…
-          </p>
+          <p className="mt-3 text-center text-xs text-[var(--text-muted)]">Checking session…</p>
         )}
-      </div>
+      </Card>
     </main>
   );
 }
 
-function ProtectedAppPage() {
+function OnboardingRoute() {
+  const [status, setStatus] = useState<"loading" | "ready" | "unauthenticated" | "error">("loading");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    setErrorMessage(null);
+    try {
+      const me = await fetchMe();
+      setUser(me.user);
+      try {
+        const full = await fetchProfile();
+        setProfile(full.profile);
+      } catch {
+        setProfile(me.profile);
+      }
+      setStatus("ready");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setStatus("unauthenticated");
+        return;
+      }
+      setErrorMessage(err instanceof Error ? err.message : "Could not load your account");
+      setStatus("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (status === "unauthenticated") {
+    return <Navigate to="/" replace />;
+  }
+
+  if (status === "loading") {
+    return <PageFallback />;
+  }
+
+  if (status === "error" || !user) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] px-5">
+        <Card className="w-full max-w-sm text-center">
+          <p className="text-sm text-[var(--danger)]">{errorMessage ?? "Something went wrong."}</p>
+          <Button className="mt-4" onClick={() => void load()}>
+            Try again
+          </Button>
+        </Card>
+      </main>
+    );
+  }
+
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <LazyOnboardingWizard
+        user={user}
+        existingProfile={profile}
+        onCompleted={() => {
+          setProfile((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  onboardingCompletedAt: prev.onboardingCompletedAt ?? new Date().toISOString(),
+                }
+              : prev
+          );
+        }}
+      />
+    </Suspense>
+  );
+}
+
+function AuthenticatedShellRoute({ view }: { view: "home" | "settings" }) {
   const navigate = useNavigate();
   const [status, setStatus] = useState<"loading" | "ready" | "unauthenticated" | "error">("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -108,6 +213,7 @@ function ProtectedAppPage() {
     try {
       const data = await fetchMe();
       setUser(data.user);
+      setProfile(data.profile);
       setStatus("ready");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -140,54 +246,60 @@ function ProtectedAppPage() {
   }
 
   if (status === "loading") {
-    return (
-      <main className="flex min-h-dvh items-center justify-center px-5">
-        <div className="text-sm text-slate-600">Loading your account…</div>
-      </main>
-    );
+    return <PageFallback />;
   }
 
   if (status === "error" || !user) {
     return (
-      <main className="flex min-h-dvh items-center justify-center px-5">
-        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <p className="text-sm text-red-700">{errorMessage ?? "Something went wrong."}</p>
-          <button
-            type="button"
-            onClick={() => void loadSession()}
-            className="mt-4 rounded-xl bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
-          >
+      <main className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] px-5">
+        <Card className="w-full max-w-sm text-center">
+          <p className="text-sm text-[var(--danger)]">{errorMessage ?? "Something went wrong."}</p>
+          <Button className="mt-4" onClick={() => void loadSession()}>
             Try again
-          </button>
-        </div>
+          </Button>
+        </Card>
       </main>
     );
   }
 
+  if (!profile?.onboardingCompletedAt) {
+    return <Navigate to="/onboarding" replace />;
+  }
+
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center px-5 py-10">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">
-          Hello, {user.name}
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">{user.email}</p>
+    <AppShell user={user} onLogout={() => void handleLogout()} loggingOut={loggingOut}>
+      {errorMessage && (
+        <p role="alert" className="mb-4 text-sm text-[var(--danger)]">
+          {errorMessage}
+        </p>
+      )}
 
-        {errorMessage && (
-          <p role="alert" className="mt-4 text-sm text-red-700">
-            {errorMessage}
-          </p>
-        )}
-
-        <button
-          type="button"
-          onClick={() => void handleLogout()}
-          disabled={loggingOut}
-          className="mt-6 w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50 disabled:opacity-60"
-        >
-          {loggingOut ? "Logging out…" : "Log out"}
-        </button>
-      </div>
-    </main>
+      {view === "home" ? (
+        <div className="space-y-4">
+          <Card padding="lg">
+            <h1 className="text-2xl font-semibold">Hello, {user.name}</h1>
+            <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+              Your profile and daily targets are set up. Review or adjust your targets anytime in{" "}
+              <Link
+                to="/settings"
+                className="font-medium text-[var(--accent-ink)] underline underline-offset-4"
+              >
+                Settings
+              </Link>
+              .
+            </p>
+          </Card>
+        </div>
+      ) : (
+        <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+          <LazySettingsPage
+            user={user}
+            onLogout={() => void handleLogout()}
+            loggingOut={loggingOut}
+          />
+        </Suspense>
+      )}
+    </AppShell>
   );
 }
 
@@ -196,7 +308,9 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/app" element={<ProtectedAppPage />} />
+        <Route path="/onboarding" element={<OnboardingRoute />} />
+        <Route path="/app" element={<AuthenticatedShellRoute view="home" />} />
+        <Route path="/settings" element={<AuthenticatedShellRoute view="settings" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
