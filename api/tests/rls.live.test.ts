@@ -93,6 +93,9 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let workoutBId = "";
       let reminderBId = "";
       let reviewBId = "";
+      let invItemBId = "";
+      let groceryBId = "";
+      let expenseBId = "";
       const logDate = new Date("2026-11-27T00:00:00.000Z");
 
       const sessionB = await withUserDb(
@@ -276,6 +279,43 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             data: { userId: userB.id, logDate },
           });
           reviewBId = revB.id;
+          const invB = await tx.inventoryItem.create({
+            data: { userId: userB.id, name: `Bob Oats ${runId}`, category: "GRAIN", unit: "g" },
+          });
+          invItemBId = invB.id;
+          await tx.inventoryLedgerEntry.create({
+            data: {
+              userId: userB.id,
+              inventoryItemId: invB.id,
+              entryType: "PURCHASE",
+              quantityDelta: 500,
+              unit: "g",
+              logDate,
+              clientRequestId: `rls-led-${runId}`,
+            },
+          });
+          const grocB = await tx.groceryListItem.create({
+            data: {
+              userId: userB.id,
+              name: "Milk",
+              category: "DAIRY",
+              quantity: 1000,
+              unit: "ml",
+              clientRequestId: `rls-groc-${runId}`,
+            },
+          });
+          groceryBId = grocB.id;
+          const expB = await tx.expenseEntry.create({
+            data: {
+              userId: userB.id,
+              logDate,
+              amountInr: 100,
+              category: "DAIRY",
+              itemName: "Milk",
+              clientRequestId: `rls-exp-${runId}`,
+            },
+          });
+          expenseBId = expB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -329,6 +369,9 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.workoutSession.findUnique({ where: { id: workoutBId } })).toBeNull();
           expect(await tx.reminderSchedule.findUnique({ where: { id: reminderBId } })).toBeNull();
           expect(await tx.dailyReview.findUnique({ where: { id: reviewBId } })).toBeNull();
+          expect(await tx.inventoryItem.findUnique({ where: { id: invItemBId } })).toBeNull();
+          expect(await tx.groceryListItem.findUnique({ where: { id: groceryBId } })).toBeNull();
+          expect(await tx.expenseEntry.findUnique({ where: { id: expenseBId } })).toBeNull();
 
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },

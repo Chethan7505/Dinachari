@@ -138,6 +138,30 @@ enum DeliveryStatus {
   FAILED_PERMANENT
 }
 
+enum InventoryLedgerEntryType {
+  PURCHASE
+  CONSUMPTION
+  ADJUSTMENT
+  EXPIRED_WASTE
+}
+
+enum GroceryStatus {
+  PENDING
+  PURCHASED
+  DISMISSED
+}
+
+enum ExpenseCategory {
+  GROCERIES
+  PG_MESS
+  EATING_OUT
+  SUPPLEMENTS
+  PROTEIN_STAPLES
+  FRUITS_VEG
+  DAIRY
+  OTHER
+}
+
 enum MealType {
   BREAKFAST
   LUNCH
@@ -245,6 +269,10 @@ model User {
   reminderSchedules      ReminderSchedule[]
   notificationDeliveries NotificationDelivery[]
   dailyReviews           DailyReview[]
+  inventoryItems         InventoryItem[]
+  inventoryLedgerEntries InventoryLedgerEntry[]
+  groceryListItems       GroceryListItem[]
+  expenseEntries         ExpenseEntry[]
 
   @@map("users")
 }
@@ -414,6 +442,8 @@ model Food {
   servings  FoodServing[]
   mealItems MealItem[]
   templateItems MealTemplateItem[]
+  inventoryItems   InventoryItem[]
+  groceryListItems GroceryListItem[]
 
   @@index([ownerUserId, isActive])
   @@index([category, isActive])
@@ -497,6 +527,7 @@ model MealItem {
 
   meal Meal @relation(fields: [mealId], references: [id], onDelete: Cascade)
   food Food @relation(fields: [foodId], references: [id], onDelete: Restrict)
+  ledgerEntries InventoryLedgerEntry[]
 
   @@index([mealId])
   @@map("meal_items")
@@ -956,4 +987,108 @@ model DailyReview {
   @@unique([userId, logDate])
   @@index([userId, logDate])
   @@map("daily_reviews")
+}
+
+// --- Inventory, Grocery List & Food Expenses (Phase 5) -----------------------
+
+model InventoryItem {
+  id                String       @id @default(uuid()) @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
+  foodId            String?      @map("food_id") @db.Uuid
+  name              String
+  category          FoodCategory
+  unit              String
+  lowStockThreshold Float?       @map("low_stock_threshold")
+  autoDeductOnMeal  Boolean      @default(false) @map("auto_deduct_on_meal")
+  isActive          Boolean      @default(true) @map("is_active")
+  notes             String?
+  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  food          Food?                  @relation(fields: [foodId], references: [id], onDelete: SetNull)
+  ledgerEntries InventoryLedgerEntry[]
+  groceryItems  GroceryListItem[]
+
+  @@index([userId, isActive])
+  @@index([userId, foodId])
+  @@map("inventory_items")
+}
+
+model InventoryLedgerEntry {
+  id              String                   @id @default(uuid()) @db.Uuid
+  userId          String                   @map("user_id") @db.Uuid
+  inventoryItemId String                   @map("inventory_item_id") @db.Uuid
+  entryType       InventoryLedgerEntryType @map("entry_type")
+  quantityDelta   Float                    @map("quantity_delta")
+  unit            String
+  occurredAt      DateTime                 @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  logDate         DateTime                 @map("log_date") @db.Date
+  expiryDate      DateTime?                @map("expiry_date") @db.Date
+  mealItemId      String?                  @map("meal_item_id") @db.Uuid
+  expenseId       String?                  @map("expense_id") @db.Uuid
+  source          RecordSource             @default(MANUAL)
+  clientRequestId String                   @map("client_request_id")
+  notes           String?
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  mealItem      MealItem?     @relation(fields: [mealItemId], references: [id], onDelete: SetNull)
+  expense       ExpenseEntry? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, inventoryItemId, logDate])
+  @@index([userId, mealItemId])
+  @@map("inventory_ledger_entries")
+}
+
+model GroceryListItem {
+  id               String        @id @default(uuid()) @db.Uuid
+  userId           String        @map("user_id") @db.Uuid
+  inventoryItemId  String?       @map("inventory_item_id") @db.Uuid
+  foodId           String?       @map("food_id") @db.Uuid
+  name             String
+  category         FoodCategory
+  quantity         Float
+  unit             String
+  estimatedCostInr Float?        @map("estimated_cost_inr")
+  status           GroceryStatus @default(PENDING)
+  notes            String?
+  clientRequestId  String        @map("client_request_id")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  food          Food?          @relation(fields: [foodId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, status])
+  @@map("grocery_list_items")
+}
+
+model ExpenseEntry {
+  id              String          @id @default(uuid()) @db.Uuid
+  userId          String          @map("user_id") @db.Uuid
+  logDate         DateTime        @map("log_date") @db.Date
+  purchasedAt     DateTime        @default(now()) @map("purchased_at") @db.Timestamptz(6)
+  amountInr       Float           @map("amount_inr")
+  category        ExpenseCategory
+  itemName        String          @map("item_name")
+  vendor          String?
+  notes           String?
+  source          RecordSource    @default(MANUAL)
+  clientRequestId String          @map("client_request_id")
+  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ledgerEntries InventoryLedgerEntry[]
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@map("expense_entries")
 }

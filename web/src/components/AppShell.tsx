@@ -1,4 +1,4 @@
-import { Dumbbell, HeartPulse, Home, LogOut, MoreHorizontal, Pill, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed } from "lucide-react";
+import { Dumbbell, HeartPulse, Home, LogOut, MoreHorizontal, Package, Pill, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import type { AuthUser } from "../lib/api";
@@ -18,6 +18,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/health", label: "Health", icon: HeartPulse },
   { to: "/workouts", label: "Workouts", icon: Dumbbell },
   { to: "/supplements", label: "Supplements", icon: Pill },
+  { to: "/pantry", label: "Pantry & Budget", icon: Package },
   { to: "/insights", label: "Insights", icon: TrendingUp },
   { to: "/foods", label: "Foods", icon: Utensils },
   { to: "/settings", label: "Settings", icon: Settings },

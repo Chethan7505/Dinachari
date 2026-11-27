@@ -2294,3 +2294,315 @@ export async function setDailyReview(
     "Could not update daily review status"
   );
 }
+
+// ─── Inventory, Grocery List & Food Expenses (Phase 5) ────────────────────────
+
+export type InventoryLedgerEntryType =
+  | "PURCHASE"
+  | "CONSUMPTION"
+  | "ADJUSTMENT"
+  | "EXPIRED_WASTE";
+
+export type GroceryStatus = "PENDING" | "PURCHASED" | "DISMISSED";
+
+export type ExpenseCategory =
+  | "GROCERIES"
+  | "PG_MESS"
+  | "EATING_OUT"
+  | "SUPPLEMENTS"
+  | "PROTEIN_STAPLES"
+  | "FRUITS_VEG"
+  | "DAIRY"
+  | "OTHER";
+
+export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
+  GROCERIES: "Groceries",
+  PG_MESS: "PG / Mess",
+  EATING_OUT: "Eating out",
+  SUPPLEMENTS: "Supplements",
+  PROTEIN_STAPLES: "Protein staples",
+  FRUITS_VEG: "Fruits & veg",
+  DAIRY: "Dairy",
+  OTHER: "Other",
+};
+
+export const LEDGER_TYPE_LABELS: Record<InventoryLedgerEntryType, string> = {
+  PURCHASE: "Purchase",
+  CONSUMPTION: "Consumption",
+  ADJUSTMENT: "Adjustment",
+  EXPIRED_WASTE: "Expired / waste",
+};
+
+export interface InventoryItemRecord {
+  id: string;
+  foodId: string | null;
+  foodName: string | null;
+  name: string;
+  category: FoodCategory;
+  unit: string;
+  lowStockThreshold: number | null;
+  autoDeductOnMeal: boolean;
+  isActive: boolean;
+  notes: string | null;
+  currentStock: number;
+  rawBalance: number;
+  alerts: {
+    lowStock: boolean;
+    expiringSoon: boolean;
+    expired: boolean;
+    nearestExpiryDate: string | null;
+  };
+  depletionEstimate: {
+    avgDailyConsumption: number;
+    estimatedDaysLeft: number;
+    estimatedRunOutDate: string;
+    isEstimate: true;
+  } | null;
+}
+
+export interface InventoryLedgerRecord {
+  id: string;
+  entryType: InventoryLedgerEntryType;
+  quantityDelta: number;
+  unit: string;
+  logDate: string;
+  expiryDate: string | null;
+  source: string;
+  notes: string | null;
+  occurredAt: string;
+}
+
+export interface GroceryListItemRecord {
+  id: string;
+  inventoryItemId: string | null;
+  foodId: string | null;
+  name: string;
+  category: FoodCategory;
+  quantity: number;
+  unit: string;
+  estimatedCostInr: number | null;
+  status: GroceryStatus;
+  notes: string | null;
+}
+
+export interface ExpenseEntryRecord {
+  id: string;
+  logDate: string;
+  purchasedAt: string;
+  amountInr: number;
+  category: ExpenseCategory;
+  itemName: string;
+  vendor: string | null;
+  notes: string | null;
+}
+
+export interface ExpensesMonthResponse {
+  month: string;
+  today: string;
+  summary: {
+    totalSpentInr: number;
+    monthlyBudgetInr: number | null;
+    remainingInr: number | null;
+    budgetUsedPct: number | null;
+    byCategory: Array<{ category: ExpenseCategory; amountInr: number; pctOfTotal: number }>;
+  };
+  entries: ExpenseEntryRecord[];
+}
+
+export async function fetchInventory(): Promise<{ today: string; items: InventoryItemRecord[] }> {
+  const res = await fetch("/api/inventory", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ today: string; items: InventoryItemRecord[] }>(
+    res,
+    "Failed to load inventory"
+  );
+}
+
+export async function createInventoryItem(payload: {
+  foodId?: string | null;
+  name: string;
+  category: FoodCategory;
+  unit: string;
+  lowStockThreshold?: number | null;
+  autoDeductOnMeal?: boolean;
+  initialQuantity?: number;
+  initialExpiryDate?: string | null;
+  clientRequestId?: string;
+}): Promise<{ item: InventoryItemRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/inventory", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ item: InventoryItemRecord }>(res, "Could not add inventory item");
+}
+
+export async function deleteInventoryItem(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/inventory/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete inventory item");
+}
+
+export async function fetchInventoryLedger(
+  id: string
+): Promise<{ entries: InventoryLedgerRecord[] }> {
+  const res = await fetch(`/api/inventory/${encodeURIComponent(id)}/ledger`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ entries: InventoryLedgerRecord[] }>(res, "Failed to load ledger");
+}
+
+export async function createInventoryLedgerEntry(
+  id: string,
+  payload: {
+    entryType: InventoryLedgerEntryType;
+    quantity: number;
+    date?: string;
+    expiryDate?: string | null;
+    notes?: string | null;
+    clientRequestId: string;
+  }
+): Promise<{ entry: InventoryLedgerRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/inventory/${encodeURIComponent(id)}/ledger`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ entry: InventoryLedgerRecord }>(res, "Could not record stock change");
+}
+
+export async function fetchGroceryList(): Promise<{ items: GroceryListItemRecord[] }> {
+  const res = await fetch("/api/grocery-list", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ items: GroceryListItemRecord[] }>(res, "Failed to load grocery list");
+}
+
+export async function createGroceryItem(payload: {
+  name: string;
+  category: FoodCategory;
+  quantity: number;
+  unit: string;
+  estimatedCostInr?: number | null;
+  clientRequestId: string;
+}): Promise<{ item: GroceryListItemRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/grocery-list", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ item: GroceryListItemRecord }>(res, "Could not add grocery item");
+}
+
+export async function addLowStockToGroceryList(): Promise<{ addedCount: number }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/grocery-list/from-alerts", {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ addedCount: number }>(res, "Could not add low-stock items");
+}
+
+export async function purchaseGroceryItem(
+  id: string,
+  payload: {
+    actualQuantity?: number;
+    expiryDate?: string | null;
+    amountInr?: number | null;
+    expenseCategory?: ExpenseCategory;
+    vendor?: string | null;
+    clientRequestId: string;
+  }
+): Promise<{ item: GroceryListItemRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/grocery-list/${encodeURIComponent(id)}/purchase`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ item: GroceryListItemRecord }>(res, "Could not mark purchased");
+}
+
+export async function deleteGroceryItem(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/grocery-list/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete grocery item");
+}
+
+export async function fetchExpenses(month?: string): Promise<ExpensesMonthResponse> {
+  const qs = month ? `?month=${encodeURIComponent(month)}` : "";
+  const res = await fetch(`/api/expenses${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<ExpensesMonthResponse>(res, "Failed to load expenses");
+}
+
+export async function createExpense(payload: {
+  date?: string;
+  amountInr: number;
+  category: ExpenseCategory;
+  itemName: string;
+  vendor?: string | null;
+  notes?: string | null;
+  clientRequestId: string;
+}): Promise<{ entry: ExpenseEntryRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/expenses", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ entry: ExpenseEntryRecord }>(res, "Could not log expense");
+}
+
+export async function deleteExpense(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/expenses/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete expense");
+}

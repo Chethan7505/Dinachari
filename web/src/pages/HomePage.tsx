@@ -39,6 +39,7 @@ import {
   fetchDailyReview,
   fetchDashboard,
   fetchHealthSummary,
+  fetchInventory,
   fetchMeals,
   fetchSupplementsDashboard,
   fetchWorkoutsDashboard,
@@ -51,6 +52,7 @@ import {
   type DailyReviewResponse,
   type DashboardResponse,
   type HealthSummaryResponse,
+  type InventoryItemRecord,
   type MealsDayResponse,
   type SupplementsDashboardResponse,
   type WorkoutsDashboardResponse,
@@ -99,6 +101,7 @@ export function HomePage({ user }: { user: AuthUser }) {
   const [suppsDash, setSuppsDash] = useState<SupplementsDashboardResponse | null>(null);
   const [workoutsDash, setWorkoutsDash] = useState<WorkoutsDashboardResponse | null>(null);
   const [dailyReview, setDailyReviewState] = useState<DailyReviewResponse | null>(null);
+  const [pantryAlerts, setPantryAlerts] = useState<InventoryItemRecord[]>([]);
   const [togglingReview, setTogglingReview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,13 +129,14 @@ export function HomePage({ user }: { user: AuthUser }) {
     setLoading(true);
     setError(null);
     try {
-      const [res, mealsRes, healthRes, suppsRes, workoutsRes, reviewRes] = await Promise.all([
+      const [res, mealsRes, healthRes, suppsRes, workoutsRes, reviewRes, invRes] = await Promise.all([
         fetchDashboard(date),
         fetchMeals(date).catch(() => null),
         fetchHealthSummary(date).catch(() => null),
         fetchSupplementsDashboard(date).catch(() => null),
         fetchWorkoutsDashboard(date).catch(() => null),
         fetchDailyReview(date).catch(() => null),
+        fetchInventory().catch(() => null),
       ]);
       setData(res);
       setMealsData(mealsRes);
@@ -140,6 +144,11 @@ export function HomePage({ user }: { user: AuthUser }) {
       setSuppsDash(suppsRes);
       setWorkoutsDash(workoutsRes);
       setDailyReviewState(reviewRes);
+      setPantryAlerts(
+        (invRes?.items ?? []).filter(
+          (it) => it.alerts.lowStock || it.alerts.expiringSoon || it.alerts.expired
+        )
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your dashboard");
     } finally {
@@ -565,6 +574,38 @@ export function HomePage({ user }: { user: AuthUser }) {
           </p>
         )}
       </Card>
+
+      {/* Pantry low-stock / expiring-soon alerts — shown only when alerts exist */}
+      {pantryAlerts.length > 0 && (
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">Pantry alerts</h2>
+            <Link
+              to="/pantry"
+              className="text-xs font-semibold text-[var(--accent-ink)] underline underline-offset-2"
+            >
+              Open pantry
+            </Link>
+          </div>
+          <ul className="mt-2.5 space-y-1.5 text-xs">
+            {pantryAlerts.slice(0, 4).map((item) => (
+              <li
+                key={item.id}
+                className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] px-3 py-2"
+              >
+                <span className="font-medium">{item.name}</span>
+                <Badge tone="amber">
+                  {item.alerts.expired
+                    ? "Expired"
+                    : item.alerts.expiringSoon
+                      ? "Expiring soon"
+                      : "Low stock"}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {/* Compact Supplements & Fitness cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

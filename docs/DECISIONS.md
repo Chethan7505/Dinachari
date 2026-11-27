@@ -124,3 +124,10 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
   - MDN Notifications API (`https://developer.mozilla.org/en-US/docs/Web/API/Notifications_API`)
   - MDN Service Worker `push` & `notificationclick` (`https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerGlobalScope/push_event`)
 - **Daily review suppression & dedupe:** `DailyReview` tracks explicit user completion (`"Today's data reviewed"`). When completed for `logDate`, `DAILY_LOG_REVIEW` is suppressed (`SKIPPED_REVIEWED`). `NotificationDelivery` prevents duplicate dispatches per `(userId, reminderId, logDate)` while supporting multiple device subscriptions per user. HTTP 404/410 responses from push services deactivate expired subscriptions.
+
+## Phase 5 — Inventory Ledger, Grocery List, Food Expenses & Predictive Depletion
+
+- **Append-only inventory ledger:** `InventoryLedgerEntry` records every stock change (`PURCHASE`, `CONSUMPTION`, `ADJUSTMENT`, `EXPIRED_WASTE`). Current stock is always derived via `SUM(quantityDelta)` (`computeCurrentStock`), never overwritten directly.
+- **Deduplicated meal-to-inventory deduction:** When an `InventoryItem` is linked to a `Food` with `autoDeductOnMeal = true` and a matching basis unit (`g`/`ml`), logging a `MealItem` appends one `CONSUMPTION` ledger entry enforced by a partial unique index `(user_id, meal_item_id) WHERE meal_item_id IS NOT NULL`. Editing or deleting the meal appends a compensating `ADJUSTMENT` entry so the ledger remains append-only.
+- **Predictive depletion:** `predictDepletion` computes average daily consumption over a 14-day lookback window and labels all run-out dates and days remaining as estimates.
+- **Zero-cost dependencies:** No new packages or paid services were added in Phase 5.

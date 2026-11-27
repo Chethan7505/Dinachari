@@ -12,6 +12,10 @@ import {
 import { sumNutrients as sumNutrientsFromFoods } from "../domain/foods.js";
 import type { AppEnv } from "../env.js";
 import { AppError } from "../lib/errors.js";
+import {
+  deductInventoryForMealItems,
+  reverseInventoryForMealItems,
+} from "../lib/inventoryDeduction.js";
 import { createRequireAuth } from "../middleware/auth.js";
 import { createCsrfMiddleware } from "../middleware/csrf.js";
 
@@ -359,6 +363,18 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
           include: MEAL_INCLUDE,
         });
 
+        await deductInventoryForMealItems(
+          tx,
+          userId,
+          created.items.map((it) => ({
+            id: it.id,
+            foodId: it.foodId,
+            amountInBasis: it.amountInBasis,
+            basisUnit: it.food.basis,
+          })),
+          logDateStr
+        );
+
         // Confirm habit credits if requested
         if (confirmedHabitKeys.length > 0) {
           const habitDefs = await tx.habitDefinition.findMany({
@@ -451,8 +467,14 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
       const { items: newItems, confirmedHabitKeys, ...scoreUpdates } = body.data;
 
       const updated = await withUserDb(userId, async (tx) => {
-        // If items changed: delete old, recompute, recreate
+        // If items changed: reverse old inventory deductions, delete old, recompute, recreate
         if (newItems !== undefined) {
+          await reverseInventoryForMealItems(
+            tx,
+            userId,
+            existing.items.map((it) => it.id),
+            logDateStr
+          );
           await tx.mealItem.deleteMany({ where: { mealId: id.data } });
 
           // Remove habit logs linked to this meal
@@ -482,7 +504,7 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
               item.unit,
               allKeys
             );
-            await tx.mealItem.create({
+            const createdItem = await tx.mealItem.create({
               data: {
                 mealId: id.data,
                 foodId: item.foodId,
@@ -493,6 +515,19 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
                 unknownKeys: snapshot.unknownKeys,
               },
             });
+            await deductInventoryForMealItems(
+              tx,
+              userId,
+              [
+                {
+                  id: createdItem.id,
+                  foodId: item.foodId,
+                  amountInBasis: snapshot.basisAmount,
+                  basisUnit: food.basis,
+                },
+              ],
+              logDateStr
+            );
           }
 
           // Re-create confirmed habit credits if provided with new items
@@ -568,7 +603,10 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
       if (!id.success) throw new AppError(400, "VALIDATION_ERROR", "Invalid meal ID");
 
       const existing = await withUserDb(userId, (tx) =>
-        tx.meal.findFirst({ where: { id: id.data, userId, deletedAt: null } })
+        tx.meal.findFirst({
+          where: { id: id.data, userId, deletedAt: null },
+          include: { items: { select: { id: true } } },
+        })
       , db);
       if (!existing) throw new AppError(404, "NOT_FOUND", "Meal not found");
 
@@ -577,6 +615,12 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
       if (!editResult.ok) throw new AppError(400, editResult.code, editResult.message);
 
       await withUserDb(userId, async (tx) => {
+        await reverseInventoryForMealItems(
+          tx,
+          userId,
+          existing.items.map((it) => it.id),
+          logDateStr
+        );
         // Remove linked habit logs
         await tx.habitLog.deleteMany({ where: { mealId: id.data } });
         // Soft delete
