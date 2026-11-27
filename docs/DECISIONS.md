@@ -142,3 +142,10 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
   - Pure aggregation in `api/src/domain/analytics.ts` reuses `getMondayToSundayWeek`, `sumNutrients`, `circularMeanTimeMinutes`, and `summarizeMonthlyExpenses` with no blended "health score" and no medical advice.
   - Minimum-data guards return `null` for 0-entry averages and set `hasEnoughData` (`>= 5` active days weekly, `>= 10` monthly). `SKIPPED` supplement logs are never counted as `TAKEN`.
   - Served via RLS-scoped `GET /api/analytics/weekly`, `GET /api/analytics/monthly`, and `GET /api/analytics/export`, with lazy-loaded Recharts period charts and client-side JSON/CSV export in `InsightsPage.tsx`.
+
+## Phase 7 — AI Food Assistant (Groq Text, Voice & Photo with Explicit Confirmation)
+
+- **Swappable provider (`AiFoodProvider`):** `GroqFoodProvider` uses native Node `fetch` against Groq's OpenAI-compatible API (`/openai/v1/chat/completions` and `/models`). Model IDs are read from `GROQ_TEXT_MODEL` / `GROQ_VISION_MODEL` env vars with a cached `/models` lookup fallback, never hardcoded. `GROQ_API_KEY` stays strictly server-side.
+- **Privacy (zero photo retention):** Plate photos are compressed client-side via Canvas (`<= 1024px`, JPEG), sent in memory as base64 to `POST /api/ai/estimate-photo`, forwarded to Groq, and discarded immediately after the response—never written to disk, database, or object storage.
+- **Voice input:** Uses the browser's native Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`, ₹0) and hides the mic button when unsupported.
+- **Confirmation-gated & quota-capped:** AI estimation never creates `Meal` rows automatically. Users review, match/edit quantities against Dinachari's `Food` DB, and confirm (`POST /api/meals` with `source = AI_CONFIRMED`), followed by the existing habit-credit flow. Per-user daily usage is tracked in RLS-enforced `ai_usage_logs` (`AI_DAILY_USER_LIMIT`, default `10/day`) with clean fallback to manual meal logging when unconfigured or capped.

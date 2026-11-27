@@ -6,6 +6,7 @@ import { getEnv, type AppEnv } from "./env.js";
 import { errorHandler } from "./lib/errors.js";
 import { googleOidcProvider, type OidcProvider } from "./lib/oidc.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createAiFoodRouter } from "./routes/aiFood.js";
 import { createAnalyticsRouter } from "./routes/analytics.js";
 import { createDashboardRouter } from "./routes/dashboard.js";
 import { createFoodsRouter } from "./routes/foods.js";
@@ -23,6 +24,7 @@ export interface AppDependencies {
   env?: AppEnv;
   db?: PrismaClient;
   oidc?: OidcProvider;
+  aiProvider?: import("./lib/ai/types.js").AiFoodProvider;
 }
 
 export function createApp(deps: AppDependencies = {}) {
@@ -34,6 +36,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
 
+  app.use("/api/ai", express.json({ limit: "3mb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
 
@@ -57,6 +60,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createNotificationsRouter({ env, db }));
   app.use("/api", createInventoryRouter({ env, db }));
   app.use("/api", createAnalyticsRouter({ db }));
+  app.use("/api", createAiFoodRouter({ env, db, aiProvider: deps.aiProvider }));
 
   app.use((_req, res) => {
     res.status(404).json({

@@ -267,6 +267,7 @@ model User {
   notificationPreference NotificationPreference?
   pushSubscriptions      PushSubscription[]
   reminderSchedules      ReminderSchedule[]
+  aiUsageLogs            AiUsageLog[]
   notificationDeliveries NotificationDelivery[]
   dailyReviews           DailyReview[]
   inventoryItems         InventoryItem[]
@@ -1091,4 +1092,33 @@ model ExpenseEntry {
   @@unique([userId, clientRequestId])
   @@index([userId, logDate])
   @@map("expense_entries")
+}
+
+// --- AI Food Assistant (Phase 7) ---------------------------------------------
+
+enum AiRequestType {
+  TEXT_ESTIMATE
+  PHOTO_ESTIMATE
+}
+
+enum AiUsageStatus {
+  SUCCESS
+  RATE_LIMITED
+  FAILED
+}
+
+model AiUsageLog {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  logDate     DateTime      @map("log_date") @db.Date
+  requestType AiRequestType @map("request_type")
+  provider    String
+  model       String
+  status      AiUsageStatus
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, logDate, status])
+  @@map("ai_usage_logs")
 }

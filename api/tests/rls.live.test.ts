@@ -96,6 +96,7 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let invItemBId = "";
       let groceryBId = "";
       let expenseBId = "";
+      let aiUsageBId = "";
       const logDate = new Date("2026-11-27T00:00:00.000Z");
 
       const sessionB = await withUserDb(
@@ -316,6 +317,17 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             },
           });
           expenseBId = expB.id;
+          const aiB = await tx.aiUsageLog.create({
+            data: {
+              userId: userB.id,
+              logDate,
+              requestType: "TEXT_ESTIMATE",
+              provider: "groq",
+              model: "test-model",
+              status: "SUCCESS",
+            },
+          });
+          aiUsageBId = aiB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -372,6 +384,7 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.inventoryItem.findUnique({ where: { id: invItemBId } })).toBeNull();
           expect(await tx.groceryListItem.findUnique({ where: { id: groceryBId } })).toBeNull();
           expect(await tx.expenseEntry.findUnique({ where: { id: expenseBId } })).toBeNull();
+          expect(await tx.aiUsageLog.findUnique({ where: { id: aiUsageBId } })).toBeNull();
 
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },

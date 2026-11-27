@@ -28,6 +28,10 @@ export const envSchema = z.object({
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
   CRON_SECRET: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(),
+  GROQ_TEXT_MODEL: z.string().optional(),
+  GROQ_VISION_MODEL: z.string().optional(),
+  AI_DAILY_USER_LIMIT: z.coerce.number().int().min(1).max(200).optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

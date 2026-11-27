@@ -1,5 +1,6 @@
-import { Bookmark, Edit2, Plus, Trash2 } from "lucide-react";
+import { Bookmark, Edit2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { AiFoodEstimateSheet } from "../components/AiFoodEstimateSheet";
 import { LogMealSheet } from "../components/LogMealSheet";
 import { Badge, Button, Card, DateNavigator, EmptyState, Skeleton } from "../components/ui";
 import {
@@ -35,6 +36,7 @@ export function MealsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [aiSheetOpen, setAiSheetOpen] = useState(false);
   const [editingMeal, setEditingMeal] = useState<MealRecord | null>(null);
   const [templateToLoad, setTemplateToLoad] = useState<string | null>(null);
 
@@ -126,16 +128,25 @@ export function MealsPage() {
             onChange={(next) => setSelectedDate(next)}
           />
           {data.isEditable && (
-            <Button
-              onClick={() => {
-                setEditingMeal(null);
-                setTemplateToLoad(null);
-                setSheetOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Log a meal
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setAiSheetOpen(true)}
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                AI Estimate
+              </Button>
+              <Button
+                onClick={() => {
+                  setEditingMeal(null);
+                  setTemplateToLoad(null);
+                  setSheetOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Log a meal
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -364,6 +375,18 @@ export function MealsPage() {
         initialMeal={editingMeal}
         initialTemplateId={templateToLoad}
         onSaved={() => void loadMeals(data.date)}
+      />
+
+      <AiFoodEstimateSheet
+        open={aiSheetOpen}
+        onClose={() => setAiSheetOpen(false)}
+        date={data.date}
+        onSaved={() => void loadMeals(data.date)}
+        onFallbackManual={() => {
+          setEditingMeal(null);
+          setTemplateToLoad(null);
+          setSheetOpen(true);
+        }}
       />
     </div>
   );

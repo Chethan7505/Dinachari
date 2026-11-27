@@ -47,6 +47,7 @@ const createMealSchema = z.object({
   fullness: z.number().int().min(1).max(5).nullable().optional(),
   appetite: z.number().int().min(1).max(5).nullable().optional(),
   notes: z.string().trim().max(500).nullable().optional(),
+  source: z.enum(["MANUAL", "TEMPLATE", "AI_CONFIRMED"]).default("MANUAL"),
   clientRequestId: z.string().trim().min(1).max(100),
   items: z.array(mealItemInputSchema).min(1, "At least one food item is required").max(30),
   confirmedHabitKeys: z.array(z.string().trim().min(1).max(60)).default([]),
@@ -347,7 +348,7 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
             fullness: fullness ?? null,
             appetite: appetite ?? null,
             notes: notes ?? null,
-            source: "MANUAL",
+            source: body.data.source,
             clientRequestId,
             items: {
               create: itemSnapshots.map((s) => ({

@@ -765,6 +765,7 @@ export interface CreateMealPayload {
   fullness?: number | null;
   appetite?: number | null;
   notes?: string | null;
+  source?: MealSource;
   clientRequestId: string;
   items: MealItemPayload[];
   confirmedHabitKeys?: string[];
@@ -1125,6 +1126,7 @@ export async function createWeight(payload: {
   measuredAt?: string;
   date?: string;
   notes?: string | null;
+  source?: MealSource;
   clientRequestId: string;
 }): Promise<{ entry: WeightEntryRecord; idempotentReplay: boolean }> {
   const csrfToken = getCookie("dinachari_csrf") ?? "";
@@ -1171,6 +1173,7 @@ export async function createMeasurement(payload: {
   armCm?: number | null;
   thighCm?: number | null;
   notes?: string | null;
+  source?: MealSource;
   clientRequestId: string;
 }): Promise<{ entry: BodyMeasurementRecord }> {
   const csrfToken = getCookie("dinachari_csrf") ?? "";
@@ -1215,6 +1218,7 @@ export async function createSleep(payload: {
   selfQuality?: number | null;
   deviceScore?: number | null;
   notes?: string | null;
+  source?: MealSource;
   clientRequestId: string;
 }): Promise<{ entry: SleepEntryRecord }> {
   const csrfToken = getCookie("dinachari_csrf") ?? "";
@@ -1258,6 +1262,7 @@ export async function createOutdoor(payload: {
   timeOfDay: TimeOfDay;
   date?: string;
   notes?: string | null;
+  source?: MealSource;
   clientRequestId: string;
 }): Promise<{ entry: OutdoorEntryRecord }> {
   const csrfToken = getCookie("dinachari_csrf") ?? "";
@@ -1628,6 +1633,7 @@ export async function createSupplementIntake(payload: {
   status: SupplementIntakeStatusType;
   reason?: string | null;
   notes?: string | null;
+  source?: MealSource;
   clientRequestId: string;
 }): Promise<{ intake?: SupplementIntakeRecord; queuedOffline?: boolean }> {
   const csrfToken = getCookie("dinachari_csrf") ?? "";
@@ -1829,6 +1835,7 @@ export async function createWorkout(payload: {
   perceivedEffort?: number | null;
   status?: WorkoutStatusType;
   notes?: string | null;
+  source?: MealSource;
   clientRequestId: string;
   exercises: Array<{
     exerciseId: string;
@@ -2581,6 +2588,7 @@ export async function createExpense(payload: {
   itemName: string;
   vendor?: string | null;
   notes?: string | null;
+  source?: MealSource;
   clientRequestId: string;
 }): Promise<{ entry: ExpenseEntryRecord }> {
   const csrfToken = getCookie("dinachari_csrf") ?? "";
@@ -2794,4 +2802,88 @@ export async function fetchAnalyticsExport(
     }
   );
   return parseJsonOrThrow<Record<string, unknown>>(res, "Failed to export report");
+}
+
+// ─── Phase 7: AI Food Assistant ──────────────────────────────────────────────
+
+export interface AiStatusResponse {
+  configured: boolean;
+  dailyLimit: number;
+  usedToday: number;
+  remainingToday: number;
+}
+
+export interface AiMatchedItem {
+  detectedName: string;
+  quantity: number;
+  unit: string;
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  estimatedKcal: number | null;
+  estimatedProteinG: number | null;
+  notes: string | null;
+  matchedFoodId: string | null;
+  matchedFoodName: string | null;
+  suggestedUnit: string;
+  matchStatus: "MATCHED" | "UNMATCHED";
+  isEstimate: true;
+}
+
+export interface AiEstimateResponse {
+  isEstimate: true;
+  source: "AI_CONFIRMED";
+  provider: string;
+  model: string;
+  notes: string | null;
+  items: AiMatchedItem[];
+  quota: {
+    allowed: boolean;
+    used: number;
+    remaining: number;
+    limit: number;
+  };
+}
+
+export async function fetchAiStatus(): Promise<AiStatusResponse> {
+  const res = await fetch("/api/ai/status", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<AiStatusResponse>(res, "Failed to check AI assistant status");
+}
+
+export async function estimateFoodFromText(payload: {
+  text: string;
+  mealType?: MealType;
+}): Promise<AiEstimateResponse> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/ai/estimate-text", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<AiEstimateResponse>(res, "Could not estimate meal from text");
+}
+
+export async function estimateFoodFromPhoto(payload: {
+  imageBase64: string;
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  notes?: string;
+}): Promise<AiEstimateResponse> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/ai/estimate-photo", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<AiEstimateResponse>(res, "Could not estimate meal from photo");
 }
