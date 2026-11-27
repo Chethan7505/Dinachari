@@ -1,0 +1,157 @@
+import crypto from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { PrismaClient } from "@prisma/client";
+import dotenv from "dotenv";
+import { describe, expect, it } from "vitest";
+import { assertNonBypassRlsRole, withUserDb } from "../src/db.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+
+const testDatabaseUrl = process.env.TEST_DATABASE_URL?.trim();
+
+describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", () => {
+  it("prevents user A from reading, updating, or deleting user B's user_profiles and sessions rows", async () => {
+    const prisma = new PrismaClient({
+      datasources: { db: { url: testDatabaseUrl } },
+    });
+
+    const createdUserIds: string[] = [];
+    const runId = crypto.randomUUID();
+
+    try {
+      // Confirm the test connection itself uses a restricted non-bypass role.
+      const role = await assertNonBypassRlsRole(prisma);
+      expect(role.rolsuper).toBe(false);
+      expect(role.rolbypassrls).toBe(false);
+
+      const userA = await prisma.user.create({
+        data: {
+          googleSub: `rls-live-a-${runId}`,
+          email: `alice-${runId}@example.com`,
+          name: "Alice RLS",
+        },
+      });
+      createdUserIds.push(userA.id);
+
+      const userB = await prisma.user.create({
+        data: {
+          googleSub: `rls-live-b-${runId}`,
+          email: `bob-${runId}@example.com`,
+          name: "Bob RLS",
+        },
+      });
+      createdUserIds.push(userB.id);
+
+      const sessionBExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+      await withUserDb(
+        userA.id,
+        async (tx) => {
+          await tx.userProfile.create({
+            data: { userId: userA.id, timezone: "Asia/Kolkata", country: "IN" },
+          });
+          await tx.session.create({
+            data: {
+              userId: userA.id,
+              tokenHash: `token-a-${runId}`,
+              expiresAt: sessionBExpiresAt,
+            },
+          });
+        },
+        prisma
+      );
+
+      const sessionB = await withUserDb(
+        userB.id,
+        async (tx) => {
+          await tx.userProfile.create({
+            data: { userId: userB.id, timezone: "Asia/Kolkata", country: "IN" },
+          });
+          return tx.session.create({
+            data: {
+              userId: userB.id,
+              tokenHash: `token-b-${runId}`,
+              expiresAt: sessionBExpiresAt,
+            },
+          });
+        },
+        prisma
+      );
+
+      // Act as User A through the RLS-scoped helper with no app-level userId check.
+      await withUserDb(
+        userA.id,
+        async (tx) => {
+          const readProfileB = await tx.userProfile.findUnique({
+            where: { userId: userB.id },
+          });
+          expect(readProfileB).toBeNull();
+
+          const listProfileB = await tx.userProfile.findMany({
+            where: { userId: userB.id },
+          });
+          expect(listProfileB).toEqual([]);
+
+          const readSessionB = await tx.session.findUnique({
+            where: { id: sessionB.id },
+          });
+          expect(readSessionB).toBeNull();
+
+          const listSessionB = await tx.session.findMany({
+            where: { userId: userB.id },
+          });
+          expect(listSessionB).toEqual([]);
+
+          const updateProfileB = await tx.userProfile.updateMany({
+            where: { userId: userB.id },
+            data: { country: "US" },
+          });
+          expect(updateProfileB.count).toBe(0);
+
+          const updateSessionB = await tx.session.updateMany({
+            where: { id: sessionB.id },
+            data: { expiresAt: new Date(0) },
+          });
+          expect(updateSessionB.count).toBe(0);
+
+          const deleteProfileB = await tx.userProfile.deleteMany({
+            where: { userId: userB.id },
+          });
+          expect(deleteProfileB.count).toBe(0);
+
+          const deleteSessionB = await tx.session.deleteMany({
+            where: { id: sessionB.id },
+          });
+          expect(deleteSessionB.count).toBe(0);
+        },
+        prisma
+      );
+
+      // Verify User B's rows remain intact when queried in User B's RLS context.
+      await withUserDb(
+        userB.id,
+        async (tx) => {
+          const profileB = await tx.userProfile.findUnique({
+            where: { userId: userB.id },
+          });
+          expect(profileB?.country).toBe("IN");
+
+          const intactSessionB = await tx.session.findUnique({
+            where: { id: sessionB.id },
+          });
+          expect(intactSessionB?.expiresAt.getTime()).toBe(sessionBExpiresAt.getTime());
+        },
+        prisma
+      );
+    } finally {
+      if (createdUserIds.length > 0) {
+        await prisma.user.deleteMany({
+          where: { id: { in: createdUserIds } },
+        });
+      }
+      await prisma.$disconnect();
+    }
+  });
+});

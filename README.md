@@ -1,0 +1,104 @@
+# Dinachari
+
+Personal routine, nutrition, and daily tracking PWA.
+
+## Prerequisites
+
+- Node.js 20+ and npm 10+
+- A free [Neon](https://neon.tech) PostgreSQL project
+- A free [Google Cloud](https://console.cloud.google.com) OAuth 2.0 Web Client
+- A free [Vercel Hobby](https://vercel.com) account (for deployment)
+
+## Local Setup
+
+1. Install dependencies from the repository root:
+
+   ```bash
+   npm install
+   ```
+
+2. Copy `.env.example` to `.env` in the repository root and fill in your values:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Generate a random `SESSION_SECRET` (at least 32 characters):
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+
+3. Run database migrations and seed (using `DIRECT_URL`, which connects as the Neon owner role):
+
+   ```bash
+   npm run db:migrate --workspace=api
+   npm run db:seed --workspace=api
+   ```
+
+4. Set the `app_user` password in the **Neon SQL Editor** (migrations create `app_user` without a password):
+
+   ```sql
+   ALTER ROLE app_user WITH PASSWORD 'your-strong-random-password';
+   ```
+
+   Then update `DATABASE_URL` in `.env` to use `app_user` on the **pooled** (`-pooler`) Neon host:
+
+   ```text
+   DATABASE_URL="postgresql://app_user:YOUR_PASSWORD@ep-your-project-pooler.region.aws.neon.tech/neondb?sslmode=require"
+   ```
+
+   Keep `DIRECT_URL` as the Neon owner role (used only for `prisma migrate` and `db:seed`). On startup, the API checks `pg_roles` and refuses to boot if `DATABASE_URL` has `SUPERUSER` or `BYPASSRLS`.
+
+5. Start both the API (`http://localhost:3001`) and Web PWA (`http://localhost:5173`):
+
+   ```bash
+   npm run dev
+   ```
+
+   In development, the Vite server on port `5173` proxies `/api/*` requests to `http://localhost:3001` (`web/vite.config.ts`), so Google OAuth cookies and callbacks stay on `http://localhost:5173`.
+
+## Debugging `redirect_uri_mismatch` (Google OAuth)
+
+If Google shows `Error 400: redirect_uri_mismatch` during local sign-in:
+
+1. Check the `redirect_uri=` parameter in the URL on Google's error page (or inspect the `Location` header returned by `GET /api/auth/google`).
+2. Confirm `APP_URL` in `.env` is `http://localhost:5173` (no trailing slash, `localhost` not `127.0.0.1`, port `5173` not `3001`), matching the browser's address bar.
+3. In **Google Cloud Console -> APIs & Services -> Credentials -> OAuth 2.0 Client IDs**, verify **Authorized redirect URIs** contains the exact string:
+   - Local: `http://localhost:5173/api/auth/google/callback`
+   - Production: `https://<your-app>.vercel.app/api/auth/google/callback`
+4. Restart `npm run dev` after changing `.env` so the API reloads `APP_URL`.
+
+## Running Tests & Typecheck
+
+Run all unit and mock-based integration tests without a database:
+
+```bash
+npm test
+```
+
+To also run the live PostgreSQL RLS isolation test (`api/tests/rls.live.test.ts`), create a free Neon branch, run migrations and set the `app_user` password on that branch, then set `TEST_DATABASE_URL` to the branch's pooled `app_user` URL:
+
+```bash
+TEST_DATABASE_URL="postgresql://app_user:PASSWORD@ep-branch-pooler.region.aws.neon.tech/neondb?sslmode=require" npm test
+```
+
+Run TypeScript checks across both workspaces:
+
+```bash
+npm run typecheck
+```
+
+## Deploying to Vercel Hobby
+
+1. Push the repository to GitHub.
+2. Import the repository into Vercel (Hobby plan).
+3. Add the following environment variables in Vercel Project Settings -> Environment Variables:
+   - `DATABASE_URL` (Neon pooled URL with `-pooler`)
+   - `DIRECT_URL` (Neon direct/unpooled URL)
+   - `GOOGLE_CLIENT_ID`
+   - `GOOGLE_CLIENT_SECRET`
+   - `SESSION_SECRET`
+   - `APP_URL` (your production `https://...vercel.app` URL, no trailing slash)
+4. Add `https://<your-app>.vercel.app/api/auth/google/callback` to Authorized Redirect URIs in Google Cloud Console.
+5. Deploy. Run `npx prisma migrate deploy --schema=api/prisma/schema.prisma` against your production database before first login.
