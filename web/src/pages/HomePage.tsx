@@ -19,6 +19,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { LogMealSheet } from "../components/LogMealSheet";
+import { LogWorkoutSheet } from "../components/LogWorkoutSheet";
 import {
   Badge,
   Button,
@@ -32,18 +33,24 @@ import {
   Toast,
 } from "../components/ui";
 import {
+  createSupplementIntake,
   deleteHabitLog,
   deleteHydration,
   fetchDashboard,
   fetchHealthSummary,
   fetchMeals,
+  fetchSupplementsDashboard,
+  fetchWorkoutsDashboard,
   logHabit,
   logHydration,
+  WORKOUT_CATEGORY_LABELS,
   type AuthUser,
   type DailyHabitItem,
   type DashboardResponse,
   type HealthSummaryResponse,
   type MealsDayResponse,
+  type SupplementsDashboardResponse,
+  type WorkoutsDashboardResponse,
 } from "../lib/api";
 import { formatQuantity, formatReadableDate } from "../lib/format";
 
@@ -83,11 +90,14 @@ export function HomePage({ user }: { user: AuthUser }) {
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [mealsData, setMealsData] = useState<MealsDayResponse | null>(null);
   const [healthSummary, setHealthSummary] = useState<HealthSummaryResponse | null>(null);
+  const [suppsDash, setSuppsDash] = useState<SupplementsDashboardResponse | null>(null);
+  const [workoutsDash, setWorkoutsDash] = useState<WorkoutsDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [altSheetHabit, setAltSheetHabit] = useState<DailyHabitItem | null>(null);
   const [mealSheetOpen, setMealSheetOpen] = useState(false);
+  const [workoutSheetOpen, setWorkoutSheetOpen] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
     tone?: "neutral" | "danger";
@@ -108,14 +118,18 @@ export function HomePage({ user }: { user: AuthUser }) {
     setLoading(true);
     setError(null);
     try {
-      const [res, mealsRes, healthRes] = await Promise.all([
+      const [res, mealsRes, healthRes, suppsRes, workoutsRes] = await Promise.all([
         fetchDashboard(date),
         fetchMeals(date).catch(() => null),
         fetchHealthSummary(date).catch(() => null),
+        fetchSupplementsDashboard(date).catch(() => null),
+        fetchWorkoutsDashboard(date).catch(() => null),
       ]);
       setData(res);
       setMealsData(mealsRes);
       setHealthSummary(healthRes);
+      setSuppsDash(suppsRes);
+      setWorkoutsDash(workoutsRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your dashboard");
     } finally {
@@ -493,6 +507,108 @@ export function HomePage({ user }: { user: AuthUser }) {
         )}
       </Card>
 
+      {/* Compact Supplements & Fitness cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">Supplements</h2>
+            <Link
+              to="/supplements"
+              className="text-xs font-semibold text-[var(--accent-ink)] underline underline-offset-2"
+            >
+              Manage
+            </Link>
+          </div>
+          {suppsDash && suppsDash.todayDoses.length > 0 ? (
+            <div className="mt-2.5 space-y-2">
+              <div className="text-xs text-[var(--text-secondary)]">
+                {suppsDash.todayDoses.filter((d) => d.status === "TAKEN").length} of{" "}
+                {suppsDash.todayDoses.length} scheduled doses taken
+              </div>
+              {suppsDash.todayDoses
+                .filter((d) => d.status === "PENDING")
+                .slice(0, 2)
+                .map((dose) => (
+                  <div
+                    key={dose.scheduleId}
+                    className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] px-3 py-2 text-xs"
+                  >
+                    <span className="truncate font-medium">
+                      {dose.supplementName} · {dose.scheduledTime}
+                    </span>
+                    {data.isEditable && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          void createSupplementIntake({
+                            supplementId: dose.supplementId,
+                            scheduleId: dose.scheduleId,
+                            quantity: dose.doseQuantity,
+                            unit: dose.doseUnit,
+                            date: data.date,
+                            status: "TAKEN",
+                            clientRequestId: crypto.randomUUID(),
+                          }).then(() => loadDashboard(data.date))
+                        }
+                      >
+                        Take
+                      </Button>
+                    )}
+                  </div>
+                ))}
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-[var(--text-secondary)]">
+              No scheduled doses today.
+            </p>
+          )}
+        </Card>
+
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">Fitness</h2>
+            {data.isEditable && (
+              <Button size="sm" variant="secondary" onClick={() => setWorkoutSheetOpen(true)}>
+                <Dumbbell className="h-3.5 w-3.5" aria-hidden="true" />
+                Log workout
+              </Button>
+            )}
+          </div>
+          {workoutsDash ? (
+            <div className="mt-2.5 space-y-1.5 text-xs text-[var(--text-secondary)]">
+              <div>
+                Today:{" "}
+                <span className="font-medium text-[var(--text-primary)]">
+                  {workoutsDash.todayWorkouts.length > 0
+                    ? workoutsDash.todayWorkouts
+                        .map((w) => WORKOUT_CATEGORY_LABELS[w.category])
+                        .join(", ")
+                    : "No workout logged"}
+                </span>
+              </div>
+              <div>
+                Weekly strength:{" "}
+                <span className="font-semibold text-[var(--accent-ink)]">
+                  {workoutsDash.weeklySummary.strengthSessions} /{" "}
+                  {workoutsDash.weeklySummary.strengthTarget}
+                </span>
+              </div>
+              <Link
+                to="/workouts"
+                className="inline-block pt-1 font-semibold text-[var(--accent-ink)] underline underline-offset-2"
+              >
+                View workouts
+              </Link>
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-[var(--text-secondary)]">
+              Log a workout to track weekly strength progress.
+            </p>
+          )}
+        </Card>
+      </div>
+
       {/* Today's checklist */}
       <section className="space-y-3">
         <h2 className="text-base font-semibold">Today&apos;s checklist</h2>
@@ -754,6 +870,13 @@ export function HomePage({ user }: { user: AuthUser }) {
       <LogMealSheet
         open={mealSheetOpen}
         onClose={() => setMealSheetOpen(false)}
+        date={data.date}
+        onSaved={() => void loadDashboard(data.date)}
+      />
+
+      <LogWorkoutSheet
+        open={workoutSheetOpen}
+        onClose={() => setWorkoutSheetOpen(false)}
         date={data.date}
         onSaved={() => void loadDashboard(data.date)}
       />

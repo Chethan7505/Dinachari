@@ -1330,3 +1330,651 @@ export async function fetchHealthInsights(): Promise<HealthInsightsResponse> {
   });
   return parseJsonOrThrow<HealthInsightsResponse>(res, "Failed to load health insights");
 }
+
+// ─── Supplements & Workouts (Phase 3B) ────────────────────────────────────────
+
+export type SupplementFormType =
+  | "TABLET"
+  | "CAPSULE"
+  | "POWDER"
+  | "LIQUID"
+  | "CHEWABLE"
+  | "DROPS"
+  | "OTHER";
+
+export type SupplementFrequencyType =
+  | "DAILY"
+  | "WEEKDAYS"
+  | "MULTIPLE_DAILY"
+  | "CUSTOM"
+  | "AS_NEEDED";
+
+export type SupplementIntakeStatusType = "TAKEN" | "SKIPPED";
+
+export const SUPPLEMENT_FORM_LABELS: Record<SupplementFormType, string> = {
+  TABLET: "Tablet",
+  CAPSULE: "Capsule",
+  POWDER: "Powder",
+  LIQUID: "Liquid",
+  CHEWABLE: "Chewable",
+  DROPS: "Drops",
+  OTHER: "Other",
+};
+
+export const SUPPLEMENT_FREQ_LABELS: Record<SupplementFrequencyType, string> = {
+  DAILY: "Daily",
+  WEEKDAYS: "Selected weekdays",
+  MULTIPLE_DAILY: "Multiple times daily",
+  CUSTOM: "Custom days",
+  AS_NEEDED: "As needed",
+};
+
+export interface SupplementIngredientRecord {
+  id: string;
+  name: string;
+  amount: number;
+  unit: string;
+  dailyValuePct: number | null;
+}
+
+export interface SupplementScheduleRecord {
+  id: string;
+  supplementId: string;
+  supplementName: string;
+  doseQuantity: number;
+  doseUnit: string;
+  frequency: SupplementFrequencyType;
+  weekdays: number[];
+  scheduledTime: string;
+  startDate: string;
+  endDate: string | null;
+  reminderEnabled: boolean;
+  isPaused: boolean;
+  notes: string | null;
+}
+
+export interface SupplementRecord {
+  id: string;
+  name: string;
+  brand: string | null;
+  form: SupplementFormType;
+  servingSize: string;
+  startDate: string;
+  endDate: string | null;
+  isActive: boolean;
+  notes: string | null;
+  ingredients: SupplementIngredientRecord[];
+  schedules: SupplementScheduleRecord[];
+}
+
+export interface DueDoseStatusRecord {
+  scheduleId: string;
+  supplementId: string;
+  supplementName: string;
+  doseQuantity: number;
+  doseUnit: string;
+  scheduledTime: string;
+  reminderEnabled: boolean;
+  status: "TAKEN" | "SKIPPED" | "PENDING";
+  intakeId: string | null;
+}
+
+export interface SupplementIntakeRecord {
+  id: string;
+  supplementId: string;
+  supplementName: string;
+  scheduleId: string | null;
+  quantity: number;
+  unit: string;
+  logDate: string;
+  takenAt: string;
+  status: SupplementIntakeStatusType;
+  reason: string | null;
+  notes: string | null;
+}
+
+export interface SupplementsDashboardResponse {
+  date: string;
+  today: string;
+  isEditable: boolean;
+  activeCount: number;
+  inactiveCount: number;
+  todayDoses: DueDoseStatusRecord[];
+  weeklyConsistency: {
+    expectedDoses: number;
+    takenDoses: number;
+    skippedDoses: number;
+    completionPct: number | null;
+  };
+  monthlyConsistency: {
+    expectedDoses: number;
+    takenDoses: number;
+    skippedDoses: number;
+    completionPct: number | null;
+  };
+  ingredientSummary: {
+    totals: Array<{
+      ingredientName: string;
+      unit: string;
+      totalAmount: number;
+      supplementNames: string[];
+    }>;
+    overlaps: Array<{
+      ingredientName: string;
+      supplementNames: string[];
+    }>;
+  };
+  recentIntakes: SupplementIntakeRecord[];
+}
+
+export async function fetchSupplements(includeInactive = true): Promise<{ supplements: SupplementRecord[] }> {
+  const res = await fetch(`/api/supplements?includeInactive=${includeInactive ? "true" : "false"}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ supplements: SupplementRecord[] }>(res, "Failed to load supplements");
+}
+
+export async function fetchSupplementsDashboard(date?: string): Promise<SupplementsDashboardResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/supplements/dashboard${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<SupplementsDashboardResponse>(
+    res,
+    "Failed to load supplements dashboard"
+  );
+}
+
+export async function createSupplement(payload: {
+  name: string;
+  brand?: string | null;
+  form: SupplementFormType;
+  servingSize: string;
+  startDate?: string;
+  endDate?: string | null;
+  isActive?: boolean;
+  notes?: string | null;
+  ingredients: Array<{
+    name: string;
+    amount: number;
+    unit: string;
+    dailyValuePct?: number | null;
+  }>;
+  schedule?: {
+    doseQuantity: number;
+    doseUnit: string;
+    frequency: SupplementFrequencyType;
+    weekdays?: number[];
+    scheduledTime?: string;
+    reminderEnabled?: boolean;
+  };
+}): Promise<{ supplement: SupplementRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/supplements", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ supplement: SupplementRecord }>(res, "Could not save supplement");
+}
+
+export async function updateSupplement(
+  id: string,
+  payload: Partial<{
+    name: string;
+    brand: string | null;
+    form: SupplementFormType;
+    servingSize: string;
+    startDate: string;
+    endDate: string | null;
+    isActive: boolean;
+    notes: string | null;
+    ingredients: Array<{
+      name: string;
+      amount: number;
+      unit: string;
+      dailyValuePct?: number | null;
+    }>;
+  }>
+): Promise<{ supplement: SupplementRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/supplements/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ supplement: SupplementRecord }>(res, "Could not update supplement");
+}
+
+export async function deleteSupplement(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/supplements/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete supplement");
+}
+
+export async function createSupplementSchedule(payload: {
+  supplementId: string;
+  doseQuantity: number;
+  doseUnit: string;
+  frequency: SupplementFrequencyType;
+  weekdays?: number[];
+  scheduledTime?: string;
+  reminderEnabled?: boolean;
+  isPaused?: boolean;
+  notes?: string | null;
+}): Promise<{ schedule: SupplementScheduleRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/supplement-schedules", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ schedule: SupplementScheduleRecord }>(res, "Could not save schedule");
+}
+
+export async function updateSupplementSchedule(
+  id: string,
+  payload: Partial<{
+    doseQuantity: number;
+    doseUnit: string;
+    frequency: SupplementFrequencyType;
+    weekdays: number[];
+    scheduledTime: string;
+    reminderEnabled: boolean;
+    isPaused: boolean;
+  }>
+): Promise<{ schedule: SupplementScheduleRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/supplement-schedules/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ schedule: SupplementScheduleRecord }>(res, "Could not update schedule");
+}
+
+export async function createSupplementIntake(payload: {
+  supplementId: string;
+  scheduleId?: string | null;
+  quantity: number;
+  unit: string;
+  date?: string;
+  status: SupplementIntakeStatusType;
+  reason?: string | null;
+  notes?: string | null;
+  clientRequestId: string;
+}): Promise<{ intake?: SupplementIntakeRecord; queuedOffline?: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/supplement-intakes", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ intake: SupplementIntakeRecord }>(res, "Could not log supplement intake");
+}
+
+export async function deleteSupplementIntake(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/supplement-intakes/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete intake");
+}
+
+// ─── Workouts & Exercises ─────────────────────────────────────────────────────
+
+export type WorkoutCategoryType =
+  | "STRENGTH"
+  | "CARDIO"
+  | "WALKING"
+  | "RUNNING"
+  | "CYCLING"
+  | "MOBILITY"
+  | "SPORTS"
+  | "OTHER";
+
+export type ExerciseMetricType = "REPS" | "DURATION" | "DISTANCE";
+export type WorkoutStatusType = "COMPLETED" | "INCOMPLETE" | "CANCELLED";
+
+export const WORKOUT_CATEGORY_LABELS: Record<WorkoutCategoryType, string> = {
+  STRENGTH: "Strength training",
+  CARDIO: "Cardio",
+  WALKING: "Walking",
+  RUNNING: "Running",
+  CYCLING: "Cycling",
+  MOBILITY: "Mobility & stretching",
+  SPORTS: "Sports",
+  OTHER: "Other",
+};
+
+export const WORKOUT_STATUS_LABELS: Record<WorkoutStatusType, string> = {
+  COMPLETED: "Completed",
+  INCOMPLETE: "Incomplete",
+  CANCELLED: "Cancelled",
+};
+
+export interface ExerciseRecord {
+  id: string;
+  ownerUserId: string | null;
+  name: string;
+  category: WorkoutCategoryType;
+  muscleGroup: string | null;
+  equipment: string | null;
+  description: string | null;
+  metricType: ExerciseMetricType;
+  isCustom: boolean;
+}
+
+export interface WorkoutSetRecord {
+  id?: string;
+  setNumber: number;
+  reps: number | null;
+  weightKg: number | null;
+  durationSeconds: number | null;
+  distanceMeters: number | null;
+  isWarmup: boolean;
+  notes?: string | null;
+}
+
+export interface WorkoutExerciseRecord {
+  id: string;
+  exerciseId: string;
+  sortOrder: number;
+  notes: string | null;
+  exercise: { name: string; category: WorkoutCategoryType; metricType: ExerciseMetricType };
+  sets: WorkoutSetRecord[];
+}
+
+export interface WorkoutSessionRecord {
+  id: string;
+  title: string | null;
+  category: WorkoutCategoryType;
+  customCategory: string | null;
+  logDate: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationMinutes: number | null;
+  perceivedEffort: number | null;
+  status: WorkoutStatusType;
+  notes: string | null;
+  exercises: WorkoutExerciseRecord[];
+}
+
+export interface WorkoutsDashboardResponse {
+  date: string;
+  today: string;
+  isEditable: boolean;
+  todayWorkouts: WorkoutSessionRecord[];
+  weeklySummary: {
+    weekStart: string;
+    weekEnd: string;
+    totalSessions: number;
+    strengthSessions: number;
+    cardioSessions: number;
+    walkingSessions: number;
+    totalDurationMinutes: number;
+    strengthTarget: number;
+  };
+  recentWorkouts: WorkoutSessionRecord[];
+}
+
+export interface WorkoutTemplateRecord {
+  id: string;
+  name: string;
+  category: WorkoutCategoryType;
+  notes: string | null;
+  exercises: Array<{
+    id: string;
+    exerciseId: string;
+    sortOrder: number;
+    defaultSets: number;
+    defaultReps: number | null;
+    defaultWeightKg: number | null;
+    defaultDurationSeconds: number | null;
+    defaultDistanceMeters: number | null;
+    exercise: { name: string; category: WorkoutCategoryType; metricType: ExerciseMetricType };
+  }>;
+}
+
+export interface ExerciseProgressionPointRecord {
+  sessionId: string;
+  logDate: string;
+  setsCount: number;
+  totalReps: number;
+  maxReps: number | null;
+  maxWeightKg: number | null;
+  totalDurationSeconds: number;
+  totalDistanceMeters: number;
+  totalVolumeKg: number;
+}
+
+export async function fetchExercises(q?: string): Promise<{ exercises: ExerciseRecord[] }> {
+  const qs = q ? `?q=${encodeURIComponent(q)}` : "";
+  const res = await fetch(`/api/exercises${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ exercises: ExerciseRecord[] }>(res, "Failed to load exercises");
+}
+
+export async function createCustomExercise(payload: {
+  name: string;
+  category: WorkoutCategoryType;
+  muscleGroup?: string | null;
+  equipment?: string | null;
+  metricType: ExerciseMetricType;
+}): Promise<{ exercise: ExerciseRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/exercises", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ exercise: ExerciseRecord }>(res, "Could not create exercise");
+}
+
+export async function fetchWorkoutsDashboard(date?: string): Promise<WorkoutsDashboardResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/workouts/dashboard${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<WorkoutsDashboardResponse>(res, "Failed to load workouts");
+}
+
+export async function createWorkout(payload: {
+  title?: string | null;
+  category: WorkoutCategoryType;
+  customCategory?: string | null;
+  date?: string;
+  durationMinutes?: number | null;
+  perceivedEffort?: number | null;
+  status?: WorkoutStatusType;
+  notes?: string | null;
+  clientRequestId: string;
+  exercises: Array<{
+    exerciseId: string;
+    notes?: string | null;
+    sets: Array<{
+      setNumber?: number;
+      reps?: number | null;
+      weightKg?: number | null;
+      durationSeconds?: number | null;
+      distanceMeters?: number | null;
+      isWarmup?: boolean;
+    }>;
+  }>;
+}): Promise<{ workout: WorkoutSessionRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/workouts", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ workout: WorkoutSessionRecord }>(res, "Could not save workout");
+}
+
+export async function updateWorkout(
+  id: string,
+  payload: Partial<{
+    title: string | null;
+    category: WorkoutCategoryType;
+    durationMinutes: number | null;
+    perceivedEffort: number | null;
+    status: WorkoutStatusType;
+    notes: string | null;
+    exercises: Array<{
+      exerciseId: string;
+      sets: Array<{
+        setNumber?: number;
+        reps?: number | null;
+        weightKg?: number | null;
+        durationSeconds?: number | null;
+        distanceMeters?: number | null;
+        isWarmup?: boolean;
+      }>;
+    }>;
+  }>
+): Promise<{ workout: WorkoutSessionRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/workouts/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ workout: WorkoutSessionRecord }>(res, "Could not update workout");
+}
+
+export async function deleteWorkout(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/workouts/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete workout");
+}
+
+export async function updateStrengthTarget(targetCount: number): Promise<{ targetCount: number }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/workouts/strength-target", {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify({ targetCount }),
+  });
+  return parseJsonOrThrow<{ targetCount: number }>(res, "Could not update strength target");
+}
+
+export async function fetchWorkoutTemplates(): Promise<{ templates: WorkoutTemplateRecord[] }> {
+  const res = await fetch("/api/workout-templates", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ templates: WorkoutTemplateRecord[] }>(
+    res,
+    "Failed to load workout templates"
+  );
+}
+
+export async function createWorkoutTemplate(payload: {
+  name: string;
+  category: WorkoutCategoryType;
+  notes?: string | null;
+  exercises: Array<{
+    exerciseId: string;
+    defaultSets: number;
+    defaultReps?: number | null;
+    defaultWeightKg?: number | null;
+    defaultDurationSeconds?: number | null;
+    defaultDistanceMeters?: number | null;
+  }>;
+}): Promise<{ template: WorkoutTemplateRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/workout-templates", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ template: WorkoutTemplateRecord }>(res, "Could not save workout template");
+}
+
+export async function deleteWorkoutTemplate(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/workout-templates/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete workout template");
+}
+
+export async function fetchExerciseProgression(
+  exerciseId: string
+): Promise<{ exerciseId: string; points: ExerciseProgressionPointRecord[] }> {
+  const res = await fetch(`/api/workouts/progression/${encodeURIComponent(exerciseId)}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ exerciseId: string; points: ExerciseProgressionPointRecord[] }>(
+    res,
+    "Failed to load exercise progression"
+  );
+}

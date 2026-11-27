@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import dotenv from "dotenv";
+import { DEFAULT_EXERCISES } from "../src/domain/workouts.js";
 import { SEED_FOODS, SEED_NUTRIENTS } from "./seedFoodsData.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -123,8 +124,32 @@ async function main() {
     }
   }
 
+  let exercisesSeeded = 0;
+  for (const ex of DEFAULT_EXERCISES) {
+    const existingEx = await prisma.exercise.findFirst({
+      where: { ownerUserId: null, name: ex.name },
+      select: { id: true },
+    });
+    if (!existingEx) {
+      await prisma.exercise.create({
+        data: {
+          ownerUserId: null,
+          name: ex.name,
+          category: ex.category,
+          muscleGroup: ex.muscleGroup,
+          equipment: ex.equipment,
+          description: ex.description,
+          metricType: ex.metricType,
+          isCustom: false,
+          isActive: true,
+        },
+      });
+      exercisesSeeded += 1;
+    }
+  }
+
   console.log(
-    `Seed complete: ${SEED_NUTRIENTS.length} nutrients, ${created} foods created, ${updated} foods updated.`
+    `Seed complete: ${SEED_NUTRIENTS.length} nutrients, ${created} foods created, ${updated} foods updated, ${exercisesSeeded} exercises seeded.`
   );
 }
 

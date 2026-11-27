@@ -62,6 +62,52 @@ enum TimeOfDay {
   UNKNOWN
 }
 
+enum SupplementForm {
+  TABLET
+  CAPSULE
+  POWDER
+  LIQUID
+  CHEWABLE
+  DROPS
+  OTHER
+}
+
+enum SupplementFrequency {
+  DAILY
+  WEEKDAYS
+  MULTIPLE_DAILY
+  CUSTOM
+  AS_NEEDED
+}
+
+enum SupplementIntakeStatus {
+  TAKEN
+  SKIPPED
+}
+
+enum WorkoutCategory {
+  STRENGTH
+  CARDIO
+  WALKING
+  RUNNING
+  CYCLING
+  MOBILITY
+  SPORTS
+  OTHER
+}
+
+enum ExerciseMetricType {
+  REPS
+  DURATION
+  DISTANCE
+}
+
+enum WorkoutStatus {
+  COMPLETED
+  INCOMPLETE
+  CANCELLED
+}
+
 enum MealType {
   BREAKFAST
   LUNCH
@@ -158,6 +204,12 @@ model User {
   sleepEntries     SleepEntry[]
   outdoorEntries   OutdoorEntry[]
   dailyCheckins    DailyCheckin[]
+  supplements      Supplement[]
+  supplementSchedules SupplementSchedule[]
+  supplementIntakes   SupplementIntake[]
+  customExercises  Exercise[]
+  workoutSessions  WorkoutSession[]
+  workoutTemplates WorkoutTemplate[]
 
   @@map("users")
 }
@@ -550,4 +602,223 @@ model DailyCheckin {
   @@unique([userId, logDate])
   @@index([userId, logDate])
   @@map("daily_checkins")
+}
+
+// --- Module A: Supplements ---------------------------------------------------
+
+model Supplement {
+  id          String         @id @default(uuid()) @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  name        String
+  brand       String?
+  form        SupplementForm @default(TABLET)
+  servingSize String         @map("serving_size")
+  startDate   DateTime       @map("start_date") @db.Date
+  endDate     DateTime?      @map("end_date") @db.Date
+  isActive    Boolean        @default(true) @map("is_active")
+  notes       String?
+  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ingredients SupplementIngredient[]
+  schedules   SupplementSchedule[]
+  intakes     SupplementIntake[]
+
+  @@index([userId, isActive])
+  @@map("supplements")
+}
+
+model SupplementIngredient {
+  id            String   @id @default(uuid()) @db.Uuid
+  supplementId  String   @map("supplement_id") @db.Uuid
+  name          String
+  amount        Float
+  unit          String
+  dailyValuePct Float?   @map("daily_value_pct")
+  sortOrder     Int      @default(0) @map("sort_order")
+
+  supplement Supplement @relation(fields: [supplementId], references: [id], onDelete: Cascade)
+
+  @@index([supplementId])
+  @@map("supplement_ingredients")
+}
+
+model SupplementSchedule {
+  id              String              @id @default(uuid()) @db.Uuid
+  userId          String              @map("user_id") @db.Uuid
+  supplementId    String              @map("supplement_id") @db.Uuid
+  doseQuantity    Float               @map("dose_quantity")
+  doseUnit        String              @map("dose_unit")
+  frequency       SupplementFrequency @default(DAILY)
+  weekdays        Int[]               @default([])
+  scheduledTime   String              @map("scheduled_time")
+  startDate       DateTime            @map("start_date") @db.Date
+  endDate         DateTime?           @map("end_date") @db.Date
+  timezone        String              @default("Asia/Kolkata")
+  reminderEnabled Boolean             @default(true) @map("reminder_enabled")
+  isPaused        Boolean             @default(false) @map("is_paused")
+  notes           String?
+  deletedAt       DateTime?           @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  supplement Supplement         @relation(fields: [supplementId], references: [id], onDelete: Cascade)
+  intakes    SupplementIntake[]
+
+  @@index([userId, supplementId])
+  @@map("supplement_schedules")
+}
+
+model SupplementIntake {
+  id              String                 @id @default(uuid()) @db.Uuid
+  userId          String                 @map("user_id") @db.Uuid
+  supplementId    String                 @map("supplement_id") @db.Uuid
+  scheduleId      String?                @map("schedule_id") @db.Uuid
+  quantity        Float
+  unit            String
+  logDate         DateTime               @map("log_date") @db.Date
+  takenAt         DateTime               @map("taken_at") @db.Timestamptz(6)
+  status          SupplementIntakeStatus @default(TAKEN)
+  reason          String?
+  notes           String?
+  source          RecordSource           @default(MANUAL)
+  clientRequestId String                 @map("client_request_id")
+  deletedAt       DateTime?              @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  supplement Supplement          @relation(fields: [supplementId], references: [id], onDelete: Cascade)
+  schedule   SupplementSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@index([userId, supplementId, logDate])
+  @@map("supplement_intakes")
+}
+
+// --- Module B: Workouts & Exercises ------------------------------------------
+
+model Exercise {
+  id           String             @id @default(uuid()) @db.Uuid
+  ownerUserId  String?            @map("owner_user_id") @db.Uuid
+  name         String
+  category     WorkoutCategory
+  muscleGroup  String?            @map("muscle_group")
+  equipment    String?
+  description  String?
+  instructions String?
+  metricType   ExerciseMetricType @map("metric_type")
+  isCustom     Boolean            @default(false) @map("is_custom")
+  isActive     Boolean            @default(true) @map("is_active")
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner            User?                     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  workoutExercises WorkoutExercise[]
+  templateItems    WorkoutTemplateExercise[]
+
+  @@index([ownerUserId, isActive])
+  @@index([category, isActive])
+  @@map("exercises")
+}
+
+model WorkoutSession {
+  id              String          @id @default(uuid()) @db.Uuid
+  userId          String          @map("user_id") @db.Uuid
+  title           String?
+  category        WorkoutCategory
+  customCategory  String?         @map("custom_category")
+  logDate         DateTime        @map("log_date") @db.Date
+  startedAt       DateTime        @map("started_at") @db.Timestamptz(6)
+  endedAt         DateTime?       @map("ended_at") @db.Timestamptz(6)
+  durationMinutes Int?            @map("duration_minutes")
+  perceivedEffort Int?            @map("perceived_effort")
+  status          WorkoutStatus   @default(COMPLETED)
+  notes           String?
+  source          RecordSource    @default(MANUAL)
+  externalId      String?         @map("external_id")
+  clientRequestId String          @map("client_request_id")
+  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercises WorkoutExercise[]
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@index([userId, category, logDate])
+  @@map("workout_sessions")
+}
+
+model WorkoutExercise {
+  id         String  @id @default(uuid()) @db.Uuid
+  sessionId  String  @map("session_id") @db.Uuid
+  exerciseId String  @map("exercise_id") @db.Uuid
+  sortOrder  Int     @default(0) @map("sort_order")
+  notes      String?
+
+  session  WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exercise Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  sets     WorkoutSet[]
+
+  @@index([sessionId])
+  @@index([exerciseId])
+  @@map("workout_exercises")
+}
+
+model WorkoutSet {
+  id                String  @id @default(uuid()) @db.Uuid
+  workoutExerciseId String  @map("workout_exercise_id") @db.Uuid
+  setNumber         Int     @map("set_number")
+  reps              Int?
+  weightKg          Float?  @map("weight_kg")
+  durationSeconds   Int?    @map("duration_seconds")
+  distanceMeters    Float?  @map("distance_meters")
+  isWarmup          Boolean @default(false) @map("is_warmup")
+  notes             String?
+
+  workoutExercise WorkoutExercise @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+
+  @@index([workoutExerciseId])
+  @@map("workout_sets")
+}
+
+model WorkoutTemplate {
+  id        String          @id @default(uuid()) @db.Uuid
+  userId    String          @map("user_id") @db.Uuid
+  name      String
+  category  WorkoutCategory @default(STRENGTH)
+  notes     String?
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user      User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercises WorkoutTemplateExercise[]
+
+  @@index([userId])
+  @@map("workout_templates")
+}
+
+model WorkoutTemplateExercise {
+  id                     String  @id @default(uuid()) @db.Uuid
+  templateId             String  @map("template_id") @db.Uuid
+  exerciseId             String  @map("exercise_id") @db.Uuid
+  sortOrder              Int     @default(0) @map("sort_order")
+  defaultSets            Int     @default(3) @map("default_sets")
+  defaultReps            Int?    @map("default_reps")
+  defaultWeightKg        Float?  @map("default_weight_kg")
+  defaultDurationSeconds Int?    @map("default_duration_seconds")
+  defaultDistanceMeters  Float?  @map("default_distance_meters")
+  notes                  String?
+
+  template WorkoutTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  exercise Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+
+  @@index([templateId])
+  @@map("workout_template_exercises")
 }

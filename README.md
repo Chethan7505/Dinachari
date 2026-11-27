@@ -113,3 +113,9 @@ Before releasing UI changes, manually verify every modal/sheet (including **Log 
 - `1280` wide (desktop) — centred dialog, `<= 90%` viewport height, sidebar navigation visible
 - Phone landscape (~`640 x 360`) — sticky footer buttons reachable without clipping
 - `200%` browser zoom — focus trap, Escape close, and scroll work without off-screen controls
+
+## Supplements & Workouts Local Testing
+
+1. Run `npm run db:seed --workspace=api` (with `DIRECT_URL` set) to seed the default exercise library (`Push-ups`, `Squats`, `Lunges`, `Plank`, `Dumbbell rows`, `Dumbbell curls`, `Walking`, `Running`, `Cycling`).
+2. Log in and open **Supplements** (via the **More** sheet on mobile or sidebar on desktop) to create supplements with multi-ingredient compositions, schedules, and intake logs.
+3. Open **Workouts** to log quick or detailed strength/cardio/walking sessions, create routine templates, and verify that completed strength sessions automatically update the weekly **Strength training** habit on **Home** without double-counting.

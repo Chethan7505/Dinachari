@@ -89,6 +89,8 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let sleepBId = "";
       let outdoorBId = "";
       let checkinBId = "";
+      let supplementBId = "";
+      let workoutBId = "";
       const logDate = new Date("2026-11-27T00:00:00.000Z");
 
       const sessionB = await withUserDb(
@@ -240,6 +242,25 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             },
           });
           checkinBId = ciB.id;
+          const supB = await tx.supplement.create({
+            data: {
+              userId: userB.id,
+              name: `Bob Supp ${runId}`,
+              servingSize: "1 tablet",
+              startDate: logDate,
+            },
+          });
+          supplementBId = supB.id;
+          const wkB = await tx.workoutSession.create({
+            data: {
+              userId: userB.id,
+              category: "STRENGTH",
+              logDate,
+              startedAt: new Date(),
+              clientRequestId: `rls-wk-${runId}`,
+            },
+          });
+          workoutBId = wkB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -289,6 +310,8 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.sleepEntry.findUnique({ where: { id: sleepBId } })).toBeNull();
           expect(await tx.outdoorEntry.findUnique({ where: { id: outdoorBId } })).toBeNull();
           expect(await tx.dailyCheckin.findUnique({ where: { id: checkinBId } })).toBeNull();
+          expect(await tx.supplement.findUnique({ where: { id: supplementBId } })).toBeNull();
+          expect(await tx.workoutSession.findUnique({ where: { id: workoutBId } })).toBeNull();
 
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },

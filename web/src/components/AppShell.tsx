@@ -1,7 +1,8 @@
-import { HeartPulse, Home, LogOut, MoreHorizontal, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed } from "lucide-react";
+import { Dumbbell, HeartPulse, Home, LogOut, MoreHorizontal, Pill, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import type { AuthUser } from "../lib/api";
+import { flushOfflineQueue } from "../lib/offlineQueue";
 import { ThemeToggle } from "./ThemeToggle";
 import { Sheet } from "./ui";
 
@@ -15,6 +16,8 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/app", label: "Home", icon: Home },
   { to: "/meals", label: "Meals", icon: UtensilsCrossed },
   { to: "/health", label: "Health", icon: HeartPulse },
+  { to: "/workouts", label: "Workouts", icon: Dumbbell },
+  { to: "/supplements", label: "Supplements", icon: Pill },
   { to: "/insights", label: "Insights", icon: TrendingUp },
   { to: "/foods", label: "Foods", icon: Utensils },
   { to: "/settings", label: "Settings", icon: Settings },
@@ -31,6 +34,15 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    void flushOfflineQueue();
+    const onOnline = () => {
+      void flushOfflineQueue();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;

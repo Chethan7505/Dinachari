@@ -22,6 +22,8 @@ import {
 const LazyHomePage = lazy(() => import("./pages/HomePage"));
 const LazyMealsPage = lazy(() => import("./pages/MealsPage"));
 const LazyHealthPage = lazy(() => import("./pages/HealthPage"));
+const LazyWorkoutsPage = lazy(() => import("./pages/WorkoutsPage"));
+const LazySupplementsPage = lazy(() => import("./pages/SupplementsPage"));
 const LazyFoodsPage = lazy(() => import("./pages/FoodsPage"));
 const LazyInsightsPage = lazy(() => import("./pages/InsightsPage"));
 const LazyOnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
@@ -203,7 +205,7 @@ function OnboardingRoute() {
   );
 }
 
-function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" | "foods" | "insights" | "settings" }) {
+function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" | "workouts" | "supplements" | "foods" | "insights" | "settings" }) {
   const navigate = useNavigate();
   const [status, setStatus] = useState<"loading" | "ready" | "unauthenticated" | "error">("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -290,6 +292,14 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" |
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <LazyHealthPage />
         </Suspense>
+      ) : view === "workouts" ? (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <LazyWorkoutsPage />
+        </Suspense>
+      ) : view === "supplements" ? (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <LazySupplementsPage />
+        </Suspense>
       ) : view === "foods" ? (
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <LazyFoodsPage />
@@ -320,6 +330,8 @@ export function App() {
         <Route path="/app" element={<AuthenticatedShellRoute view="home" />} />
         <Route path="/meals" element={<AuthenticatedShellRoute view="meals" />} />
         <Route path="/health" element={<AuthenticatedShellRoute view="health" />} />
+        <Route path="/workouts" element={<AuthenticatedShellRoute view="workouts" />} />
+        <Route path="/supplements" element={<AuthenticatedShellRoute view="supplements" />} />
         <Route path="/foods" element={<AuthenticatedShellRoute view="foods" />} />
         <Route path="/insights" element={<AuthenticatedShellRoute view="insights" />} />
         <Route path="/settings" element={<AuthenticatedShellRoute view="settings" />} />
