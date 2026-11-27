@@ -131,3 +131,14 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 - **Deduplicated meal-to-inventory deduction:** When an `InventoryItem` is linked to a `Food` with `autoDeductOnMeal = true` and a matching basis unit (`g`/`ml`), logging a `MealItem` appends one `CONSUMPTION` ledger entry enforced by a partial unique index `(user_id, meal_item_id) WHERE meal_item_id IS NOT NULL`. Editing or deleting the meal appends a compensating `ADJUSTMENT` entry so the ledger remains append-only.
 - **Predictive depletion:** `predictDepletion` computes average daily consumption over a 14-day lookback window and labels all run-out dates and days remaining as estimates.
 - **Zero-cost dependencies:** No new packages or paid services were added in Phase 5.
+
+## Bug A & Bug B Rectifications + Phase 6 — Weekly & Monthly Analytics
+
+- **Bug A (`Sheet` focus jump):** `Sheet` in `web/src/components/ui/Overlays.tsx` previously included `onClose` in the `useEffect` dependency array. Parent re-renders on every keystroke recreated `onClose`, re-running cleanup (`previousFocusRef.current?.focus()`) and initial-focus logic. Fixed by storing `onClose` in `onCloseRef` and keying the effect solely on `[open]` with a `wasOpenRef` transition guard.
+- **Bug B (Notifications enable/schedule error):**
+  1. `NotificationSettingsSection` fired `GET /api/notifications/preferences` and `GET /api/reminders` concurrently via `Promise.all`; on first visit, both ran `ensureDefaultNotificationSetup` simultaneously and raced on `notificationPreference.create` (`P2002` unique violation -> 500 `"An unexpected error occurred"`). Fixed by making `ensureDefaultNotificationSetup` idempotent with `upsert`.
+  2. Added `PUT /api/reminders/:id` alongside `PATCH /api/reminders/:id`, normalized `HH:MM:SS` time inputs to `HH:MM`, disabled the browser-push button when VAPID keys are absent while keeping in-app reminder schedules active, and surfaced actual API errors on all inline action buttons.
+- **Phase 6 Weekly & Monthly Analytics:**
+  - Pure aggregation in `api/src/domain/analytics.ts` reuses `getMondayToSundayWeek`, `sumNutrients`, `circularMeanTimeMinutes`, and `summarizeMonthlyExpenses` with no blended "health score" and no medical advice.
+  - Minimum-data guards return `null` for 0-entry averages and set `hasEnoughData` (`>= 5` active days weekly, `>= 10` monthly). `SKIPPED` supplement logs are never counted as `TAKEN`.
+  - Served via RLS-scoped `GET /api/analytics/weekly`, `GET /api/analytics/monthly`, and `GET /api/analytics/export`, with lazy-loaded Recharts period charts and client-side JSON/CSV export in `InsightsPage.tsx`.

@@ -27,9 +27,21 @@ const FOCUSABLE_SELECTOR = [
 export function Sheet({ open, onClose, title, footer, children }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
 
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -37,20 +49,22 @@ export function Sheet({ open, onClose, title, footer, children }: SheetProps) {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    const focusTimer = window.setTimeout(() => {
-      const panel = panelRef.current;
-      if (!panel) return;
-      if (!panel.contains(document.activeElement)) {
-        const first = panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-        if (first) first.focus();
-        else panel.focus();
-      }
-    }, 0);
+    const focusTimer = justOpened
+      ? window.setTimeout(() => {
+          const panel = panelRef.current;
+          if (!panel) return;
+          if (!panel.contains(document.activeElement)) {
+            const first = panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+            if (first) first.focus();
+            else panel.focus();
+          }
+        }, 0)
+      : undefined;
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -78,12 +92,12 @@ export function Sheet({ open, onClose, title, footer, children }: SheetProps) {
 
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.clearTimeout(focusTimer);
+      if (focusTimer !== undefined) window.clearTimeout(focusTimer);
       window.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = prevOverflow;
       previousFocusRef.current?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

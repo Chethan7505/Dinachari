@@ -6,6 +6,7 @@ import { getEnv, type AppEnv } from "./env.js";
 import { errorHandler } from "./lib/errors.js";
 import { googleOidcProvider, type OidcProvider } from "./lib/oidc.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createAnalyticsRouter } from "./routes/analytics.js";
 import { createDashboardRouter } from "./routes/dashboard.js";
 import { createFoodsRouter } from "./routes/foods.js";
 import { createHealthRouter } from "./routes/health.js";
@@ -55,6 +56,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createWorkoutsRouter({ env, db }));
   app.use("/api", createNotificationsRouter({ env, db }));
   app.use("/api", createInventoryRouter({ env, db }));
+  app.use("/api", createAnalyticsRouter({ db }));
 
   app.use((_req, res) => {
     res.status(404).json({

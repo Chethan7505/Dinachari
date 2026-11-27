@@ -2606,3 +2606,192 @@ export async function deleteExpense(id: string): Promise<{ ok: boolean }> {
   });
   return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete expense");
 }
+
+// ─── Phase 6: Weekly & Monthly Analytics ──────────────────────────────────────
+
+export type AnalyticsPeriodMode = "weekly" | "monthly";
+
+export interface PeriodBounds {
+  period: AnalyticsPeriodMode;
+  startDate: string;
+  endDate: string;
+  prevStartDate: string;
+  prevEndDate: string;
+  totalDays: number;
+  label: string;
+  prevLabel: string;
+}
+
+export interface PeriodAnalyticsSummary {
+  period: AnalyticsPeriodMode;
+  startDate: string;
+  endDate: string;
+  totalDays: number;
+  dataQuality: {
+    activeDays: number;
+    minDaysRequired: number;
+    hasEnoughData: boolean;
+  };
+  habitsAndHydration: {
+    dailyHabits: Array<{
+      key: string;
+      label: string;
+      daysCompleted: number;
+      totalDays: number;
+      consistencyPct: number;
+    }>;
+    weeklyHabits: Array<{
+      key: string;
+      label: string;
+      daysCompleted: number;
+      targetCount: number | null;
+      periodTargetCount: number | null;
+      targetAttainmentPct: number | null;
+    }>;
+    avgDailyWaterMl: number | null;
+    waterTargetMl: number | null;
+    daysWaterTargetMet: number;
+    daysWithWaterLogged: number;
+  };
+  nutritionAndMeals: {
+    isEstimate: true;
+    daysWithMeals: number;
+    totalMeals: number;
+    avgDailyProteinG: number | null;
+    avgDailyFibreG: number | null;
+    avgDailyKcal: number | null;
+    proteinTargetG: number | null;
+    fibreTargetG: number | null;
+    kcalTarget: number | null;
+    missingDataItemCount: number;
+    avgSatisfaction: number | null;
+    avgFullness: number | null;
+    satisfactionCount: number;
+    fullnessCount: number;
+  };
+  health: {
+    weight: {
+      entryCount: number;
+      avgKg: number | null;
+      targetKg: number | null;
+      distanceFromTargetKg: number | null;
+    };
+    sleep: {
+      entryCount: number;
+      avgDurationMinutes: number | null;
+      targetMinutes: number | null;
+      avgBedtime: string | null;
+      avgWakeTime: string | null;
+    };
+    outdoor: {
+      entryCount: number;
+      totalMinutes: number;
+      avgDailyMinutes: number | null;
+    };
+    checkins: {
+      entryCount: number;
+      avgEnergy: number | null;
+      avgAppetite: number | null;
+      avgWellness: number | null;
+    };
+  };
+  supplementsAndWorkouts: {
+    supplements: {
+      takenCount: number;
+      skippedCount: number;
+      adherencePct: number | null;
+    };
+    workouts: {
+      totalSessions: number;
+      totalMinutes: number;
+      byCategory: Array<{ category: string; count: number; totalMinutes: number }>;
+      strengthSessions: number;
+      strengthTarget: number | null;
+    };
+  };
+  expensesAndInventory: {
+    totalSpentInr: number;
+    monthlyBudgetInr: number | null;
+    remainingInr: number | null;
+    budgetUsedPct: number | null;
+    byCategory: Array<{
+      category: ExpenseCategory;
+      amountInr: number;
+      pctOfTotal: number;
+    }>;
+    wasteEntryCount: number;
+    wasteTotalQty: number;
+  };
+  dailySeries: Array<{
+    date: string;
+    proteinG: number | null;
+    kcal: number | null;
+    waterMl: number;
+    weightKg: number | null;
+    habitsCompleted: number;
+    sleepMinutes: number | null;
+    spentInr: number;
+  }>;
+}
+
+export interface AnalyticsComparisonDeltas {
+  waterAvgDeltaMl: number | null;
+  proteinAvgDeltaG: number | null;
+  kcalAvgDelta: number | null;
+  weightAvgDeltaKg: number | null;
+  sleepAvgDeltaMinutes: number | null;
+  workoutSessionsDelta: number;
+  spentDeltaInr: number;
+}
+
+export interface WeeklyAnalyticsResponse {
+  bounds: PeriodBounds;
+  currentWeekStart: string;
+  current: PeriodAnalyticsSummary;
+  previous: PeriodAnalyticsSummary;
+  comparison: AnalyticsComparisonDeltas;
+}
+
+export interface MonthlyAnalyticsResponse {
+  bounds: PeriodBounds;
+  currentMonth: string;
+  current: PeriodAnalyticsSummary;
+  previous: PeriodAnalyticsSummary;
+  comparison: AnalyticsComparisonDeltas;
+}
+
+export async function fetchWeeklyAnalytics(
+  weekStart?: string
+): Promise<WeeklyAnalyticsResponse> {
+  const qs = weekStart ? `?weekStart=${encodeURIComponent(weekStart)}` : "";
+  const res = await fetch(`/api/analytics/weekly${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<WeeklyAnalyticsResponse>(res, "Failed to load weekly report");
+}
+
+export async function fetchMonthlyAnalytics(
+  month?: string
+): Promise<MonthlyAnalyticsResponse> {
+  const qs = month ? `?month=${encodeURIComponent(month)}` : "";
+  const res = await fetch(`/api/analytics/monthly${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<MonthlyAnalyticsResponse>(res, "Failed to load monthly report");
+}
+
+export async function fetchAnalyticsExport(
+  period: AnalyticsPeriodMode,
+  date: string
+): Promise<Record<string, unknown>> {
+  const res = await fetch(
+    `/api/analytics/export?period=${encodeURIComponent(period)}&date=${encodeURIComponent(date)}`,
+    {
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    }
+  );
+  return parseJsonOrThrow<Record<string, unknown>>(res, "Failed to export report");
+}

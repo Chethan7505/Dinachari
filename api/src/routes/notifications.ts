@@ -22,7 +22,11 @@ import { createRequireAuth } from "../middleware/auth.js";
 import { createCsrfMiddleware } from "../middleware/csrf.js";
 
 const uuidSchema = z.string().uuid("Invalid ID");
-const hhmmSchema = z.string().regex(/^\d{2}:\d{2}$/, "Time must be HH:MM");
+const hhmmSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{2}:\d{2}(:\d{2})?$/, "Time must be HH:MM")
+  .transform((v) => v.slice(0, 5));
 
 const updatePreferenceSchema = z.object({
   pushEnabled: z.boolean().optional(),
@@ -307,7 +311,7 @@ export function createNotificationsRouter(deps: {
     }
   });
 
-  router.patch("/reminders/:id", requireAuth, requireCsrf, async (req, res, next) => {
+  async function handleUpdateReminder(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.auth!.user.id;
       const id = uuidSchema.safeParse(req.params["id"]);
@@ -337,7 +341,10 @@ export function createNotificationsRouter(deps: {
     } catch (err) {
       next(err);
     }
-  });
+  }
+
+  router.patch("/reminders/:id", requireAuth, requireCsrf, handleUpdateReminder);
+  router.put("/reminders/:id", requireAuth, requireCsrf, handleUpdateReminder);
 
   router.delete("/reminders/:id", requireAuth, requireCsrf, async (req, res, next) => {
     try {

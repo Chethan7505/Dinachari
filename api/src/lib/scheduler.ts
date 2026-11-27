@@ -47,15 +47,29 @@ export async function ensureDefaultNotificationSetup(
 
       let pref = await tx.notificationPreference.findUnique({ where: { userId } });
       if (!pref) {
-        pref = await tx.notificationPreference.create({
-          data: {
-            userId,
-            pushEnabled: false,
-            dailyReviewEnabled: true,
-            dailyReviewTime: DEFAULT_DAILY_REVIEW_REMINDER.scheduledTime,
-            timezone: tz,
-          },
-        });
+        if (typeof tx.notificationPreference.upsert === "function") {
+          pref = await tx.notificationPreference.upsert({
+            where: { userId },
+            update: {},
+            create: {
+              userId,
+              pushEnabled: false,
+              dailyReviewEnabled: true,
+              dailyReviewTime: DEFAULT_DAILY_REVIEW_REMINDER.scheduledTime,
+              timezone: tz,
+            },
+          });
+        } else {
+          pref = await tx.notificationPreference.create({
+            data: {
+              userId,
+              pushEnabled: false,
+              dailyReviewEnabled: true,
+              dailyReviewTime: DEFAULT_DAILY_REVIEW_REMINDER.scheduledTime,
+              timezone: tz,
+            },
+          });
+        }
       }
 
       const existingReminders = await tx.reminderSchedule.findMany({

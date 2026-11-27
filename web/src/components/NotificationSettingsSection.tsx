@@ -134,15 +134,27 @@ export function NotificationSettingsSection() {
 
   async function handleSaveQuietHours() {
     setError(null);
+    setStatusMsg(null);
     try {
       await updateNotificationPreferences({
-        quietHoursStart: quietStart.trim() || null,
-        quietHoursEnd: quietEnd.trim() || null,
+        quietHoursStart: quietStart.trim() ? quietStart.trim().slice(0, 5) : null,
+        quietHoursEnd: quietEnd.trim() ? quietEnd.trim().slice(0, 5) : null,
       });
       setStatusMsg("Quiet hours saved.");
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save quiet hours");
+    }
+  }
+
+  async function runAction(fn: () => Promise<unknown>, fallbackMsg: string) {
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await fn();
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : fallbackMsg);
     }
   }
 
@@ -171,6 +183,7 @@ export function NotificationSettingsSection() {
       setError("Reminder title and message are required.");
       return;
     }
+    const normalizedTime = remTime.slice(0, 5);
     setSavingRem(true);
     setError(null);
     try {
@@ -178,7 +191,7 @@ export function NotificationSettingsSection() {
         await updateReminder(editingReminder.id, {
           title: remTitle.trim(),
           message: remMessage.trim(),
-          scheduledTime: remTime,
+          scheduledTime: normalizedTime,
           frequency: remFreq,
           weekdays: remFreq === "CUSTOM" ? remWeekdays : [],
           enabled: remEnabled,
@@ -188,7 +201,7 @@ export function NotificationSettingsSection() {
           type: "CUSTOM",
           title: remTitle.trim(),
           message: remMessage.trim(),
-          scheduledTime: remTime,
+          scheduledTime: normalizedTime,
           frequency: remFreq,
           weekdays: remFreq === "CUSTOM" ? remWeekdays : [],
           enabled: remEnabled,
@@ -242,19 +255,28 @@ export function NotificationSettingsSection() {
           </p>
         )}
 
+        {!vapidConfigured && (
+          <p className="mt-3 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+            Browser push notifications require VAPID keys in the server <code>.env</code> (<code>VAPID_PUBLIC_KEY</code> &amp; <code>VAPID_PRIVATE_KEY</code>). In-app reminder schedules, quiet hours, and daily review work normally without them.
+          </p>
+        )}
+
         <div className="mt-4 flex flex-wrap gap-2">
           {permissionState !== "unavailable" && permissionState !== "denied" && (
             <Button
               size="sm"
               onClick={() => void handleEnableNotifications()}
-              disabled={subscribing}
+              disabled={subscribing || !vapidConfigured}
+              title={!vapidConfigured ? "Configure VAPID keys in .env to enable browser push" : undefined}
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {subscribing
                 ? "Enabling..."
-                : subscriptions.length > 0
-                  ? "Subscribe this device"
-                  : "Enable notifications"}
+                : !vapidConfigured
+                  ? "Browser push unavailable (no VAPID keys)"
+                  : subscriptions.length > 0
+                    ? "Subscribe this device"
+                    : "Enable notifications"}
             </Button>
           )}
 
@@ -263,7 +285,10 @@ export function NotificationSettingsSection() {
               size="sm"
               variant="secondary"
               onClick={() =>
-                void updateNotificationPreferences({ pushEnabled: false }).then(loadAll)
+                void runAction(
+                  () => updateNotificationPreferences({ pushEnabled: false }),
+                  "Could not pause push notifications"
+                )
               }
             >
               <BellOff className="h-4 w-4" aria-hidden="true" />
@@ -276,7 +301,10 @@ export function NotificationSettingsSection() {
               size="sm"
               variant="secondary"
               onClick={() =>
-                void updateNotificationPreferences({ pushEnabled: true }).then(loadAll)
+                void runAction(
+                  () => updateNotificationPreferences({ pushEnabled: true }),
+                  "Could not resume push notifications"
+                )
               }
             >
               Resume push
@@ -325,7 +353,12 @@ export function NotificationSettingsSection() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void deletePushSubscription(sub.id).then(loadAll)}
+                    onClick={() =>
+                      void runAction(
+                        () => deletePushSubscription(sub.id),
+                        "Could not remove device subscription"
+                      )
+                    }
                     aria-label="Remove device subscription"
                     className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
                   >
@@ -403,7 +436,10 @@ export function NotificationSettingsSection() {
                   size="sm"
                   variant="ghost"
                   onClick={() =>
-                    void updateReminder(rem.id, { enabled: !rem.enabled }).then(loadAll)
+                    void runAction(
+                      () => updateReminder(rem.id, { enabled: !rem.enabled }),
+                      "Could not update reminder"
+                    )
                   }
                 >
                   {rem.enabled ? "Disable" : "Enable"}
@@ -419,7 +455,9 @@ export function NotificationSettingsSection() {
                 {rem.isCustom && (
                   <button
                     type="button"
-                    onClick={() => void deleteReminder(rem.id).then(loadAll)}
+                    onClick={() =>
+                      void runAction(() => deleteReminder(rem.id), "Could not delete reminder")
+                    }
                     aria-label={`Delete ${rem.title}`}
                     className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)]"
                   >

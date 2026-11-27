@@ -367,4 +367,71 @@ describe("Notifications, Push Delivery & Cron Scheduler", () => {
     const subsAfter = await userA.agent.get("/api/notifications/subscriptions");
     expect(subsAfter.body.subscriptions).toHaveLength(1);
   });
+
+  it("allows creating, updating (PUT/PATCH), and toggling reminders when VAPID keys are unset", async () => {
+    const db = createMockDb();
+    const oidcState = { current: { sub: "no-vapid", email: "nv@example.com", name: "NoVapid" } };
+    const oidc: OidcProvider = {
+      buildAuthUrl: ({ state }) => `https://accounts.google.com/o/oauth2/v2/auth?state=${state}`,
+      exchangeCodeAndVerifyIdToken: async () => oidcState.current,
+    };
+    const noVapidEnv: AppEnv = {
+      ...testEnv,
+      VAPID_PUBLIC_KEY: undefined,
+      VAPID_PRIVATE_KEY: undefined,
+    };
+    const app = createApp({ env: noVapidEnv, db, oidc });
+    const user = await signInAs(
+      app,
+      { sub: "no-vapid", email: "nv@example.com", name: "NoVapid" },
+      oidcState
+    );
+
+    const keyRes = await user.agent.get("/api/notifications/public-key");
+    expect(keyRes.status).toBe(200);
+    expect(keyRes.body).toEqual({ configured: false, publicKey: null });
+
+    // Concurrent initial setup calls succeed without race errors
+    const [prefRes, remListRes] = await Promise.all([
+      user.agent.get("/api/notifications/preferences"),
+      user.agent.get("/api/reminders"),
+    ]);
+    expect(prefRes.status).toBe(200);
+    expect(remListRes.status).toBe(200);
+
+    // Create reminder without VAPID keys
+    const created = await user.agent
+      .post("/api/reminders")
+      .set("X-CSRF-Token", user.csrfToken)
+      .send({
+        type: "CUSTOM",
+        title: "Evening Walk",
+        message: "Log 20 min walk",
+        scheduledTime: "18:30:00",
+        frequency: "DAILY",
+        weekdays: [],
+        enabled: true,
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.reminder.scheduledTime).toBe("18:30");
+
+    const remId = created.body.reminder.id as string;
+
+    // Toggle via PUT
+    const toggled = await user.agent
+      .put(`/api/reminders/${remId}`)
+      .set("X-CSRF-Token", user.csrfToken)
+      .send({ enabled: false });
+    expect(toggled.status).toBe(200);
+    expect(toggled.body.reminder.enabled).toBe(false);
+
+    // Update via PATCH
+    const updated = await user.agent
+      .patch(`/api/reminders/${remId}`)
+      .set("X-CSRF-Token", user.csrfToken)
+      .send({ title: "Evening Sunlight", enabled: true });
+    expect(updated.status).toBe(200);
+    expect(updated.body.reminder.title).toBe("Evening Sunlight");
+    expect(updated.body.reminder.enabled).toBe(true);
+  });
 });
