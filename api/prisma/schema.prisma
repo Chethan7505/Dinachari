@@ -50,6 +50,22 @@ enum RecordSource {
   AI_CONFIRMED
   WEARABLE
   SYSTEM
+  MEAL
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  MORNING_SNACK
+  EVENING_SNACK
+  OTHER
+}
+
+enum MealSource {
+  MANUAL
+  TEMPLATE
+  AI_CONFIRMED
 }
 
 enum TargetOrigin {
@@ -125,6 +141,8 @@ model User {
   habitLogs        HabitLog[]
   hydrationEntries HydrationEntry[]
   customFoods      Food[]
+  meals            Meal[]
+  mealTemplates    MealTemplate[]
 
   @@map("users")
 }
@@ -232,13 +250,16 @@ model HabitLog {
   alternativeKey  String?      @map("alternative_key")
   source          RecordSource @default(MANUAL)
   clientRequestId String       @map("client_request_id")
+  mealId          String?      @map("meal_id") @db.Uuid
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meal Meal? @relation(fields: [mealId], references: [id], onDelete: SetNull)
 
   @@unique([userId, clientRequestId])
   @@index([userId, logDate])
   @@index([userId, habitKey, logDate])
+  @@index([mealId])
   @@map("habit_logs")
 }
 
@@ -287,6 +308,8 @@ model Food {
   nutrients FoodNutrientValue[]
   nutrition FoodNutrition?
   servings  FoodServing[]
+  mealItems MealItem[]
+  templateItems MealTemplateItem[]
 
   @@index([ownerUserId, isActive])
   @@index([category, isActive])
@@ -330,4 +353,77 @@ model FoodServing {
 
   @@index([foodId])
   @@map("food_servings")
+}
+
+model Meal {
+  id              String     @id @default(uuid()) @db.Uuid
+  userId          String     @map("user_id") @db.Uuid
+  mealType        MealType   @map("meal_type")
+  loggedAt        DateTime   @map("logged_at") @db.Timestamptz(6)
+  logDate         DateTime   @map("log_date") @db.Date
+  satisfaction    Int?
+  fullness        Int?
+  appetite        Int?
+  notes           String?
+  source          MealSource @default(MANUAL)
+  clientRequestId String     @map("client_request_id")
+  deletedAt       DateTime?  @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items      MealItem[]
+  habitLogs  HabitLog[]
+
+  @@unique([userId, clientRequestId])
+  @@index([userId, logDate])
+  @@map("meals")
+}
+
+model MealItem {
+  id            String   @id @default(uuid()) @db.Uuid
+  mealId        String   @map("meal_id") @db.Uuid
+  foodId        String   @map("food_id") @db.Uuid
+  quantity      Float
+  unit          String
+  amountInBasis Float    @map("amount_in_basis")
+  nutrients     Json
+  unknownKeys   String[] @default([]) @map("unknown_keys")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  meal Meal @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  food Food @relation(fields: [foodId], references: [id], onDelete: Restrict)
+
+  @@index([mealId])
+  @@map("meal_items")
+}
+
+model MealTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String
+  mealType  MealType @map("meal_type")
+  weekdays  Int[]    @default([])
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items MealTemplateItem[]
+
+  @@index([userId])
+  @@map("meal_templates")
+}
+
+model MealTemplateItem {
+  id         String @id @default(uuid()) @db.Uuid
+  templateId String @map("template_id") @db.Uuid
+  foodId     String @map("food_id") @db.Uuid
+  quantity   Float
+  unit       String
+
+  template MealTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  food     Food         @relation(fields: [foodId], references: [id], onDelete: Restrict)
+
+  @@index([templateId])
+  @@map("meal_template_items")
 }

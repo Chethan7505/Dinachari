@@ -88,3 +88,10 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
   - **Indian Nutrient Databank (INDB)** ([https://www.anuvaad.org.in/](https://www.anuvaad.org.in/), *Current Developments in Nutrition*, 2024): **CC BY 4.0** — permits sharing and adapting with attribution. Used alongside standard home-style PG recipe estimates (`confidence = ESTIMATED_RECIPE`) for prepared South Indian dishes (idli, dosa, sambar, bele saru, upma, baths, palya, curries).
   - **ICMR-NIN IFCT 2017** was **not** copied because its copyright statement prohibits storing or reproducing its tables in an electronic format to create a product without prior written permission.
 - **Food safety:** Raw sprouts are excluded from the shared seed; only cooked green gram sprouts are included.
+
+## Phase 2B — Meal Tracker
+
+- **Conservative habit-credit rules:** Habit credits are only suggested when a meal contains foods whose exact `FoodCategory` matches the rule and meets the minimum basis threshold (`PROTEIN` ≥ 50 g, `DAIRY` ≥ 100 ml/g, `FRUIT` ≥ 80 g, `VEGETABLE` ≥ 50 g, `PULSE` ≥ 50 g, `NUTS_SEEDS` ≥ 20 g; plus name-filtered weekly habits `leafy_greens`, `soya_chunks`, `chicken_or_fish`). `PREPARED_DISH` items never auto-credit vegetable or protein habits.
+- **Explicit user confirmation:** Meal logging never silently ticks habits; suggestions are returned to the user for explicit confirmation, which writes `HabitLog` rows with `source = 'MEAL'` and `mealId`. Deleting or replacing items on a meal removes its linked `HabitLog` rows.
+- **Separate meal feeling scales:** `satisfaction` (1 = Not satisfied .. 5 = Completely satisfied), `fullness` (1 = Still hungry .. 5 = Overfull), and optional `appetite` (1 = No appetite .. 5 = Very hungry) are stored and displayed separately and never merged into one score.
+- **Charts dependency:** Added `recharts` (MIT license, free) in `web/` for 7-day protein and meal-feeling charts, lazy-loaded inside `InsightsPage.tsx` so the main bundle stays small.

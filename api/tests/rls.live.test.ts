@@ -81,6 +81,9 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let habitLogBId = "";
       let hydrationBId = "";
       let customFoodBId = "";
+      let mealBId = "";
+      let mealItemBId = "";
+      let mealTemplateBId = "";
       const logDate = new Date("2026-11-27T00:00:00.000Z");
 
       const sessionB = await withUserDb(
@@ -146,6 +149,41 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             },
           });
           customFoodBId = foodB.id;
+          const mealB = await tx.meal.create({
+            data: {
+              userId: userB.id,
+              mealType: "BREAKFAST",
+              loggedAt: new Date(),
+              logDate,
+              clientRequestId: `rls-meal-${runId}`,
+              items: {
+                create: [
+                  {
+                    foodId: foodB.id,
+                    quantity: 1,
+                    unit: "100 g",
+                    amountInBasis: 100,
+                    nutrients: { kcal: 100 },
+                    unknownKeys: [],
+                  },
+                ],
+              },
+            },
+            include: { items: true },
+          });
+          mealBId = mealB.id;
+          mealItemBId = mealB.items[0]!.id;
+          const tplB = await tx.mealTemplate.create({
+            data: {
+              userId: userB.id,
+              name: `Bob Template ${runId}`,
+              mealType: "BREAKFAST",
+              items: {
+                create: [{ foodId: foodB.id, quantity: 1, unit: "100 g" }],
+              },
+            },
+          });
+          mealTemplateBId = tplB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -187,6 +225,9 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.habitLog.findUnique({ where: { id: habitLogBId } })).toBeNull();
           expect(await tx.hydrationEntry.findUnique({ where: { id: hydrationBId } })).toBeNull();
           expect(await tx.food.findUnique({ where: { id: customFoodBId } })).toBeNull();
+          expect(await tx.meal.findUnique({ where: { id: mealBId } })).toBeNull();
+          expect(await tx.mealItem.findUnique({ where: { id: mealItemBId } })).toBeNull();
+          expect(await tx.mealTemplate.findUnique({ where: { id: mealTemplateBId } })).toBeNull();
 
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },
@@ -233,6 +274,8 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(
             (await tx.hydrationEntry.deleteMany({ where: { id: hydrationBId } })).count
           ).toBe(0);
+          expect((await tx.meal.deleteMany({ where: { id: mealBId } })).count).toBe(0);
+          expect((await tx.mealTemplate.deleteMany({ where: { id: mealTemplateBId } })).count).toBe(0);
         },
         prisma
       );

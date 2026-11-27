@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { Button, Card, EmptyState, Skeleton } from "../components/ui";
+import {
+  fetchMealsInsights,
+  MEAL_TYPE_LABELS,
+  type MealsInsightsResponse,
+} from "../lib/api";
+
+function shortDayLabel(isoDate: string): string {
+  const d = new Date(`${isoDate}T00:00:00.000Z`);
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(d);
+}
+
+export function InsightsPage() {
+  const [data, setData] = useState<MealsInsightsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchMealsInsights();
+      setData(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load insights");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-10 w-1/2" />
+        <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <Card className="text-center">
+        <p role="alert" className="text-sm text-[var(--danger)]">
+          {error ?? "Could not load insights"}
+        </p>
+        <Button className="mt-4" onClick={() => void load()}>
+          Try again
+        </Button>
+      </Card>
+    );
+  }
+
+  const hasAnyProtein = data.dailyProtein.some((d) => d.proteinG > 0);
+  const proteinChartData = data.dailyProtein.map((d) => ({
+    day: shortDayLabel(d.date),
+    proteinG: d.proteinG,
+  }));
+
+  const ratingsChartData = data.ratingsByMealType.map((r) => ({
+    mealType: MEAL_TYPE_LABELS[r.mealType],
+    satisfaction: r.avgSatisfaction ?? 0,
+    fullness: r.avgFullness ?? 0,
+  }));
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Insights</h1>
+        <p className="text-sm text-[var(--text-secondary)]">
+          7-day descriptive summary of your logged meals ({data.startDate} to {data.endDate}).
+        </p>
+      </div>
+
+      {/* 7-day Protein vs Target */}
+      <Card>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold">7-day protein intake (approx.)</h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {data.proteinTarget !== null
+                ? `Daily target: ${data.proteinTarget} g`
+                : "No daily protein target set"}
+            </p>
+          </div>
+        </div>
+
+        {!hasAnyProtein ? (
+          <EmptyState
+            title="No protein data for the last 7 days"
+            description="Log meals on the Meals tab to see your 7-day protein trend."
+          />
+        ) : (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={proteinChartData} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                <XAxis dataKey="day" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
+                <YAxis tick={{ fontSize: 12, fill: "var(--text-secondary)" }} unit=" g" />
+                <Tooltip />
+                {data.proteinTarget !== null && (
+                  <ReferenceLine
+                    y={data.proteinTarget}
+                    stroke="var(--amber)"
+                    strokeDasharray="4 4"
+                    label={{ value: "Target", position: "right", fill: "var(--amber-ink)", fontSize: 11 }}
+                  />
+                )}
+                <Bar dataKey="proteinG" name="Protein (g)" fill="var(--accent)" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </Card>
+
+      {/* Satisfaction vs Fullness by meal type (two separate bars) */}
+      <Card>
+        <div className="mb-3">
+          <h2 className="text-base font-semibold">Satisfaction and fullness by meal type</h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Average 1–5 ratings this week, shown separately.
+          </p>
+        </div>
+
+        {ratingsChartData.length === 0 ? (
+          <EmptyState
+            title="No meal ratings yet this week"
+            description="Rate satisfaction or fullness when logging meals to see patterns here."
+          />
+        ) : (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={ratingsChartData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                <XAxis dataKey="mealType" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
+                <YAxis domain={[0, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="satisfaction" name="Avg Satisfaction" fill="var(--accent)" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="fullness" name="Avg Fullness" fill="var(--amber)" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+export default InsightsPage;

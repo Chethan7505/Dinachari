@@ -20,7 +20,9 @@ import {
 } from "./lib/api";
 
 const LazyHomePage = lazy(() => import("./pages/HomePage"));
+const LazyMealsPage = lazy(() => import("./pages/MealsPage"));
 const LazyFoodsPage = lazy(() => import("./pages/FoodsPage"));
+const LazyInsightsPage = lazy(() => import("./pages/InsightsPage"));
 const LazyOnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
 const LazySettingsPage = lazy(() => import("./pages/SettingsPage"));
 
@@ -200,7 +202,7 @@ function OnboardingRoute() {
   );
 }
 
-function AuthenticatedShellRoute({ view }: { view: "home" | "foods" | "settings" }) {
+function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "foods" | "insights" | "settings" }) {
   const navigate = useNavigate();
   const [status, setStatus] = useState<"loading" | "ready" | "unauthenticated" | "error">("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -279,9 +281,17 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "foods" | "settings"
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <LazyHomePage user={user} />
         </Suspense>
+      ) : view === "meals" ? (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <LazyMealsPage />
+        </Suspense>
       ) : view === "foods" ? (
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           <LazyFoodsPage />
+        </Suspense>
+      ) : view === "insights" ? (
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <LazyInsightsPage />
         </Suspense>
       ) : (
         <Suspense fallback={<Skeleton className="h-48 w-full" />}>
@@ -303,7 +313,9 @@ export function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/onboarding" element={<OnboardingRoute />} />
         <Route path="/app" element={<AuthenticatedShellRoute view="home" />} />
+        <Route path="/meals" element={<AuthenticatedShellRoute view="meals" />} />
         <Route path="/foods" element={<AuthenticatedShellRoute view="foods" />} />
+        <Route path="/insights" element={<AuthenticatedShellRoute view="insights" />} />
         <Route path="/settings" element={<AuthenticatedShellRoute view="settings" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

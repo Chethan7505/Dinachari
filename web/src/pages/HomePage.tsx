@@ -14,8 +14,10 @@ import {
   Salad,
   Scale,
   Utensils,
+  UtensilsCrossed,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LogMealSheet } from "../components/LogMealSheet";
 import {
   Badge,
   Button,
@@ -32,11 +34,13 @@ import {
   deleteHabitLog,
   deleteHydration,
   fetchDashboard,
+  fetchMeals,
   logHabit,
   logHydration,
   type AuthUser,
   type DailyHabitItem,
   type DashboardResponse,
+  type MealsDayResponse,
 } from "../lib/api";
 import { formatQuantity, formatReadableDate } from "../lib/format";
 
@@ -74,10 +78,12 @@ function shortWeekday(isoDate: string): string {
 export function HomePage({ user }: { user: AuthUser }) {
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [data, setData] = useState<DashboardResponse | null>(null);
+  const [mealsData, setMealsData] = useState<MealsDayResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [altSheetHabit, setAltSheetHabit] = useState<DailyHabitItem | null>(null);
+  const [mealSheetOpen, setMealSheetOpen] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
     tone?: "neutral" | "danger";
@@ -98,8 +104,12 @@ export function HomePage({ user }: { user: AuthUser }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchDashboard(date);
+      const [res, mealsRes] = await Promise.all([
+        fetchDashboard(date),
+        fetchMeals(date).catch(() => null),
+      ]);
       setData(res);
+      setMealsData(mealsRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your dashboard");
     } finally {
@@ -338,6 +348,84 @@ export function HomePage({ user }: { user: AuthUser }) {
             />
           ))}
         </div>
+      </Card>
+
+      {/* Nutrition summary + Log a meal */}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold">Nutrition</h2>
+            <Badge tone="neutral">approx.</Badge>
+          </div>
+          {data.isEditable && (
+            <Button size="sm" onClick={() => setMealSheetOpen(true)}>
+              <UtensilsCrossed className="h-3.5 w-3.5" aria-hidden="true" />
+              Log a meal
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-4 space-y-3">
+          {(() => {
+            const t = mealsData?.dayTotals.totals ?? {};
+            const protein = Number(t.protein ?? 0);
+            const fibre = Number(t.fibre ?? 0);
+            const kcal = Number(t.kcal ?? 0);
+            const proteinMax = mealsData?.targets?.proteinG ?? mealsData?.proteinTarget ?? 60;
+            const fibreMax = mealsData?.targets?.fibreG ?? 25;
+            const kcalMax = mealsData?.targets?.kcal ?? 2000;
+
+            return (
+              <>
+                <div>
+                  <div className="mb-1 flex justify-between text-xs">
+                    <span className="font-medium">Protein (approx.)</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {protein} / {proteinMax} g
+                    </span>
+                  </div>
+                  <ProgressBar value={protein} max={proteinMax} label="Protein approx." />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex justify-between text-xs">
+                    <span className="font-medium">Fibre (approx.)</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {fibre} / {fibreMax} g
+                    </span>
+                  </div>
+                  <ProgressBar value={fibre} max={fibreMax} label="Fibre approx." />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex justify-between text-xs">
+                    <span className="font-medium">Energy (approx.)</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {Math.round(kcal)} / {Math.round(kcalMax)} kcal
+                    </span>
+                  </div>
+                  <ProgressBar value={kcal} max={kcalMax} label="Energy approx." />
+                </div>
+              </>
+            );
+          })()}
+        </div>
+
+        {mealsData?.proteinGap &&
+          mealsData.proteinGap.gapG > 0 &&
+          mealsData.proteinGap.options.length > 0 && (
+            <div className="mt-4 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
+              <div className="text-xs font-semibold">
+                {mealsData.proteinGap.gapG} g protein remaining today
+              </div>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Options to close the gap:{" "}
+                {mealsData.proteinGap.options
+                  .map((o) => `${o.foodName} (~${o.quantityLabel})`)
+                  .join(" · ")}
+              </p>
+            </div>
+          )}
       </Card>
 
       {/* Today's checklist */}
@@ -597,6 +685,13 @@ export function HomePage({ user }: { user: AuthUser }) {
           </div>
         )}
       </Sheet>
+
+      <LogMealSheet
+        open={mealSheetOpen}
+        onClose={() => setMealSheetOpen(false)}
+        date={data.date}
+        onSaved={() => void loadDashboard(data.date)}
+      />
 
       {/* Undo Toast */}
       {toast && (

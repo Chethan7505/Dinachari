@@ -636,3 +636,316 @@ export async function deleteCustomFood(id: string): Promise<{ ok: boolean }> {
   });
   return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete custom food");
 }
+
+// ─── Meals & Templates ────────────────────────────────────────────────────────
+
+export type MealType =
+  | "BREAKFAST"
+  | "LUNCH"
+  | "DINNER"
+  | "MORNING_SNACK"
+  | "EVENING_SNACK"
+  | "OTHER";
+
+export type MealSource = "MANUAL" | "TEMPLATE" | "AI_CONFIRMED";
+
+export const SATISFACTION_LABELS: Record<number, string> = {
+  1: "Not satisfied",
+  2: "Slightly satisfied",
+  3: "Moderately satisfied",
+  4: "Very satisfied",
+  5: "Completely satisfied",
+};
+
+export const FULLNESS_LABELS: Record<number, string> = {
+  1: "Still hungry",
+  2: "A little full",
+  3: "Comfortably full",
+  4: "Very full",
+  5: "Overfull",
+};
+
+export const APPETITE_LABELS: Record<number, string> = {
+  1: "No appetite",
+  2: "Low appetite",
+  3: "Moderate appetite",
+  4: "Good appetite",
+  5: "Very hungry",
+};
+
+export const MEAL_TYPE_LABELS: Record<MealType, string> = {
+  BREAKFAST: "Breakfast",
+  LUNCH: "Lunch",
+  DINNER: "Dinner",
+  MORNING_SNACK: "Morning snack",
+  EVENING_SNACK: "Evening snack",
+  OTHER: "Other",
+};
+
+export interface MealItemRecord {
+  id: string;
+  foodId: string;
+  foodName: string;
+  foodCategory: FoodCategory;
+  requiresCooking: boolean;
+  quantity: number;
+  unit: string;
+  amountInBasis: number;
+  basisUnit: FoodBasis;
+  nutrients: Record<string, number | null>;
+  unknownKeys: string[];
+}
+
+export interface MealRecord {
+  id: string;
+  mealType: MealType;
+  loggedAt: string;
+  logDate: string;
+  satisfaction: number | null;
+  fullness: number | null;
+  appetite: number | null;
+  notes: string | null;
+  source: MealSource;
+  createdAt: string;
+  updatedAt: string;
+  items: MealItemRecord[];
+  mealTotals: {
+    totals: Record<string, number | null>;
+    missingCounts: Record<string, number>;
+    hasApproximations: boolean;
+  };
+}
+
+export interface HabitCreditSuggestion {
+  habitKey: string;
+  label: string;
+  suggested: boolean;
+  alreadyDone: boolean;
+}
+
+export interface ProteinGapOption {
+  foodName: string;
+  category: FoodCategory;
+  quantityG: number;
+  quantityLabel: string;
+  proteinG: number;
+}
+
+export interface MealsDayResponse {
+  date: string;
+  isEditable: boolean;
+  meals: MealRecord[];
+  dayTotals: {
+    totals: Record<string, number | null>;
+    missingCounts: Record<string, number>;
+    hasApproximations: boolean;
+    itemCount: number;
+  };
+  targets?: {
+    kcal: number | null;
+    proteinG: number | null;
+    fibreG: number | null;
+  };
+  proteinTarget: number | null;
+  proteinGap: { gapG: number; options: ProteinGapOption[] } | null;
+}
+
+export interface MealItemPayload {
+  foodId: string;
+  quantity: number;
+  unit: string;
+}
+
+export interface CreateMealPayload {
+  mealType: MealType;
+  loggedAt?: string;
+  date?: string;
+  satisfaction?: number | null;
+  fullness?: number | null;
+  appetite?: number | null;
+  notes?: string | null;
+  clientRequestId: string;
+  items: MealItemPayload[];
+  confirmedHabitKeys?: string[];
+}
+
+export interface UpdateMealPayload {
+  satisfaction?: number | null;
+  fullness?: number | null;
+  appetite?: number | null;
+  notes?: string | null;
+  items?: MealItemPayload[];
+  confirmedHabitKeys?: string[];
+}
+
+export interface MealTemplateRecord {
+  id: string;
+  name: string;
+  mealType: MealType;
+  weekdays: number[];
+  items: Array<{
+    id: string;
+    foodId: string;
+    quantity: number;
+    unit: string;
+    food: { name: string; category: FoodCategory; basis: FoodBasis };
+  }>;
+}
+
+export interface MealDraftResponse {
+  draft: {
+    mealType: MealType;
+    templateId: string;
+    templateName: string;
+    source: "TEMPLATE";
+    items: Array<{
+      foodId: string;
+      foodName: string;
+      foodCategory: FoodCategory;
+      requiresCooking: boolean;
+      quantity: number;
+      unit: string;
+      basisUnit: FoodBasis;
+    }>;
+  };
+}
+
+export interface MealsInsightsResponse {
+  startDate: string;
+  endDate: string;
+  proteinTarget: number | null;
+  dailyProtein: Array<{
+    date: string;
+    proteinG: number;
+    targetProteinG: number | null;
+  }>;
+  ratingsByMealType: Array<{
+    mealType: MealType;
+    avgSatisfaction: number | null;
+    avgFullness: number | null;
+    mealCount: number;
+  }>;
+}
+
+export async function fetchMeals(date?: string): Promise<MealsDayResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/meals${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<MealsDayResponse>(res, "Failed to load meals");
+}
+
+export async function createMeal(
+  payload: CreateMealPayload
+): Promise<{ meal: MealRecord; habitCredits?: HabitCreditSuggestion[]; idempotentReplay?: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/meals", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{
+    meal: MealRecord;
+    habitCredits?: HabitCreditSuggestion[];
+    idempotentReplay?: boolean;
+  }>(res, "Could not log meal");
+}
+
+export async function updateMeal(
+  id: string,
+  payload: UpdateMealPayload
+): Promise<{ meal: MealRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/meals/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ meal: MealRecord }>(res, "Could not update meal");
+}
+
+export async function deleteMeal(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/meals/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete meal");
+}
+
+export async function fetchMealTemplates(): Promise<{ templates: MealTemplateRecord[] }> {
+  const res = await fetch("/api/meal-templates", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ templates: MealTemplateRecord[] }>(res, "Failed to load templates");
+}
+
+export async function createMealTemplate(payload: {
+  name: string;
+  mealType: MealType;
+  weekdays?: number[];
+  items: MealItemPayload[];
+}): Promise<{ template: MealTemplateRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/meal-templates", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ template: MealTemplateRecord }>(res, "Could not save template");
+}
+
+export async function deleteMealTemplate(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/meal-templates/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete template");
+}
+
+export async function fetchMealDraftFromTemplate(id: string): Promise<MealDraftResponse> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/meals/from-template/${encodeURIComponent(id)}`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+  });
+  return parseJsonOrThrow<MealDraftResponse>(res, "Could not load template draft");
+}
+
+export async function fetchMealsInsights(): Promise<MealsInsightsResponse> {
+  const res = await fetch("/api/meals/insights", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<MealsInsightsResponse>(res, "Failed to load meal insights");
+}

@@ -1,4 +1,4 @@
-import { Home, LogOut, Settings, User as UserIcon, Utensils } from "lucide-react";
+import { Home, LogOut, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import type { AuthUser } from "../lib/api";
@@ -12,7 +12,9 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { to: "/app", label: "Home", icon: Home },
+  { to: "/meals", label: "Meals", icon: UtensilsCrossed },
   { to: "/foods", label: "Foods", icon: Utensils },
+  { to: "/insights", label: "Insights", icon: TrendingUp },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
