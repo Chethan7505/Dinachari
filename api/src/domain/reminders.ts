@@ -129,12 +129,29 @@ export function isReminderDueOnDate(
   }
 }
 
+/**
+ * Checks whether `localHHMM` is within `[scheduledHHMM, scheduledHHMM + windowMinutes]`
+ * (or up to 5 minutes early to tolerate cron clock skew).
+ */
+export function isReminderDueAtTime(
+  localHHMM: string,
+  scheduledHHMM: string,
+  windowMinutes: number = 60
+): boolean {
+  const nowM = parseHHMMToMinutes(localHHMM);
+  const schedM = parseHHMMToMinutes(scheduledHHMM);
+  if (nowM === null || schedM === null) return true;
+  const diff = nowM - schedM;
+  return diff >= -5 && diff <= windowMinutes;
+}
+
 export interface EligibilityInput {
   reminder: {
     type: ReminderTypeKey;
     enabled: boolean;
     frequency: ReminderFrequencyKey;
     weekdays: ReadonlyArray<number>;
+    scheduledTime?: string;
   };
   preference: {
     pushEnabled: boolean;
@@ -147,6 +164,7 @@ export interface EligibilityInput {
   activeSubscriptionsCount: number;
   localDateStr: string;
   localTimeHHMM: string;
+  scheduleWindowMinutes?: number;
 }
 
 export type EligibilityResult =
@@ -191,6 +209,21 @@ export function evaluateReminderEligibility(
       eligible: false,
       skipStatus: "SKIPPED_DISABLED",
       reason: "Not scheduled for this weekday",
+    };
+  }
+
+  if (
+    input.reminder.scheduledTime &&
+    !isReminderDueAtTime(
+      input.localTimeHHMM,
+      input.reminder.scheduledTime,
+      input.scheduleWindowMinutes ?? 60
+    )
+  ) {
+    return {
+      eligible: false,
+      skipStatus: "SKIPPED_DISABLED",
+      reason: "Outside scheduled time window",
     };
   }
 

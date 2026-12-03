@@ -64,7 +64,16 @@ const createReminderSchema = z.object({
     .default("CUSTOM"),
   title: z.string().trim().min(1).max(80),
   message: z.string().trim().min(1).max(240),
-  targetRoute: z.string().trim().min(1).max(80).default("/app"),
+  targetRoute: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .refine(
+      (v) => v.startsWith("/") && !v.startsWith("//") && !v.includes("://"),
+      "Target route must be a relative in-app path starting with /"
+    )
+    .default("/app"),
   scheduledTime: hhmmSchema.default("20:45"),
   frequency: z.enum(["DAILY", "WEEKDAYS", "WEEKENDS", "CUSTOM"]).default("DAILY"),
   weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
@@ -237,6 +246,22 @@ export function createNotificationsRouter(deps: {
 
       res.status(201).json({ subscription: sub });
     } catch (err) {
+      // Under PostgreSQL RLS, if another account owns this globally unique endpoint,
+      // findUnique returns null and upsert hits Prisma P2002. Convert cleanly to 409.
+      if (
+        err &&
+        typeof err === "object" &&
+        "code" in err &&
+        (err as { code?: string }).code === "P2002"
+      ) {
+        return next(
+          new AppError(
+            409,
+            "ENDPOINT_CONFLICT",
+            "This browser push subscription is currently linked to another account on this device."
+          )
+        );
+      }
       next(err);
     }
   });

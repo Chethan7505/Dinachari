@@ -6,12 +6,12 @@ import { AppError } from "../lib/errors.js";
 export const CSRF_COOKIE_NAME = "dinachari_csrf";
 export const CSRF_HEADER_NAME = "x-csrf-token";
 
-export function issueCsrfCookie(res: Response, isProd: boolean): string {
+export function issueCsrfCookie(res: Response, isProd: boolean, isHttps = false): string {
   const token = generateRandomToken(24);
   res.cookie(CSRF_COOKIE_NAME, token, {
     httpOnly: false,
-    secure: isProd,
-    sameSite: "lax",
+    secure: isProd || isHttps,
+    sameSite: isHttps ? "none" : "lax",
     path: "/",
     maxAge: 14 * 24 * 60 * 60 * 1000,
   });
@@ -29,9 +29,21 @@ export function createCsrfMiddleware(env: AppEnv) {
     }
 
     const origin = req.get("origin");
-    if (origin && origin !== expectedOrigin) {
-      next(new AppError(403, "CSRF_ORIGIN_MISMATCH", "Invalid request origin"));
-      return;
+    if (origin) {
+      let originMatchesHost = false;
+      try {
+        const originHost = new URL(origin).host;
+        const reqHost = req.get("x-forwarded-host") || req.get("host");
+        if (reqHost && originHost === reqHost) {
+          originMatchesHost = true;
+        }
+      } catch {
+        // Invalid origin URL
+      }
+      if (origin !== expectedOrigin && !originMatchesHost) {
+        next(new AppError(403, "CSRF_ORIGIN_MISMATCH", "Invalid request origin"));
+        return;
+      }
     }
 
     const cookieToken = req.cookies?.[CSRF_COOKIE_NAME];

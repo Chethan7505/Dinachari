@@ -8,8 +8,11 @@ import { sumNutrients } from "./foods.js";
 import {
   DEFAULT_TIMEZONE,
   addDaysToDateString,
+  aggregateHabitQuantitiesByDate,
+  getDailyRequiredQuantity,
   getMondayToSundayWeek,
   isValidIsoDateString,
+  parseDateStringToUtcDate,
 } from "./habits.js";
 import { circularMeanTimeMinutes, formatMinutesAsHHMM } from "./health.js";
 
@@ -140,7 +143,14 @@ export interface AnalyticsPeriodInput {
   endDate: string;
   timezone?: string;
   habits: ReadonlyArray<AnalyticsHabitDef>;
-  habitLogs: ReadonlyArray<{ habitKey: string; logDate: string }>;
+  habitLogs: ReadonlyArray<{
+    habitKey: string;
+    logDate: string;
+    quantity?: number;
+    source?: string;
+    sourceRecordId?: string | null;
+    mealId?: string | null;
+  }>;
   hydrationEntries: ReadonlyArray<{ logDate: string; amountMl: number }>;
   targets: {
     waterMl: number | null;
@@ -164,6 +174,13 @@ export interface AnalyticsPeriodInput {
     energy: number | null;
     appetite: number | null;
     moodOrWellness: number | null;
+  }>;
+  activitySummaries?: ReadonlyArray<{
+    logDate: string;
+    steps: number | null;
+    activeMinutes: number | null;
+    restingHrBpm: number | null;
+    spo2AvgPct: number | null;
   }>;
   supplementLogs: ReadonlyArray<{ logDate: string; status: "TAKEN" | "SKIPPED" }>;
   workoutSessions: ReadonlyArray<{ logDate: string; category: string; durationMinutes: number }>;
@@ -244,6 +261,12 @@ export interface PeriodAnalyticsSummary {
       avgAppetite: number | null;
       avgWellness: number | null;
     };
+    activity?: {
+      daysLogged: number;
+      avgSteps: number | null;
+      totalActiveMinutes: number;
+      avgRestingHrBpm: number | null;
+    };
   };
   supplementsAndWorkouts: {
     supplements: {
@@ -283,23 +306,47 @@ export function computePeriodAnalytics(input: AnalyticsPeriodInput): PeriodAnaly
 
   const activeDateSet = new Set<string>();
 
-  // 1. Habits & Hydration
-  const habitDatesMap = new Map<string, Set<string>>();
-  const habitsPerDayCount = new Map<string, number>();
+  // 1. Habits & Hydration (reconcile quantities & daily required thresholds consistently with Home)
   for (const log of input.habitLogs) {
     activeDateSet.add(log.logDate);
-    const set = habitDatesMap.get(log.habitKey) ?? new Set<string>();
-    if (!set.has(log.logDate)) {
-      set.add(log.logDate);
-      habitDatesMap.set(log.habitKey, set);
-      habitsPerDayCount.set(log.logDate, (habitsPerDayCount.get(log.logDate) ?? 0) + 1);
+  }
+  const qtyByHabitDate = aggregateHabitQuantitiesByDate(
+    input.habitLogs.map((l) => ({
+      habitKey: l.habitKey,
+      logDate: parseDateStringToUtcDate(l.logDate),
+      quantity: l.quantity ?? 1,
+      source: l.source ?? "MANUAL",
+      sourceRecordId: l.sourceRecordId ?? null,
+      mealId: l.mealId ?? null,
+    }))
+  );
+
+  const dailyHabitKeys = new Set(
+    input.habits.filter((h) => h.kind === "DAILY").map((h) => h.key)
+  );
+  const habitsPerDayCount = new Map<string, number>();
+  for (const hKey of dailyHabitKeys) {
+    const req = getDailyRequiredQuantity(hKey);
+    const dateMap = qtyByHabitDate.get(hKey);
+    if (!dateMap) continue;
+    for (const [dStr, qty] of dateMap.entries()) {
+      if (qty >= req) {
+        habitsPerDayCount.set(dStr, (habitsPerDayCount.get(dStr) ?? 0) + 1);
+      }
     }
   }
 
   const dailyHabits = input.habits
     .filter((h) => h.kind === "DAILY")
     .map((h) => {
-      const daysCompleted = habitDatesMap.get(h.key)?.size ?? 0;
+      const req = getDailyRequiredQuantity(h.key);
+      const dateMap = qtyByHabitDate.get(h.key);
+      let daysCompleted = 0;
+      if (dateMap) {
+        for (const qty of dateMap.values()) {
+          if (qty >= req) daysCompleted += 1;
+        }
+      }
       return {
         key: h.key,
         label: h.label,
@@ -312,7 +359,13 @@ export function computePeriodAnalytics(input: AnalyticsPeriodInput): PeriodAnaly
   const weeklyHabits = input.habits
     .filter((h) => h.kind === "WEEKLY")
     .map((h) => {
-      const daysCompleted = habitDatesMap.get(h.key)?.size ?? 0;
+      const dateMap = qtyByHabitDate.get(h.key);
+      let daysCompleted = 0;
+      if (dateMap) {
+        for (const qty of dateMap.values()) {
+          if (qty >= 1) daysCompleted += 1;
+        }
+      }
       const periodTargetCount =
         h.targetCount !== null
           ? input.period === "weekly"
@@ -557,8 +610,29 @@ export function computePeriodAnalytics(input: AnalyticsPeriodInput): PeriodAnaly
         entryCount: input.checkins.length,
         avgEnergy: avgOrNull(energies, 2),
         avgAppetite: avgOrNull(appetites, 2),
-        avgWellness: avgOrNull(wellessesPlaceholder(wellnesses), 2),
+        avgWellness: avgOrNull(wellnesses, 2),
       },
+      ...(input.activitySummaries && input.activitySummaries.length > 0
+        ? (() => {
+            const stepsArr: number[] = [];
+            const hrArr: number[] = [];
+            let totalActive = 0;
+            for (const a of input.activitySummaries!) {
+              activeDateSet.add(a.logDate);
+              if (a.steps !== null) stepsArr.push(a.steps);
+              if (a.restingHrBpm !== null) hrArr.push(a.restingHrBpm);
+              if (a.activeMinutes !== null) totalActive += a.activeMinutes;
+            }
+            return {
+              activity: {
+                daysLogged: input.activitySummaries!.length,
+                avgSteps: avgOrNull(stepsArr, 0),
+                totalActiveMinutes: totalActive,
+                avgRestingHrBpm: avgOrNull(hrArr, 0),
+              },
+            };
+          })()
+        : {}),
     },
     supplementsAndWorkouts: {
       supplements: {
@@ -583,10 +657,6 @@ export function computePeriodAnalytics(input: AnalyticsPeriodInput): PeriodAnaly
     },
     dailySeries,
   };
-}
-
-function wellessesPlaceholder(arr: number[]): number[] {
-  return arr;
 }
 
 export interface AnalyticsComparisonDeltas {

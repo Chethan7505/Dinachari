@@ -91,6 +91,60 @@ export interface StockAlerts {
   nearestExpiryDate: string | null;
 }
 
+export interface FifoLedgerInput {
+  entryType: LedgerEntryType;
+  quantityDelta: number;
+  logDate: string;
+  occurredAt?: string | Date;
+  expiryDate?: string | null;
+}
+
+/**
+ * Computes active expiry dates from remaining stock lots using FIFO depletion.
+ * Historical PURCHASE batches that have already been consumed/wasted no longer
+ * trigger false "Expired" alerts once newer stock is purchased.
+ */
+export function extractActiveExpiryDates(
+  entries: ReadonlyArray<FifoLedgerInput>
+): string[] {
+  const ordered = entries
+    .map((e, idx) => ({
+      ...e,
+      idx,
+      ts: e.occurredAt ? new Date(e.occurredAt).getTime() : 0,
+    }))
+    .sort((a, b) => {
+      if (a.logDate !== b.logDate) return a.logDate.localeCompare(b.logDate);
+      if (a.ts !== b.ts) return a.ts - b.ts;
+      return a.idx - b.idx;
+    });
+
+  const lots: Array<{ remaining: number; expiryDate: string | null }> = [];
+
+  for (const e of ordered) {
+    if (e.quantityDelta > 0) {
+      lots.push({
+        remaining: e.quantityDelta,
+        expiryDate: e.entryType === "PURCHASE" && e.expiryDate ? e.expiryDate : null,
+      });
+    } else if (e.quantityDelta < 0) {
+      let toDeduct = Math.abs(e.quantityDelta);
+      for (const lot of lots) {
+        if (toDeduct <= 0.0001) break;
+        if (lot.remaining <= 0.0001) continue;
+        const used = Math.min(lot.remaining, toDeduct);
+        lot.remaining -= used;
+        toDeduct -= used;
+      }
+    }
+  }
+
+  return lots
+    .filter((l) => l.remaining > 0.0001 && Boolean(l.expiryDate))
+    .map((l) => l.expiryDate!)
+    .sort();
+}
+
 /**
  * Classifies low-stock, expiring-soon (within 3 days), and expired flags.
  */

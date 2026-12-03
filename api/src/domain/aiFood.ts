@@ -69,7 +69,7 @@ export interface CandidateFoodForMatch {
   id: string;
   name: string;
   aliases: string[];
-  basis: "PER_100G" | "PER_100ML";
+  basis: "G" | "ML" | "PER_100G" | "PER_100ML";
   servings: Array<{
     id: string;
     label: string;
@@ -156,7 +156,7 @@ function pickClosestUnit(
   const defaultServing = food.servings.find((s) => s.isDefault) ?? food.servings[0];
   if (defaultServing) return defaultServing.label;
 
-  return food.basis === "PER_100ML" ? "ml" : "g";
+  return food.basis === "ML" || food.basis === "PER_100ML" ? "ml" : "g";
 }
 
 /**

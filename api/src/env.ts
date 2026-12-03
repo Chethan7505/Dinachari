@@ -47,11 +47,71 @@ export function validateEnv(rawEnv: Record<string, string | undefined>): AppEnv 
   return parsed.data;
 }
 
+const PLACEHOLDER_PATTERN =
+  /^(your[-_]|replace[-_]|change[-_]?me|placeholder|example|local-preview-|<.+>$)/i;
+
+function isPlaceholderValue(value: string): boolean {
+  return PLACEHOLDER_PATTERN.test(value.trim()) || /your-google-client/i.test(value);
+}
+
+export function isDatabaseConfigured(
+  rawEnv: Record<string, string | undefined> = process.env
+): boolean {
+  const url = rawEnv.DATABASE_URL?.trim();
+  if (!url || isPlaceholderValue(url)) return false;
+  try {
+    new URL(url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isGoogleOAuthConfigured(
+  rawEnv: Record<string, string | undefined> = process.env
+): boolean {
+  const id = rawEnv.GOOGLE_CLIENT_ID?.trim();
+  const secret = rawEnv.GOOGLE_CLIENT_SECRET?.trim();
+  return Boolean(id && secret && !isPlaceholderValue(id) && !isPlaceholderValue(secret));
+}
+
 let cachedEnv: AppEnv | null = null;
 
 export function getEnv(): AppEnv {
   if (!cachedEnv) {
-    cachedEnv = validateEnv(process.env);
+    const parsed = envSchema.safeParse(process.env);
+    if (parsed.success) {
+      cachedEnv = parsed.data;
+    } else {
+      const port = process.env.PORT || process.env.API_PORT || "3000";
+      const fallbackEnv: Record<string, string | undefined> = {
+        NODE_ENV: process.env.NODE_ENV || "development",
+        API_PORT: port,
+        DATABASE_URL:
+          process.env.DATABASE_URL ||
+          "postgresql://mock:mock@localhost:5432/dinachari_mock",
+        DIRECT_URL: process.env.DIRECT_URL || undefined,
+        GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || "local-preview-client-id",
+        GOOGLE_CLIENT_SECRET:
+          process.env.GOOGLE_CLIENT_SECRET || "local-preview-client-secret",
+        SESSION_SECRET:
+          process.env.SESSION_SECRET ||
+          "dinachari-local-preview-session-secret-0123456789",
+        APP_URL: process.env.APP_URL || `http://localhost:${port}`,
+        VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY || undefined,
+        VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY || undefined,
+        VAPID_SUBJECT: process.env.VAPID_SUBJECT || undefined,
+        CRON_SECRET: process.env.CRON_SECRET || undefined,
+        GROQ_API_KEY: process.env.GROQ_API_KEY || undefined,
+        GROQ_TEXT_MODEL: process.env.GROQ_TEXT_MODEL || undefined,
+        GROQ_VISION_MODEL: process.env.GROQ_VISION_MODEL || undefined,
+        AI_DAILY_USER_LIMIT: process.env.AI_DAILY_USER_LIMIT || undefined,
+      };
+      console.warn(
+        "[AI Studio] Environment variables not fully configured — using local preview defaults."
+      );
+      cachedEnv = validateEnv(fallbackEnv);
+    }
   }
   return cachedEnv;
 }

@@ -98,3 +98,20 @@ export const googleOidcProvider: OidcProvider = {
     };
   },
 };
+
+export const mockOidcProvider: OidcProvider = {
+  buildAuthUrl({ redirectUri, state }) {
+    const url = new URL(redirectUri);
+    url.searchParams.set("code", "local-preview-demo-code");
+    url.searchParams.set("state", state);
+    return url.toString();
+  },
+
+  async exchangeCodeAndVerifyIdToken() {
+    return {
+      sub: "local-preview-user-1",
+      email: "demo@dinachari.local",
+      name: "Dinachari Demo",
+    };
+  },
+};

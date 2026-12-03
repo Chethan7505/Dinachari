@@ -12,6 +12,7 @@ import {
 import {
   classifyStockAlerts,
   computeCurrentStock,
+  extractActiveExpiryDates,
   predictDepletion,
 } from "../domain/inventory.js";
 import type { AppEnv } from "../env.js";
@@ -169,13 +170,12 @@ export function createInventoryRouter(deps: { env: AppEnv; db: PrismaClient }): 
               entryType: e.entryType,
               quantityDelta: e.quantityDelta,
               logDate: toIsoDate(e.logDate),
+              occurredAt: e.occurredAt,
               expiryDate: e.expiryDate ? toIsoDate(e.expiryDate) : null,
             }));
 
             const { rawBalance, clampedStock } = computeCurrentStock(mappedLedger);
-            const expiryDates = mappedLedger
-              .filter((e) => e.entryType === "PURCHASE" && e.expiryDate)
-              .map((e) => e.expiryDate!);
+            const expiryDates = extractActiveExpiryDates(mappedLedger);
             const alerts = classifyStockAlerts(
               { lowStockThreshold: item.lowStockThreshold },
               clampedStock,
@@ -590,9 +590,15 @@ export function createInventoryRouter(deps: { env: AppEnv; db: PrismaClient }): 
           for (const inv of invItems) {
             if (pendingInvIds.has(inv.id)) continue;
             const { clampedStock } = computeCurrentStock(inv.ledgerEntries);
-            const expiryDates = inv.ledgerEntries
-              .filter((e) => e.entryType === "PURCHASE" && e.expiryDate)
-              .map((e) => toIsoDate(e.expiryDate!));
+            const expiryDates = extractActiveExpiryDates(
+              inv.ledgerEntries.map((e) => ({
+                entryType: e.entryType,
+                quantityDelta: e.quantityDelta,
+                logDate: toIsoDate(e.logDate),
+                occurredAt: e.occurredAt,
+                expiryDate: e.expiryDate ? toIsoDate(e.expiryDate) : null,
+              }))
+            );
             const alerts = classifyStockAlerts(
               { lowStockThreshold: inv.lowStockThreshold },
               clampedStock,
@@ -815,8 +821,11 @@ export function createInventoryRouter(deps: { env: AppEnv; db: PrismaClient }): 
               userId_clientRequestId: { userId, clientRequestId: body.data.clientRequestId },
             },
           });
-          if (existing && !existing.deletedAt) {
-            return { entry: existing, idempotentReplay: true };
+          if (existing) {
+            if (!existing.deletedAt) {
+              return { entry: existing, idempotentReplay: true };
+            }
+            throw new AppError(409, "IDEMPOTENT_DELETED", "This request ID belongs to a previously deleted expense");
           }
 
           const logDateStr = body.data.date ?? today;
@@ -870,6 +879,11 @@ export function createInventoryRouter(deps: { env: AppEnv; db: PrismaClient }): 
 
           const editCheck = validateEditableDate(toIsoDate(existing.logDate), today);
           if (!editCheck.ok) throw new AppError(400, editCheck.code, editCheck.message);
+
+          if (body.data.date) {
+            const newDateCheck = validateEditableDate(body.data.date, today);
+            if (!newDateCheck.ok) throw new AppError(400, newDateCheck.code, newDateCheck.message);
+          }
 
           return tx.expenseEntry.update({
             where: { id: id.data },

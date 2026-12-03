@@ -1,5 +1,10 @@
 import { createApp } from "./app.js";
-import { assertNonBypassRlsRole, getPrismaClient } from "./db.js";
+import {
+  assertNonBypassRlsRole,
+  getPrismaClient,
+  isUsingMockDb,
+  switchToMockDb,
+} from "./db.js";
 import { getEnv } from "./env.js";
 
 async function assertRoleWithRetry(db: ReturnType<typeof getPrismaClient>, attempts = 3) {
@@ -19,13 +24,26 @@ async function assertRoleWithRetry(db: ReturnType<typeof getPrismaClient>, attem
 
 async function main() {
   const env = getEnv();
-  const db = getPrismaClient();
-  await assertRoleWithRetry(db);
+  let db = getPrismaClient();
+
+  if (!isUsingMockDb()) {
+    try {
+      await assertRoleWithRetry(db, 1);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.startsWith("Refusing to start:")) throw err;
+      console.warn(
+        `[AI Studio] Database unreachable (${msg}) — falling back to in-memory mock database.`
+      );
+      db = switchToMockDb();
+    }
+  }
 
   const app = createApp({ env, db });
+  const port = Number(process.env.PORT || env.API_PORT || 3000);
 
-  app.listen(env.API_PORT, () => {
-    console.log(`Dinachari API listening on http://localhost:${env.API_PORT}`);
+  app.listen(port, "0.0.0.0", () => {
+    console.log(`Dinachari server listening on http://0.0.0.0:${port}`);
   });
 }
 

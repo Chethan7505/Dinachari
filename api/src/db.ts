@@ -1,14 +1,37 @@
 import { Prisma, PrismaClient } from "@prisma/client";
+import { isDatabaseConfigured } from "./env.js";
+import { createMockPrismaClient } from "./lib/mockPrisma.js";
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
+  usingMockDb?: boolean;
 };
+
+export function isUsingMockDb(): boolean {
+  return Boolean(globalForPrisma.usingMockDb);
+}
+
+export function switchToMockDb(): PrismaClient {
+  globalForPrisma.prisma = createMockPrismaClient();
+  globalForPrisma.usingMockDb = true;
+  return globalForPrisma.prisma;
+}
 
 export function getPrismaClient(): PrismaClient {
   if (!globalForPrisma.prisma) {
-    globalForPrisma.prisma = new PrismaClient({
-      log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-    });
+    if (!isDatabaseConfigured()) {
+      console.warn("[AI Studio] DATABASE_URL not configured — using in-memory mock database.");
+      return switchToMockDb();
+    }
+    try {
+      globalForPrisma.prisma = new PrismaClient({
+        log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+      });
+      globalForPrisma.usingMockDb = false;
+    } catch {
+      console.warn("[AI Studio] Failed to initialize PrismaClient — using in-memory mock database.");
+      return switchToMockDb();
+    }
   }
   return globalForPrisma.prisma;
 }

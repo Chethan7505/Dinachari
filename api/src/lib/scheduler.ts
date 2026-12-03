@@ -156,10 +156,19 @@ export function createReminderScheduler(deps: {
               ]);
 
             for (const reminder of reminders) {
-              const alreadyDispatchedToday = existingDeliveries.some(
+              const reminderDeliveries = existingDeliveries.filter(
                 (d) => d.reminderId === reminder.id
               );
-              if (alreadyDispatchedToday) {
+              const hasTerminalDelivery = reminderDeliveries.some(
+                (d) =>
+                  d.status === "SENT" ||
+                  d.status === "SKIPPED_REVIEWED" ||
+                  d.status === "FAILED_PERMANENT"
+              );
+              const retryAttempts = reminderDeliveries.filter(
+                (d) => d.status === "FAILED_RETRYABLE"
+              ).length;
+              if (hasTerminalDelivery || retryAttempts >= 3) {
                 continue;
               }
 
@@ -169,6 +178,7 @@ export function createReminderScheduler(deps: {
                   enabled: reminder.enabled,
                   frequency: reminder.frequency,
                   weekdays: reminder.weekdays,
+                  scheduledTime: reminder.scheduledTime,
                 },
                 preference: {
                   pushEnabled: pref.pushEnabled,
@@ -189,17 +199,22 @@ export function createReminderScheduler(deps: {
                   eligibility.skipStatus === "SKIPPED_QUIET_HOURS" ||
                   eligibility.skipStatus === "SKIPPED_NO_SUBSCRIPTION"
                 ) {
-                  await tx.notificationDelivery.create({
-                    data: {
-                      userId: u.id,
-                      reminderId: reminder.id,
-                      subscriptionId: null,
-                      logDate: logDateObj,
-                      scheduledTime: reminder.scheduledTime,
-                      status: eligibility.skipStatus,
-                    },
-                  });
-                  skippedCount += 1;
+                  const alreadyLoggedSameSkip = reminderDeliveries.some(
+                    (d) => d.status === eligibility.skipStatus
+                  );
+                  if (!alreadyLoggedSameSkip) {
+                    await tx.notificationDelivery.create({
+                      data: {
+                        userId: u.id,
+                        reminderId: reminder.id,
+                        subscriptionId: null,
+                        logDate: logDateObj,
+                        scheduledTime: reminder.scheduledTime,
+                        status: eligibility.skipStatus,
+                      },
+                    });
+                    skippedCount += 1;
+                  }
                 }
                 continue;
               }

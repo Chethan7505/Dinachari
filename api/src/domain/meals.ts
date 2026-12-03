@@ -135,6 +135,30 @@ export function suggestHabitCredits(
     const qualifyingItems = mealItems.filter((item) => {
       if (!rule.categories.includes(item.category)) return false;
 
+      // Extra specificity for leafy_greens: only credit leafy vegetables (not potato/onion/carrot)
+      if (rule.habitKey === "leafy_greens") {
+        const hint = (item.nameHint ?? "").toLowerCase();
+        return (
+          hint.includes("palak") ||
+          hint.includes("spinach") ||
+          hint.includes("methi") ||
+          hint.includes("fenugreek") ||
+          hint.includes("soppu") ||
+          hint.includes("keerai") ||
+          hint.includes("greens") ||
+          hint.includes("leafy") ||
+          hint.includes("amaranth") ||
+          hint.includes("moringa") ||
+          hint.includes("drumstick leaves") ||
+          hint.includes("saag") ||
+          hint.includes("sarson") ||
+          hint.includes("kale") ||
+          hint.includes("lettuce") ||
+          hint.includes("coriander") ||
+          hint.includes("cabbage")
+        );
+      }
+
       // Extra specificity for soya_chunks: only credit if name contains "soya" / "soy"
       if (rule.habitKey === "soya_chunks") {
         return (item.nameHint ?? "").toLowerCase().includes("soy");
@@ -328,9 +352,9 @@ export const APPETITE_LABELS: Readonly<Record<number, string>> = {
  * Suggests the most appropriate meal type based on the hour of day (0-23).
  */
 export function suggestedMealType(hour: number): MealTypeKey {
-  if (hour < 9) return "MORNING_SNACK";
-  if (hour < 11) return "BREAKFAST";
-  if (hour < 15) return "LUNCH";
-  if (hour < 18) return "EVENING_SNACK";
+  if (hour < 10) return "BREAKFAST";
+  if (hour < 12) return "MORNING_SNACK";
+  if (hour < 16) return "LUNCH";
+  if (hour < 19) return "EVENING_SNACK";
   return "DINNER";
 }

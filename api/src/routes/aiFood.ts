@@ -54,6 +54,20 @@ export function createAiFoodRouter(deps: {
   const router = Router();
   const requireAuth = createRequireAuth(db);
   const requireCsrf = createCsrfMiddleware(env);
+  const inFlightCounts = new Map<string, number>();
+
+  function reserveInFlightSlot(userId: string, usedToday: number, limit: number): boolean {
+    const active = inFlightCounts.get(userId) ?? 0;
+    if (usedToday + active >= limit) return false;
+    inFlightCounts.set(userId, active + 1);
+    return true;
+  }
+
+  function releaseInFlightSlot(userId: string) {
+    const active = inFlightCounts.get(userId) ?? 0;
+    if (active <= 1) inFlightCounts.delete(userId);
+    else inFlightCounts.set(userId, active - 1);
+  }
 
   async function getQuotaForUser(userId: string) {
     return withUserDb(
@@ -104,7 +118,7 @@ export function createAiFoodRouter(deps: {
           id: f.id,
           name: f.name,
           aliases: f.aliases,
-          basis: f.basis as "PER_100G" | "PER_100ML",
+          basis: f.basis === "ML" ? "ML" : "G",
           servings: f.servings,
         }));
       },
@@ -175,7 +189,7 @@ export function createAiFoodRouter(deps: {
       }
 
       const { logDate, quota } = await getQuotaForUser(userId);
-      if (!quota.allowed) {
+      if (!quota.allowed || !reserveInFlightSlot(userId, quota.used, quota.limit)) {
         await recordUsage(userId, logDate, "TEXT_ESTIMATE", aiProvider.getTextModel(), "RATE_LIMITED");
         throw new AppError(
           429,
@@ -203,6 +217,8 @@ export function createAiFoodRouter(deps: {
         const status = err instanceof AppError && err.statusCode === 429 ? "RATE_LIMITED" : "FAILED";
         await recordUsage(userId, logDate, "TEXT_ESTIMATE", aiProvider.getTextModel(), status);
         throw err;
+      } finally {
+        releaseInFlightSlot(userId);
       }
     } catch (err) {
       next(err);
@@ -227,7 +243,7 @@ export function createAiFoodRouter(deps: {
       }
 
       const { logDate, quota } = await getQuotaForUser(userId);
-      if (!quota.allowed) {
+      if (!quota.allowed || !reserveInFlightSlot(userId, quota.used, quota.limit)) {
         await recordUsage(userId, logDate, "PHOTO_ESTIMATE", aiProvider.getVisionModel(), "RATE_LIMITED");
         throw new AppError(
           429,
@@ -262,6 +278,8 @@ export function createAiFoodRouter(deps: {
         const status = err instanceof AppError && err.statusCode === 429 ? "RATE_LIMITED" : "FAILED";
         await recordUsage(userId, logDate, "PHOTO_ESTIMATE", aiProvider.getVisionModel(), status);
         throw err;
+      } finally {
+        releaseInFlightSlot(userId);
       }
     } catch (err) {
       next(err);

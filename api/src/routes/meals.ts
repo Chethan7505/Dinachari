@@ -299,8 +299,11 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
         })
       , db);
 
-      if (existing && !existing.deletedAt) {
-        return res.json({ meal: formatMeal(existing), idempotentReplay: true });
+      if (existing) {
+        if (!existing.deletedAt) {
+          return res.json({ meal: formatMeal(existing), idempotentReplay: true });
+        }
+        throw new AppError(409, "IDEMPOTENT_DELETED", "This request ID belongs to a previously deleted meal");
       }
 
       // Fetch all requested foods in one query
@@ -398,6 +401,7 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
                   logDate: new Date(`${logDateStr}T00:00:00.000Z`),
                   quantity: 1,
                   source: "MEAL",
+                  sourceRecordId: created.id,
                   clientRequestId: habitClientId,
                   mealId: created.id,
                 },
@@ -531,33 +535,53 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
             );
           }
 
-          // Re-create confirmed habit credits if provided with new items
+          // Re-create confirmed habit credits if provided with new items (avoid swallowed errors inside PG tx)
           if (confirmedHabitKeys && confirmedHabitKeys.length > 0) {
             const habitDefs = await tx.habitDefinition.findMany({
               where: { userId, key: { in: confirmedHabitKeys }, isActive: true },
             });
             for (const h of habitDefs) {
-              await tx.habitLog.create({
-                data: {
+              const clientId = `meal:${id.data}:habit:${h.key}:edit`;
+              const alreadyExists = await tx.habitLog.findFirst({
+                where: {
                   userId,
-                  habitKey: h.key,
-                  logDate: existing.logDate,
-                  quantity: 1,
-                  source: "MEAL",
-                  clientRequestId: `meal:${id.data}:habit:${h.key}:edit`,
-                  mealId: id.data,
+                  OR: [
+                    { clientRequestId: clientId },
+                    { habitKey: h.key, logDate: existing.logDate, mealId: id.data },
+                  ],
                 },
-              }).catch(() => {/* ignore duplicate */});
+              });
+              if (!alreadyExists) {
+                await tx.habitLog.create({
+                  data: {
+                    userId,
+                    habitKey: h.key,
+                    logDate: existing.logDate,
+                    quantity: 1,
+                    source: "MEAL",
+                    sourceRecordId: id.data,
+                    clientRequestId: clientId,
+                    mealId: id.data,
+                  },
+                });
+              }
             }
           }
         } else if (confirmedHabitKeys && confirmedHabitKeys.length > 0) {
-          // Confirm habit credits after initial meal save
+          // Confirm habit credits after initial meal save (avoid swallowed errors inside PG tx)
           const habitDefs = await tx.habitDefinition.findMany({
             where: { userId, key: { in: confirmedHabitKeys }, isActive: true },
           });
           for (const h of habitDefs) {
+            const clientId = `meal:${id.data}:habit:${h.key}`;
             const alreadyLinked = await tx.habitLog.findFirst({
-              where: { userId, habitKey: h.key, logDate: existing.logDate, mealId: id.data },
+              where: {
+                userId,
+                OR: [
+                  { clientRequestId: clientId },
+                  { habitKey: h.key, logDate: existing.logDate, mealId: id.data },
+                ],
+              },
             });
             if (!alreadyLinked) {
               await tx.habitLog.create({
@@ -567,10 +591,11 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
                   logDate: existing.logDate,
                   quantity: 1,
                   source: "MEAL",
-                  clientRequestId: `meal:${id.data}:habit:${h.key}`,
+                  sourceRecordId: id.data,
+                  clientRequestId: clientId,
                   mealId: id.data,
                 },
-              }).catch(() => {/* ignore duplicate */});
+              });
             }
           }
         }

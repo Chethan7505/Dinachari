@@ -41,9 +41,20 @@ export function createAuthRouter(deps: {
   const { env, db, oidc } = deps;
   const router = Router();
   const isProd = env.NODE_ENV === "production";
-  const redirectUri = `${env.APP_URL}/api/auth/google/callback`;
   const requireAuth = createRequireAuth(db);
   const requireCsrf = createCsrfMiddleware(env);
+
+  function resolveAppBaseUrl(req: import("express").Request): string {
+    if (env.NODE_ENV === "test") return env.APP_URL;
+    const host = req.get("x-forwarded-host") || req.get("host");
+    if (!host) return env.APP_URL;
+    const proto = req.get("x-forwarded-proto") || req.protocol || "http";
+    return `${proto}://${host}`;
+  }
+
+  function isHttpsRequest(req: import("express").Request): boolean {
+    return req.secure || req.get("x-forwarded-proto") === "https";
+  }
 
   const authRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -60,11 +71,14 @@ export function createAuthRouter(deps: {
 
   router.use(authRateLimiter);
 
-  router.get("/google", (_req, res) => {
+  router.get("/google", (req, res) => {
     const state = generateRandomToken(24);
     const nonce = generateRandomToken(24);
     const codeVerifier = generateRandomToken(32);
     const codeChallenge = sha256Base64Url(codeVerifier);
+    const baseUrl = resolveAppBaseUrl(req);
+    const redirectUri = `${baseUrl}/api/auth/google/callback`;
+    const isHttps = isHttpsRequest(req);
 
     const txPayload: OAuthTxPayload = {
       state,
@@ -75,8 +89,8 @@ export function createAuthRouter(deps: {
 
     res.cookie(OAUTH_TX_COOKIE_NAME, signCookiePayload(txPayload, env.SESSION_SECRET), {
       httpOnly: true,
-      secure: isProd,
-      sameSite: "lax",
+      secure: isProd || isHttps,
+      sameSite: isHttps ? "none" : "lax",
       path: "/api/auth/google",
       maxAge: OAUTH_TX_TTL_MS,
     });
@@ -94,6 +108,10 @@ export function createAuthRouter(deps: {
 
   router.get("/google/callback", async (req, res, next) => {
     try {
+      const baseUrl = resolveAppBaseUrl(req);
+      const redirectUri = `${baseUrl}/api/auth/google/callback`;
+      const isHttps = isHttpsRequest(req);
+
       const parsedQuery = callbackQuerySchema.safeParse(req.query);
       if (!parsedQuery.success) {
         throw new AppError(400, "INVALID_CALLBACK_PARAMS", "Invalid OAuth callback parameters");
@@ -103,7 +121,7 @@ export function createAuthRouter(deps: {
 
       if (error) {
         res.clearCookie(OAUTH_TX_COOKIE_NAME, { path: "/api/auth/google" });
-        res.redirect(302, `${env.APP_URL}/?error=${encodeURIComponent(error)}`);
+        res.redirect(302, `${baseUrl}/?error=${encodeURIComponent(error)}`);
         return;
       }
 
@@ -181,14 +199,14 @@ export function createAuthRouter(deps: {
 
       res.cookie(SESSION_COOKIE_NAME, rawSessionToken, {
         httpOnly: true,
-        secure: isProd,
-        sameSite: "lax",
+        secure: isProd || isHttps,
+        sameSite: isHttps ? "none" : "lax",
         path: "/",
         maxAge: SESSION_TTL_MS,
       });
-      issueCsrfCookie(res, isProd);
+      issueCsrfCookie(res, isProd, isHttps);
 
-      res.redirect(302, `${env.APP_URL}/app`);
+      res.redirect(302, `${baseUrl}/app`);
     } catch (err) {
       next(err);
     }
@@ -214,7 +232,7 @@ export function createAuthRouter(deps: {
       );
 
       if (!req.cookies?.[CSRF_COOKIE_NAME]) {
-        issueCsrfCookie(res, isProd);
+        issueCsrfCookie(res, isProd, isHttpsRequest(req));
       }
 
       res.json({

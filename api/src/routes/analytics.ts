@@ -60,6 +60,7 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
           workoutSessions,
           expenses,
           wasteEntries,
+          activitySummaries,
         ] = await Promise.all([
           tx.userProfile.findUnique({
             where: { userId },
@@ -72,7 +73,14 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
           }),
           tx.habitLog.findMany({
             where: { userId, logDate: { gte: prevStartUtc, lte: endUtc } },
-            select: { habitKey: true, logDate: true },
+            select: {
+              habitKey: true,
+              logDate: true,
+              quantity: true,
+              source: true,
+              sourceRecordId: true,
+              mealId: true,
+            },
           }),
           tx.hydrationEntry.findMany({
             where: { userId, logDate: { gte: prevStartUtc, lte: endUtc } },
@@ -81,6 +89,7 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
           tx.nutritionTarget.findMany({
             where: {
               userId,
+              effectiveFrom: { lte: new Date(`${bounds.endDate}T23:59:59.999Z`) },
               key: {
                 in: [
                   "WATER_ML",
@@ -125,7 +134,12 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
             select: { logDate: true, status: true },
           }),
           tx.workoutSession.findMany({
-            where: { userId, logDate: { gte: prevStartUtc, lte: endUtc }, deletedAt: null },
+            where: {
+              userId,
+              logDate: { gte: prevStartUtc, lte: endUtc },
+              deletedAt: null,
+              status: "COMPLETED",
+            },
             select: { logDate: true, category: true, durationMinutes: true },
           }),
           tx.expenseEntry.findMany({
@@ -140,6 +154,18 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
             },
             select: { logDate: true, quantityDelta: true },
           }),
+          typeof tx.dailyActivitySummary?.findMany === "function"
+            ? tx.dailyActivitySummary.findMany({
+                where: { userId, logDate: { gte: prevStartUtc, lte: endUtc }, deletedAt: null },
+                select: {
+                  logDate: true,
+                  steps: true,
+                  activeMinutes: true,
+                  restingHrBpm: true,
+                  spo2AvgPct: true,
+                },
+              })
+            : Promise.resolve([]),
         ]);
 
         const latestTarget = (k: string): number | null =>
@@ -176,7 +202,14 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
             })),
             habitLogs: habitLogs
               .filter((l) => inRange(l.logDate))
-              .map((l) => ({ habitKey: l.habitKey, logDate: toIsoDate(l.logDate) })),
+              .map((l) => ({
+                habitKey: l.habitKey,
+                logDate: toIsoDate(l.logDate),
+                quantity: l.quantity ?? 1,
+                source: l.source ?? "MANUAL",
+                sourceRecordId: l.sourceRecordId ?? null,
+                mealId: l.mealId ?? null,
+              })),
             hydrationEntries: hydrationEntries
               .filter((h) => inRange(h.logDate))
               .map((h) => ({ logDate: toIsoDate(h.logDate), amountMl: h.amountMl })),
@@ -241,6 +274,15 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
                 category: e.category as ExpenseCategoryKey,
               })),
             monthlyFoodBudgetInr: budget,
+            activitySummaries: activitySummaries
+              .filter((a) => inRange(a.logDate))
+              .map((a) => ({
+                logDate: toIsoDate(a.logDate),
+                steps: a.steps,
+                activeMinutes: a.activeMinutes,
+                restingHrBpm: a.restingHrBpm,
+                spo2AvgPct: a.spo2AvgPct,
+              })),
             wasteEntries: wasteEntries
               .filter((w) => inRange(w.logDate))
               .map((w) => ({

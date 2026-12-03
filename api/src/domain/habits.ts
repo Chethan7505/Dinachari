@@ -254,18 +254,24 @@ export interface HabitLogForAggregation {
   quantity: number;
   source: string;
   sourceRecordId?: string | null;
+  mealId?: string | null;
 }
 
 /**
  * Aggregates habit quantities by habitKey -> YYYY-MM-DD -> quantity.
- * Reconciliation rule: for each (habitKey, date), if derived entries exist
- * (e.g. `source === "SYSTEM"` or `sourceRecordId != null`), they count and any
- * manual +1 on that date does not add to them; otherwise manual entries count.
+ * Reconciliation rule:
+ * - For `SYSTEM` derived records (e.g. weight_recordings, strength_training), derived entries
+ *   reconcile with manual taps so logging a weight + tapping +1 does not double count.
+ * - For `MEAL` credits, single-required habits reconcile against manual taps (never double counting),
+ *   while multi-serving habits like `fruits` (required = 2) sum distinct meal/manual servings.
  */
 export function aggregateHabitQuantitiesByDate(
   logs: ReadonlyArray<HabitLogForAggregation>
 ): Map<string, Map<string, number>> {
-  const buckets = new Map<string, Map<string, { derived: number; manual: number }>>();
+  const buckets = new Map<
+    string,
+    Map<string, { systemDerived: number; mealDerived: number; manual: number }>
+  >();
 
   for (const log of logs) {
     const dStr = log.logDate.toISOString().slice(0, 10);
@@ -274,12 +280,15 @@ export function aggregateHabitQuantitiesByDate(
       dateMap = new Map();
       buckets.set(log.habitKey, dateMap);
     }
-    const bucket = dateMap.get(dStr) ?? { derived: 0, manual: 0 };
-    const isDerived = log.source === "SYSTEM" || Boolean(log.sourceRecordId);
-    if (isDerived) {
-      // Derived records for a given date count once per day for weight_recordings,
-      // or sum derived quantities when distinct derived records exist.
-      bucket.derived = Math.max(bucket.derived, log.quantity);
+    const bucket = dateMap.get(dStr) ?? { systemDerived: 0, mealDerived: 0, manual: 0 };
+    const isMealDerived = log.source === "MEAL" || Boolean(log.mealId);
+    const isSystemDerived =
+      !isMealDerived && (log.source === "SYSTEM" || Boolean(log.sourceRecordId));
+
+    if (isSystemDerived) {
+      bucket.systemDerived = Math.max(bucket.systemDerived, log.quantity);
+    } else if (isMealDerived) {
+      bucket.mealDerived += log.quantity;
     } else {
       bucket.manual += log.quantity;
     }
@@ -289,8 +298,19 @@ export function aggregateHabitQuantitiesByDate(
   const result = new Map<string, Map<string, number>>();
   for (const [habitKey, dateMap] of buckets.entries()) {
     const qtyMap = new Map<string, number>();
+    const required = getDailyRequiredQuantity(habitKey);
     for (const [dStr, bucket] of dateMap.entries()) {
-      qtyMap.set(dStr, bucket.derived > 0 ? bucket.derived : bucket.manual);
+      if (bucket.systemDerived > 0) {
+        qtyMap.set(dStr, bucket.systemDerived);
+      } else if (required > 1) {
+        // Multi-serving daily habit (e.g. fruits = 2): combine meal credits + manual logs
+        qtyMap.set(dStr, bucket.mealDerived + bucket.manual);
+      } else if (bucket.mealDerived > 0) {
+        // Single-credit habit: meal credit reconciles with manual tap (no double count)
+        qtyMap.set(dStr, Math.max(bucket.mealDerived, bucket.manual));
+      } else {
+        qtyMap.set(dStr, bucket.manual);
+      }
     }
     result.set(habitKey, qtyMap);
   }

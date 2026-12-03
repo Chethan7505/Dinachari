@@ -7,10 +7,12 @@
     "api"
   ],
   "scripts": {
-    "dev": "concurrently -n api,web -c cyan,green \"npm run dev --workspace=api\" \"npm run dev --workspace=web\"",
-    "build": "npm run build --workspace=api && npm run build --workspace=web",
-    "test": "npm run test --workspace=api && npm run test --workspace=web",
-    "typecheck": "npm run typecheck --workspace=api && npm run typecheck --workspace=web"
+    "dev": "npm run build --workspace=@dinachari/web && npm run dev --workspace=@dinachari/api",
+    "start": "node api/dist/src/server.js",
+    "build": "npm run build --workspace=@dinachari/api && npm run build --workspace=@dinachari/web",
+    "lint": "npm run typecheck",
+    "test": "npm run test --workspace=@dinachari/api && npm run test --workspace=@dinachari/web",
+    "typecheck": "npm run typecheck --workspace=@dinachari/api && npm run typecheck --workspace=@dinachari/web"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
