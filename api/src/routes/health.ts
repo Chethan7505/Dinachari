@@ -198,18 +198,25 @@ export function createHealthRouter(deps: { env: AppEnv; db: PrismaClient }): Rou
               userId_clientRequestId: { userId, clientRequestId: body.data.clientRequestId },
             },
           });
-          if (existing && !existing.deletedAt) {
-            return {
-              entry: {
-                id: existing.id,
-                measuredAt: existing.measuredAt.toISOString(),
-                logDate: toIsoDate(existing.logDate),
-                weightKg: existing.weightKg,
-                notes: existing.notes,
-                source: existing.source,
-              },
-              idempotentReplay: true,
-            };
+          if (existing) {
+            if (!existing.deletedAt) {
+              return {
+                entry: {
+                  id: existing.id,
+                  measuredAt: existing.measuredAt.toISOString(),
+                  logDate: toIsoDate(existing.logDate),
+                  weightKg: existing.weightKg,
+                  notes: existing.notes,
+                  source: existing.source,
+                },
+                idempotentReplay: true,
+              };
+            }
+            throw new AppError(
+              409,
+              "IDEMPOTENT_DELETED",
+              "This request ID belongs to a previously deleted weight entry"
+            );
           }
 
           const measuredAt = body.data.measuredAt ? new Date(body.data.measuredAt) : new Date();
@@ -358,8 +365,15 @@ export function createHealthRouter(deps: { env: AppEnv; db: PrismaClient }): Rou
               userId_clientRequestId: { userId, clientRequestId: body.data.clientRequestId },
             },
           });
-          if (existing && !existing.deletedAt) {
-            return { entry: existing, idempotentReplay: true };
+          if (existing) {
+            if (!existing.deletedAt) {
+              return { entry: existing, idempotentReplay: true };
+            }
+            throw new AppError(
+              409,
+              "IDEMPOTENT_DELETED",
+              "This request ID belongs to a previously deleted measurement"
+            );
           }
 
           const measuredAt = body.data.measuredAt ? new Date(body.data.measuredAt) : new Date();
@@ -522,21 +536,28 @@ export function createHealthRouter(deps: { env: AppEnv; db: PrismaClient }): Rou
               userId_clientRequestId: { userId, clientRequestId: body.data.clientRequestId },
             },
           });
-          if (existing && !existing.deletedAt) {
-            return {
-              entry: {
-                id: existing.id,
-                sleepStart: existing.sleepStart.toISOString(),
-                wakeAt: existing.wakeAt.toISOString(),
-                logDate: toIsoDate(existing.logDate),
-                durationMinutes: existing.durationMinutes,
-                selfQuality: existing.selfQuality,
-                deviceScore: existing.deviceScore,
-                notes: existing.notes,
-                source: existing.source,
-              },
-              idempotentReplay: true,
-            };
+          if (existing) {
+            if (!existing.deletedAt) {
+              return {
+                entry: {
+                  id: existing.id,
+                  sleepStart: existing.sleepStart.toISOString(),
+                  wakeAt: existing.wakeAt.toISOString(),
+                  logDate: toIsoDate(existing.logDate),
+                  durationMinutes: existing.durationMinutes,
+                  selfQuality: existing.selfQuality,
+                  deviceScore: existing.deviceScore,
+                  notes: existing.notes,
+                  source: existing.source,
+                },
+                idempotentReplay: true,
+              };
+            }
+            throw new AppError(
+              409,
+              "IDEMPOTENT_DELETED",
+              "This request ID belongs to a previously deleted sleep entry"
+            );
           }
 
           // Sleep crossing midnight belongs to the local date of waking
@@ -694,18 +715,25 @@ export function createHealthRouter(deps: { env: AppEnv; db: PrismaClient }): Rou
               userId_clientRequestId: { userId, clientRequestId: body.data.clientRequestId },
             },
           });
-          if (existing && !existing.deletedAt) {
-            return {
-              entry: {
-                id: existing.id,
-                logDate: toIsoDate(existing.logDate),
-                minutes: existing.minutes,
-                timeOfDay: existing.timeOfDay,
-                notes: existing.notes,
-                source: existing.source,
-              },
-              idempotentReplay: true,
-            };
+          if (existing) {
+            if (!existing.deletedAt) {
+              return {
+                entry: {
+                  id: existing.id,
+                  logDate: toIsoDate(existing.logDate),
+                  minutes: existing.minutes,
+                  timeOfDay: existing.timeOfDay,
+                  notes: existing.notes,
+                  source: existing.source,
+                },
+                idempotentReplay: true,
+              };
+            }
+            throw new AppError(
+              409,
+              "IDEMPOTENT_DELETED",
+              "This request ID belongs to a previously deleted outdoor entry"
+            );
           }
 
           const logDateStr = body.data.date ?? ctx.today;
@@ -894,12 +922,12 @@ export function createHealthRouter(deps: { env: AppEnv; db: PrismaClient }): Rou
           if (!viewCheck.ok) throw new AppError(400, viewCheck.code, viewCheck.message);
           const date = viewCheck.date;
 
-          const [weights, lastSleep, outdoorToday, checkinToday] = await Promise.all([
+          const [weights, daySleeps, outdoorToday, checkinToday] = await Promise.all([
             tx.weightEntry.findMany({
               where: { userId, deletedAt: null },
               orderBy: { measuredAt: "asc" },
             }),
-            tx.sleepEntry.findFirst({
+            tx.sleepEntry.findMany({
               where: {
                 userId,
                 deletedAt: null,
@@ -929,13 +957,14 @@ export function createHealthRouter(deps: { env: AppEnv; db: PrismaClient }): Rou
             }))
           );
 
+          const totalSleepMinutes = daySleeps.reduce((sum, s) => sum + s.durationMinutes, 0);
           const outdoorMinutesToday = outdoorToday.reduce((sum, e) => sum + e.minutes, 0);
 
           return {
             date,
             latestWeightKg: weightStats.latestWeightKg,
             weeklyAvgWeightKg: weightStats.currentWeekAvgKg,
-            lastSleepMinutes: lastSleep?.durationMinutes ?? null,
+            lastSleepMinutes: daySleeps.length > 0 ? totalSleepMinutes : null,
             outdoorMinutesToday: outdoorToday.length > 0 ? outdoorMinutesToday : null,
             checkinToday: checkinToday
               ? {

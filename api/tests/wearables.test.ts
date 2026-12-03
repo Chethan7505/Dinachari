@@ -82,6 +82,16 @@ function createMockDb(): PrismaClient {
         },
       },
       dailyActivitySummary: {
+        async findFirst(args: { where: { userId: string; clientRequestId?: string } }) {
+          return (
+            activities.find(
+              (a) =>
+                a.userId === args.where.userId &&
+                a.userId === rlsCtx.userId &&
+                (!args.where.clientRequestId || a.clientRequestId === args.where.clientRequestId)
+            ) ?? null
+          );
+        },
         async findMany(args: { where: { userId: string } }) {
           return activities.filter(
             (a) => a.userId === args.where.userId && a.userId === rlsCtx.userId

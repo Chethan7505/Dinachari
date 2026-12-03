@@ -41,6 +41,22 @@ describe("meals domain", () => {
     expect(keys).not.toContain("chicken_or_fish");
   });
 
+  it("matches leafy_greens only for actual leafy greens and not generic green vegetables", () => {
+    const nonLeafy = suggestHabitCredits(
+      [{ foodId: "1", category: "VEGETABLE", amountInBasis: 100, nameHint: "Green Peas & Green Beans" }],
+      {},
+      SAMPLE_HABIT_DEFS
+    );
+    expect(nonLeafy.find((s) => s.habitKey === "leafy_greens")?.suggested).toBeFalsy();
+
+    const leafy = suggestHabitCredits(
+      [{ foodId: "2", category: "VEGETABLE", amountInBasis: 100, nameHint: "Palak (Spinach)" }],
+      {},
+      SAMPLE_HABIT_DEFS
+    );
+    expect(leafy.find((s) => s.habitKey === "leafy_greens")?.suggested).toBe(true);
+  });
+
   it("marks alreadyDone when today's habit log already meets the daily requirement", () => {
     const suggestions = suggestHabitCredits(
       [{ foodId: "1", category: "PROTEIN", amountInBasis: 120, nameHint: "Paneer" }],
@@ -101,13 +117,44 @@ describe("meals domain", () => {
     expect(gap.options[0]?.quantityG).toBe(58);
   });
 
+  it("filters protein gap options by dietType and foodsAvoided", () => {
+    const foods = [
+      { name: "Chicken Breast (Cooked)", category: "PROTEIN" as const, proteinPer100g: 31 },
+      { name: "Boiled Whole Egg", category: "PROTEIN" as const, proteinPer100g: 13 },
+      { name: "Paneer", category: "DAIRY" as const, proteinPer100g: 18 },
+      { name: "Soya Chunks", category: "PROTEIN" as const, proteinPer100g: 52 },
+      { name: "Toor Dal", category: "PULSE" as const, proteinPer100g: 22 },
+    ];
+
+    const eggetarian = computeProteinGap(10, 40, foods, { dietType: "EGGETARIAN" });
+    expect(eggetarian.options.map((o) => o.foodName)).toEqual([
+      "Boiled Whole Egg",
+      "Paneer",
+      "Soya Chunks",
+    ]);
+
+    const vegetarian = computeProteinGap(10, 40, foods, { dietType: "VEGETARIAN" });
+    expect(vegetarian.options.map((o) => o.foodName)).toEqual([
+      "Paneer",
+      "Soya Chunks",
+      "Toor Dal",
+    ]);
+
+    const vegan = computeProteinGap(10, 40, foods, {
+      dietType: "VEGAN",
+      foodsAvoided: ["soya"],
+    });
+    expect(vegan.options.map((o) => o.foodName)).toEqual(["Toor Dal"]);
+  });
+
   it("keeps satisfaction and fullness labels separate and suggests meal types by hour", () => {
     expect(Object.keys(SATISFACTION_LABELS)).toHaveLength(5);
     expect(Object.keys(FULLNESS_LABELS)).toHaveLength(5);
     expect(HABIT_CREDIT_RULES.length).toBeGreaterThan(0);
 
-    expect(suggestedMealType(7)).toBe("MORNING_SNACK");
+    expect(suggestedMealType(7)).toBe("BREAKFAST");
     expect(suggestedMealType(9)).toBe("BREAKFAST");
+    expect(suggestedMealType(10)).toBe("MORNING_SNACK");
     expect(suggestedMealType(13)).toBe("LUNCH");
     expect(suggestedMealType(16)).toBe("EVENING_SNACK");
     expect(suggestedMealType(20)).toBe("DINNER");

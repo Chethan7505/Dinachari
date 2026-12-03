@@ -1,8 +1,13 @@
-import { Dumbbell, HeartPulse, Home, LogOut, MoreHorizontal, Package, Pill, RefreshCw, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed, WifiOff } from "lucide-react";
+import { AlertCircle, Dumbbell, HeartPulse, Home, LogOut, MoreHorizontal, Package, Pill, RefreshCw, Settings, TrendingUp, User as UserIcon, Utensils, UtensilsCrossed, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import type { AuthUser } from "../lib/api";
-import { flushOfflineQueue, getOfflineQueueAsync } from "../lib/offlineQueue";
+import {
+  flushOfflineQueue,
+  getOfflineQueueAsync,
+  removeOfflineItemAsync,
+  type OfflineQueueItem,
+} from "../lib/offlineQueue";
 import { ThemeToggle } from "./ThemeToggle";
 import { Sheet } from "./ui";
 
@@ -32,36 +37,45 @@ interface AppShellProps {
 }
 
 export function AppShell({ user, onLogout, loggingOut = false, children }: AppShellProps) {
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [queueSheetOpen, setQueueSheetOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
-  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [queueItems, setQueueItems] = useState<OfflineQueueItem[]>([]);
+  const [authRequired, setAuthRequired] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const refreshCount = () => {
-      void getOfflineQueueAsync().then((items) => setPendingSyncCount(items.length));
+    const refreshQueue = () => {
+      void getOfflineQueueAsync().then((items) => setQueueItems(items));
     };
 
-    refreshCount();
-    void flushOfflineQueue().then(() => refreshCount());
+    refreshQueue();
+    void flushOfflineQueue().then((res) => {
+      setAuthRequired(res.authRequired);
+      refreshQueue();
+    });
 
     const onOnline = () => {
       setIsOnline(true);
-      void flushOfflineQueue().then(() => refreshCount());
+      void flushOfflineQueue().then((res) => {
+        setAuthRequired(res.authRequired);
+        refreshQueue();
+      });
     };
     const onOffline = () => setIsOnline(false);
 
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
-    window.addEventListener("dinachari:offline-queue-changed", refreshCount);
+    window.addEventListener("dinachari:offline-queue-changed", refreshQueue);
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
-      window.removeEventListener("dinachari:offline-queue-changed", refreshCount);
+      window.removeEventListener("dinachari:offline-queue-changed", refreshQueue);
     };
   }, []);
 
@@ -69,10 +83,18 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
     setSyncing(true);
     try {
       const res = await flushOfflineQueue();
-      setPendingSyncCount(res.remaining);
+      setAuthRequired(res.authRequired);
+      const items = await getOfflineQueueAsync();
+      setQueueItems(items);
     } finally {
       setSyncing(false);
     }
+  }
+
+  async function handleDiscardFailedItem(id: string) {
+    await removeOfflineItemAsync(id);
+    const items = await getOfflineQueueAsync();
+    setQueueItems(items);
   }
 
   useEffect(() => {
@@ -94,9 +116,19 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
   }, [menuOpen]);
 
   const showNav = NAV_ITEMS.length >= 2;
+  const pendingItems = queueItems.filter((i) => i.status !== "FAILED");
+  const failedItems = queueItems.filter((i) => i.status === "FAILED");
+  const totalQueueCount = queueItems.length;
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-[var(--radius-control)] focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Top header */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4">
@@ -196,33 +228,58 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
         )}
 
         {/* Main content */}
-        <main className="w-full flex-1 px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">
+        <main id="main-content" className="w-full flex-1 px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">
           <div className="mx-auto max-w-2xl">
-            {(!isOnline || pendingSyncCount > 0) && (
+            {(!isOnline || totalQueueCount > 0) && (
               <div
                 role="status"
-                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]"
+                className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-xs ${
+                  failedItems.length > 0 || authRequired
+                    ? "border-[var(--amber)]/40 bg-[var(--amber-soft)] text-[var(--amber-ink)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]"
+                }`}
               >
                 <div className="flex items-center gap-2">
-                  <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {failedItems.length > 0 || authRequired ? (
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
                   <span>
                     {!isOnline
                       ? "Offline — changes will sync when reconnected"
-                      : `${pendingSyncCount} pending change(s) waiting to sync`}
-                    {!isOnline && pendingSyncCount > 0 ? ` (${pendingSyncCount} queued)` : ""}
+                      : authRequired
+                        ? `Session expired — sign in again to sync ${pendingItems.length} queued change(s)`
+                        : failedItems.length > 0 && pendingItems.length === 0
+                          ? `${failedItems.length} queued change(s) could not sync`
+                          : `${pendingItems.length} pending change(s) waiting to sync${
+                              failedItems.length > 0 ? ` · ${failedItems.length} failed` : ""
+                            }`}
+                    {!isOnline && totalQueueCount > 0 ? ` (${totalQueueCount} queued)` : ""}
                   </span>
                 </div>
-                {isOnline && pendingSyncCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={syncing}
-                    onClick={() => void handleManualSync()}
-                    className="inline-flex items-center gap-1 font-medium text-[var(--accent-ink)] hover:underline disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
-                    {syncing ? "Syncing..." : "Sync now"}
-                  </button>
-                )}
+                <div className="flex items-center gap-3">
+                  {failedItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setQueueSheetOpen(true)}
+                      className="font-medium underline"
+                    >
+                      Review failed
+                    </button>
+                  )}
+                  {isOnline && pendingItems.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={() => void handleManualSync()}
+                      className="inline-flex items-center gap-1 font-medium text-[var(--accent-ink)] hover:underline disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
+                      {syncing ? "Syncing…" : "Sync now"}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
             {children}
@@ -230,12 +287,49 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
         </main>
       </div>
 
+      {/* Failed offline queue review sheet */}
+      <Sheet
+        open={queueSheetOpen}
+        onClose={() => setQueueSheetOpen(false)}
+        title="Unsynced offline changes"
+      >
+        <div className="space-y-3">
+          {failedItems.length === 0 ? (
+            <p className="text-sm text-[var(--text-secondary)]">No failed offline changes.</p>
+          ) : (
+            failedItems.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-start justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-3"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-[var(--text-primary)]">{item.label}</div>
+                  <div className="mt-0.5 text-xs text-[var(--danger)]">
+                    {item.lastError ?? "Could not sync this change."}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleDiscardFailedItem(item.id)}
+                  className="shrink-0 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)]"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </Sheet>
+
       {/* Mobile bottom tab bar — max 5 items; overflow goes into "More" sheet */}
       {showNav && (() => {
         const hasOverflow = NAV_ITEMS.length > 5;
         const primaryItems = hasOverflow ? NAV_ITEMS.slice(0, 4) : NAV_ITEMS;
         const overflowItems = hasOverflow ? NAV_ITEMS.slice(4) : [];
         const colCount = primaryItems.length + (hasOverflow ? 1 : 0);
+        const isOverflowActive = overflowItems.some((item) =>
+          location.pathname.startsWith(item.to)
+        );
 
         return (
           <>
@@ -269,7 +363,12 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
                     type="button"
                     onClick={() => setMoreOpen(true)}
                     aria-expanded={moreOpen}
-                    className="flex min-h-[56px] flex-col items-center justify-center gap-1 text-xs font-medium text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+                    aria-current={isOverflowActive ? "page" : undefined}
+                    className={`flex min-h-[56px] flex-col items-center justify-center gap-1 text-xs font-medium transition ${
+                      isOverflowActive
+                        ? "text-[var(--accent-ink)]"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
                   >
                     <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
                     <span>More</span>

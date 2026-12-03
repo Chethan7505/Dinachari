@@ -30,19 +30,12 @@ import {
   ProgressBar,
   Sheet,
   Skeleton,
-  Toast,
 } from "../components/ui";
 import {
   createSupplementIntake,
   deleteHabitLog,
   deleteHydration,
-  fetchDailyReview,
-  fetchDashboard,
-  fetchHealthSummary,
-  fetchInventory,
-  fetchMeals,
-  fetchSupplementsDashboard,
-  fetchWorkoutsDashboard,
+  fetchHomeSummary,
   logHabit,
   logHydration,
   setDailyReview,
@@ -52,12 +45,10 @@ import {
   type DailyReviewResponse,
   type DashboardResponse,
   type HealthSummaryResponse,
-  type InventoryItemRecord,
-  type MealsDayResponse,
-  type SupplementsDashboardResponse,
-  type WorkoutsDashboardResponse,
+  type HomeSummaryResponse,
 } from "../lib/api";
 import { formatQuantity, formatReadableDate } from "../lib/format";
+import { enqueueOfflineAction } from "../lib/offlineQueue";
 
 const HABIT_ICONS: Record<string, typeof Egg> = {
   egg: Egg,
@@ -96,12 +87,12 @@ export function HomePage({ user }: { user: AuthUser }) {
 
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [data, setData] = useState<DashboardResponse | null>(null);
-  const [mealsData, setMealsData] = useState<MealsDayResponse | null>(null);
+  const [mealsData, setMealsData] = useState<HomeSummaryResponse["mealsSummary"] | null>(null);
   const [healthSummary, setHealthSummary] = useState<HealthSummaryResponse | null>(null);
-  const [suppsDash, setSuppsDash] = useState<SupplementsDashboardResponse | null>(null);
-  const [workoutsDash, setWorkoutsDash] = useState<WorkoutsDashboardResponse | null>(null);
+  const [suppsDash, setSuppsDash] = useState<HomeSummaryResponse["supplementsSummary"] | null>(null);
+  const [workoutsDash, setWorkoutsDash] = useState<HomeSummaryResponse["workoutsSummary"] | null>(null);
   const [dailyReview, setDailyReviewState] = useState<DailyReviewResponse | null>(null);
-  const [pantryAlerts, setPantryAlerts] = useState<InventoryItemRecord[]>([]);
+  const [pantryAlerts, setPantryAlerts] = useState<HomeSummaryResponse["pantryAlerts"]>([]);
   const [togglingReview, setTogglingReview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -125,34 +116,26 @@ export function HomePage({ user }: { user: AuthUser }) {
     []
   );
 
-  const loadDashboard = useCallback(async (date?: string) => {
-    setLoading(true);
+  const loadDashboard = useCallback(async (date?: string, opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const [res, mealsRes, healthRes, suppsRes, workoutsRes, reviewRes, invRes] = await Promise.all([
-        fetchDashboard(date),
-        fetchMeals(date).catch(() => null),
-        fetchHealthSummary(date).catch(() => null),
-        fetchSupplementsDashboard(date).catch(() => null),
-        fetchWorkoutsDashboard(date).catch(() => null),
-        fetchDailyReview(date).catch(() => null),
-        fetchInventory().catch(() => null),
-      ]);
-      setData(res);
-      setMealsData(mealsRes);
-      setHealthSummary(healthRes);
-      setSuppsDash(suppsRes);
-      setWorkoutsDash(workoutsRes);
-      setDailyReviewState(reviewRes);
-      setPantryAlerts(
-        (invRes?.items ?? []).filter(
-          (it) => it.alerts.lowStock || it.alerts.expiringSoon || it.alerts.expired
-        )
-      );
+      const summary = await fetchHomeSummary(date);
+      setData(summary.dashboard);
+      setMealsData(summary.mealsSummary);
+      setHealthSummary(summary.healthSummary);
+      setSuppsDash(summary.supplementsSummary);
+      setWorkoutsDash(summary.workoutsSummary);
+      setDailyReviewState(summary.dailyReview);
+      setPantryAlerts(summary.pantryAlerts);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your dashboard");
     } finally {
-      setLoading(false);
+      if (!opts?.silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -186,20 +169,40 @@ export function HomePage({ user }: { user: AuthUser }) {
       };
     });
 
+    const payload = {
+      quantity: 1,
+      alternativeKey,
+      date: data.date,
+      clientRequestId,
+    };
+
     try {
-      const { log } = await logHabit(habit.key, {
-        quantity: 1,
-        alternativeKey,
-        date: data.date,
-        clientRequestId,
-      });
-      await loadDashboard(data.date);
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await enqueueOfflineAction(
+          `/api/habits/${encodeURIComponent(habit.key)}/log`,
+          payload,
+          `Log ${habit.label}`
+        );
+        showToast(`Saved ${habit.label} offline — will sync when online`);
+        return;
+      }
+      const { log } = await logHabit(habit.key, payload);
+      await loadDashboard(data.date, { silent: true });
       showToast(`Logged ${habit.label}`, "neutral", async () => {
         await deleteHabitLog(log.id);
-        await loadDashboard(data.date);
+        await loadDashboard(data.date, { silent: true });
       });
     } catch (err) {
-      await loadDashboard(data.date);
+      if (err instanceof TypeError) {
+        await enqueueOfflineAction(
+          `/api/habits/${encodeURIComponent(habit.key)}/log`,
+          payload,
+          `Log ${habit.label}`
+        );
+        showToast(`Saved ${habit.label} offline — will sync when online`);
+        return;
+      }
+      await loadDashboard(data.date, { silent: true });
       showToast(
         err instanceof Error ? err.message : "Could not log habit",
         "danger"
@@ -213,7 +216,7 @@ export function HomePage({ user }: { user: AuthUser }) {
       const latest = habit.logs[0]!;
       try {
         await deleteHabitLog(latest.id);
-        await loadDashboard(data?.date);
+        await loadDashboard(data?.date, { silent: true });
         showToast(`Undid ${habit.label}`);
       } catch (err) {
         showToast(err instanceof Error ? err.message : "Could not undo", "danger");
@@ -246,12 +249,23 @@ export function HomePage({ user }: { user: AuthUser }) {
         : prev
     );
 
+    const payload = { amountMl, date: data.date, clientRequestId };
     try {
-      await logHydration({ amountMl, date: data.date, clientRequestId });
-      await loadDashboard(data.date);
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await enqueueOfflineAction("/api/hydration", payload, `Add ${amountMl} ml water`);
+        showToast(`Saved ${amountMl} ml offline — will sync when online`);
+        return;
+      }
+      await logHydration(payload);
+      await loadDashboard(data.date, { silent: true });
       showToast(`Added ${amountMl} ml water`);
     } catch (err) {
-      await loadDashboard(data.date);
+      if (err instanceof TypeError) {
+        await enqueueOfflineAction("/api/hydration", payload, `Add ${amountMl} ml water`);
+        showToast(`Saved ${amountMl} ml offline — will sync when online`);
+        return;
+      }
+      await loadDashboard(data.date, { silent: true });
       showToast(err instanceof Error ? err.message : "Could not add water", "danger");
     }
   }
@@ -261,7 +275,7 @@ export function HomePage({ user }: { user: AuthUser }) {
     const latest = data.hydration.entries[0]!;
     try {
       await deleteHydration(latest.id);
-      await loadDashboard(data.date);
+      await loadDashboard(data.date, { silent: true });
       showToast(`Removed ${latest.amountMl} ml`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not undo water", "danger");
@@ -286,19 +300,39 @@ export function HomePage({ user }: { user: AuthUser }) {
         : prev
     );
 
+    const payload = {
+      quantity: 1,
+      date: data.date,
+      clientRequestId,
+    };
+
     try {
-      const { log } = await logHabit(key, {
-        quantity: 1,
-        date: data.date,
-        clientRequestId,
-      });
-      await loadDashboard(data.date);
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await enqueueOfflineAction(
+          `/api/habits/${encodeURIComponent(key)}/log`,
+          payload,
+          `Log ${label}`
+        );
+        showToast(`Saved ${label} offline — will sync when online`);
+        return;
+      }
+      const { log } = await logHabit(key, payload);
+      await loadDashboard(data.date, { silent: true });
       showToast(`Logged ${label}`, "neutral", async () => {
         await deleteHabitLog(log.id);
-        await loadDashboard(data.date);
+        await loadDashboard(data.date, { silent: true });
       });
     } catch (err) {
-      await loadDashboard(data.date);
+      if (err instanceof TypeError) {
+        await enqueueOfflineAction(
+          `/api/habits/${encodeURIComponent(key)}/log`,
+          payload,
+          `Log ${label}`
+        );
+        showToast(`Saved ${label} offline — will sync when online`);
+        return;
+      }
+      await loadDashboard(data.date, { silent: true });
       showToast(err instanceof Error ? err.message : "Could not log weekly habit", "danger");
     }
   }
@@ -404,7 +438,13 @@ export function HomePage({ user }: { user: AuthUser }) {
                     onClick={() => {
                       setTogglingReview(true);
                       void setDailyReview(false, data.date)
-                        .then(() => loadDashboard(data.date))
+                        .then(() => loadDashboard(data.date, { silent: true }))
+                        .catch((err) =>
+                          showToast(
+                            err instanceof Error ? err.message : "Could not update review",
+                            "danger"
+                          )
+                        )
                         .finally(() => setTogglingReview(false));
                     }}
                   >
@@ -425,7 +465,13 @@ export function HomePage({ user }: { user: AuthUser }) {
                     onClick={() => {
                       setTogglingReview(true);
                       void setDailyReview(true, data.date)
-                        .then(() => loadDashboard(data.date))
+                        .then(() => loadDashboard(data.date, { silent: true }))
+                        .catch((err) =>
+                          showToast(
+                            err instanceof Error ? err.message : "Could not update review",
+                            "danger"
+                          )
+                        )
                         .finally(() => setTogglingReview(false));
                     }}
                   >
@@ -649,7 +695,14 @@ export function HomePage({ user }: { user: AuthUser }) {
                             date: data.date,
                             status: "TAKEN",
                             clientRequestId: crypto.randomUUID(),
-                          }).then(() => loadDashboard(data.date))
+                          })
+                            .then(() => loadDashboard(data.date, { silent: true }))
+                            .catch((err) =>
+                              showToast(
+                                err instanceof Error ? err.message : "Could not log supplement",
+                                "danger"
+                              )
+                            )
                         }
                       >
                         Take
@@ -971,19 +1024,22 @@ export function HomePage({ user }: { user: AuthUser }) {
         open={mealSheetOpen}
         onClose={() => setMealSheetOpen(false)}
         date={data.date}
-        onSaved={() => void loadDashboard(data.date)}
+        onSaved={() => void loadDashboard(data.date, { silent: true })}
       />
 
       <LogWorkoutSheet
         open={workoutSheetOpen}
         onClose={() => setWorkoutSheetOpen(false)}
         date={data.date}
-        onSaved={() => void loadDashboard(data.date)}
+        onSaved={() => void loadDashboard(data.date, { silent: true })}
       />
 
       {/* Undo Toast */}
       {toast && (
-        <div className="fixed bottom-20 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium shadow-lg sm:bottom-6">
+        <div
+          role="status"
+          className="fixed bottom-20 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium shadow-lg sm:bottom-6"
+        >
           <span
             className={
               toast.tone === "danger" ? "text-[var(--danger)]" : "text-[var(--text-primary)]"
@@ -1006,8 +1062,6 @@ export function HomePage({ user }: { user: AuthUser }) {
           )}
         </div>
       )}
-      {/* Keep Toast import tree-shaken cleanly if unused directly */}
-      {false && <Toast message="" />}
     </div>
   );
 }

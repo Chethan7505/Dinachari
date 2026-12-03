@@ -161,3 +161,28 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 - **IndexedDB offline outbox:** `web/src/lib/offlineQueue.ts` uses native `indexedDB` (`dinachari_offline_v1`) with automatic migration/fallback to `localStorage` and deduplicates by `(endpoint, clientRequestId)`. `AppShell.tsx` surfaces a non-intrusive offline/pending-sync banner with auto-flush on `online` and manual `"Sync now"`.
 - **Full data export & cascade-safe account deletion:** `GET /api/account/export` exports all user-owned tables inside `withUserDb` (excluding `Session.tokenHash`). `DELETE /api/account` requires `{ confirmText: "DELETE" }`, clears `Meal` / `MealTemplate` / `WorkoutSession` / `WorkoutTemplate` before deleting `User` so `Restrict` FKs on `Food`/`Exercise` never block cascade deletion, and clears auth cookies.
 - **Security headers & deployment:** `api/src/app.ts` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`. `GET /api/health` reports `{ ok: true, db: "connected" | "error" }`. `vercel.json` sets `Cache-Control: no-cache, no-store, must-revalidate` on `/sw.js`. See `docs/DEPLOYMENT.md`.
+
+## Batch 1 — Findings Resolution, Profile Editing & Mobile/Offline Hardening
+
+- **Zero new dependencies (₹0 forever):** All Batch 1 fixes and enhancements (including Proposals **P01**, **P02**, and **P24**) use existing dependencies and standard Web/Node APIs only—no paid services, external APIs, or added npm packages.
+- **Database & transaction safety:**
+  - `PUT /api/meals/:id` checks for existing `HabitLog` entries before inserting rather than catching `P2002` inside a PostgreSQL transaction (preventing PG `25P02` aborted transaction errors).
+  - `DELETE /api/foods/:id` performs a soft delete (`isActive = false`) so historical meals referencing a custom food are preserved.
+  - Idempotent writes (`POST /api/meals`, `/api/expenses`, `/api/weight`, `/api/sleep`, `/api/outdoor`, `/api/workouts`, `/api/supplement-intakes`, `/api/activity`) return `409 Conflict` if a matching `clientRequestId` belongs to a soft-deleted record instead of silently resurrecting or returning a deleted row.
+  - `POST /api/notifications/subscriptions` validates relative same-origin `targetRoute` strings and maps cross-account endpoint collisions (`P2002`) to `409 ENDPOINT_CONFLICT`.
+- **Single-transaction Home batching & Profile management (`P01`, `P02`):**
+  - Added `GET /api/home-summary?date=YYYY-MM-DD` to load dashboard habits/hydration, meals summary, daily review status, due supplements, and pantry alerts inside one RLS-scoped `withUserDb` transaction (cutting Home screen round-trips from 5 to 1).
+  - Added `GET /api/profile` and `PATCH /api/profile` (CSRF + auth + RLS protected) so users can edit name, body height, activity level, goal direction, diet, allergies, monthly budget, and PG/hostel setup in Settings, with optional target recalculation that preserves any `USER_SET` nutrition targets.
+  - Onboarding now seeds initial `WeightEntry` (and optional `BodyMeasurement`) rows and persists `displayName`.
+- **Domain accuracy:**
+  - Inventory expiry alerts use FIFO lot consumption (`extractActiveExpiryDates`) so already-consumed old lots do not trigger false "Expired" badges, and meal-to-inventory auto-deduction (`convertMealAmountToInventoryUnit`) supports `kg`↔`g`, `L`↔`ml`, and food serving matches.
+  - Habit aggregation (`aggregateHabitQuantitiesByDate`) reconciles `SYSTEM`, `MEAL`, and `MANUAL` logs without double-counting, aligns `fruits` (`>= 2`) and `DAILY`-only completion counts across dashboard and analytics, and narrows `leafy_greens` matching to actual leafy greens.
+  - Analytics restricts workout counts to `COMPLETED` sessions, filters targets by `effectiveFrom <= endDate`, and surfaces wearable/manual daily activity metrics.
+  - Reminders enforce scheduled time windows (`isReminderDueAtTime`), defer quiet-hours triggers for up to 3 attempts, and reject non-relative routes.
+  - Wearable CSV parsing supports RFC-4180 quoted cells and rejects future dates; supplement ad-hoc intakes match scheduled doses 1-to-1.
+- **PWA, Offline Queue & Mobile UX (`P24`):**
+  - Fixed offline queue endpoints, preserved items on `401`/`403` (`authRequired`) and `5xx`, flagged permanent `4xx` failures (`status: "FAILED"` with `lastError`) for user review/dismissal in `AppShell`, and added cache-first `/assets/*` caching plus same-origin notification URL validation in `web/src/sw.ts`.
+  - Code-split all `recharts` visualizations behind `React.lazy` wrappers with dark-theme tooltip styles.
+  - Added `ConfirmSheet` across destructive actions, `todayIsoLocal()` to prevent UTC date-shift bugs, `aria-describedby` / `aria-labelledby` accessibility wiring, skip-to-main navigation, and full edit sheets for stock, grocery, and expense items in Pantry.
+  - Expanded live PostgreSQL RLS tests (`api/tests/rls.live.test.ts`) to cover every user-owned parent and child table.
+

@@ -65,6 +65,21 @@ describe("AI Food domain logic", () => {
 
     expect(matched[2]?.matchStatus).toBe("UNMATCHED");
     expect(matched[2]?.matchedFoodId).toBeNull();
+
+    const liquidMatched = matchAiItemsToFoods(
+      [{ name: "Toned Milk", quantity: 250, unit: "ml", confidence: "HIGH" }],
+      [
+        {
+          id: "f-milk",
+          name: "Toned Milk",
+          aliases: ["milk"],
+          basis: "ML",
+          servings: [],
+        },
+      ]
+    );
+    expect(liquidMatched[0]?.matchStatus).toBe("MATCHED");
+    expect(liquidMatched[0]?.suggestedUnit).toBe("ml");
   });
 
   it("computes daily AI quota accurately", () => {

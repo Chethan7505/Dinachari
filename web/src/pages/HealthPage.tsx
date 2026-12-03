@@ -1,30 +1,25 @@
 import { Activity, Moon, Play, Plus, Scale, Smile, Square, Sun, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ActivityTabPanel } from "../components/ActivityTabPanel";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import {
   Badge,
   Button,
   Card,
   Chip,
+  ConfirmSheet,
   EmptyState,
   NumberField,
-  SelectField,
   Skeleton,
   TextField,
 } from "../components/ui";
+
+const LazyWeightTrendChart = lazy(() =>
+  import("../components/charts/HealthCharts").then((m) => ({ default: m.WeightTrendChart }))
+);
+const LazySleepDurationChart = lazy(() =>
+  import("../components/charts/HealthCharts").then((m) => ({ default: m.SleepDurationChart }))
+);
 import {
   CHECKIN_APPETITE_LABELS,
   CHECKIN_ENERGY_LABELS,
@@ -119,12 +114,34 @@ export function HealthPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get("tab") as HealthTab) || "body";
   const [tab, setTab] = useState<HealthTab>(
-    ["body", "sleep", "outdoor", "checkin"].includes(initialTab) ? initialTab : "body"
+    ["body", "sleep", "outdoor", "checkin", "activity"].includes(initialTab) ? initialTab : "body"
   );
+
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    description: string;
+    action: () => Promise<void>;
+  } | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   function selectTab(next: HealthTab) {
     setTab(next);
     setSearchParams({ tab: next }, { replace: true });
+  }
+
+  async function handleConfirmDelete() {
+    if (!pendingDelete) return;
+    setDeletingItem(true);
+    setDeleteError(null);
+    try {
+      await pendingDelete.action();
+      setPendingDelete(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete entry");
+    } finally {
+      setDeletingItem(false);
+    }
   }
 
   // ── Body state ──
@@ -466,12 +483,16 @@ export function HealthPage() {
 
   const sleepChartData = useMemo(() => {
     if (!sleepData) return [];
-    return [...sleepData.entries]
-      .slice(0, 14)
-      .reverse()
-      .map((e) => ({
-        date: e.logDate.slice(5),
-        hours: Number((e.durationMinutes / 60).toFixed(2)),
+    const totalsByDate = new Map<string, number>();
+    for (const e of sleepData.entries) {
+      totalsByDate.set(e.logDate, (totalsByDate.get(e.logDate) ?? 0) + e.durationMinutes);
+    }
+    return Array.from(totalsByDate.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-14)
+      .map(([logDate, totalMinutes]) => ({
+        date: logDate.slice(5),
+        hours: Number((totalMinutes / 60).toFixed(2)),
       }));
   }, [sleepData]);
 
@@ -654,26 +675,12 @@ export function HealthPage() {
                         description="Log your first weight above to see readings and weekly averages."
                       />
                     ) : (
-                      <div className="h-64 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <ComposedChart data={weightChartData} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                            <XAxis dataKey="date" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
-                            <YAxis domain={["auto", "auto"]} unit=" kg" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
-                            <Tooltip />
-                            {weightData.targetWeightKg !== null && (
-                              <ReferenceLine
-                                y={weightData.targetWeightKg}
-                                stroke="var(--amber)"
-                                strokeDasharray="4 4"
-                                label={{ value: "Target", position: "right", fill: "var(--amber-ink)", fontSize: 11 }}
-                              />
-                            )}
-                            <Line type="monotone" dataKey="weightKg" name="Reading (kg)" stroke="var(--text-muted)" dot={{ r: 3 }} strokeWidth={1.5} />
-                            <Line type="monotone" dataKey="weeklyAvgKg" name="Weekly avg (kg)" stroke="var(--accent)" dot={false} strokeWidth={2.5} />
-                          </ComposedChart>
-                        </ResponsiveContainer>
-                      </div>
+                      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+                        <LazyWeightTrendChart
+                          data={weightChartData}
+                          targetWeightKg={weightData.targetWeightKg}
+                        />
+                      </Suspense>
                     )}
                   </Card>
 
@@ -691,7 +698,17 @@ export function HealthPage() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => void deleteWeight(e.id).then(loadBody)}
+                              onClick={() => {
+                                setDeleteError(null);
+                                setPendingDelete({
+                                  title: "Delete weight reading?",
+                                  description: `Remove ${e.weightKg} kg logged on ${e.logDate}?`,
+                                  action: async () => {
+                                    await deleteWeight(e.id);
+                                    await loadBody();
+                                  },
+                                });
+                              }}
                               aria-label={`Delete weight entry ${e.weightKg} kg`}
                               className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                             >
@@ -722,7 +739,17 @@ export function HealthPage() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => void deleteMeasurement(m.id).then(loadBody)}
+                              onClick={() => {
+                                setDeleteError(null);
+                                setPendingDelete({
+                                  title: "Delete body measurement?",
+                                  description: `Remove measurements logged on ${m.logDate}?`,
+                                  action: async () => {
+                                    await deleteMeasurement(m.id);
+                                    await loadBody();
+                                  },
+                                });
+                              }}
                               aria-label="Delete measurement"
                               className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
                             >
@@ -898,24 +925,12 @@ export function HealthPage() {
                         description="Log your sleep above to see duration trends."
                       />
                     ) : (
-                      <div className="h-56 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={sleepChartData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                            <XAxis dataKey="date" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
-                            <YAxis unit=" h" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
-                            <Tooltip />
-                            {sleepData.sleepTargetMinutes !== null && (
-                              <ReferenceLine
-                                y={Number((sleepData.sleepTargetMinutes / 60).toFixed(2))}
-                                stroke="var(--amber)"
-                                strokeDasharray="4 4"
-                              />
-                            )}
-                            <Bar dataKey="hours" name="Sleep (hrs)" fill="var(--accent)" radius={[6, 6, 0, 0]} />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      </div>
+                      <Suspense fallback={<Skeleton className="h-56 w-full" />}>
+                        <LazySleepDurationChart
+                          data={sleepChartData}
+                          sleepTargetMinutes={sleepData.sleepTargetMinutes}
+                        />
+                      </Suspense>
                     )}
                   </Card>
 
@@ -936,7 +951,17 @@ export function HealthPage() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => void deleteSleep(e.id).then(loadSleep)}
+                              onClick={() => {
+                                setDeleteError(null);
+                                setPendingDelete({
+                                  title: "Delete sleep entry?",
+                                  description: `Remove ${formatDurationMinutes(e.durationMinutes)} logged on ${e.logDate}?`,
+                                  action: async () => {
+                                    await deleteSleep(e.id);
+                                    await loadSleep();
+                                  },
+                                });
+                              }}
                               aria-label={`Delete sleep entry on ${e.logDate}`}
                               className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                             >
@@ -1048,7 +1073,17 @@ export function HealthPage() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => void deleteOutdoor(e.id).then(loadOutdoor)}
+                              onClick={() => {
+                                setDeleteError(null);
+                                setPendingDelete({
+                                  title: "Delete outdoor session?",
+                                  description: `Remove ${e.minutes} min logged on ${e.logDate}?`,
+                                  action: async () => {
+                                    await deleteOutdoor(e.id);
+                                    await loadOutdoor();
+                                  },
+                                });
+                              }}
                               aria-label={`Delete ${e.minutes} min outdoor entry`}
                               className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                             >
@@ -1130,6 +1165,19 @@ export function HealthPage() {
       )}
 
       {tab === "activity" && <ActivityTabPanel />}
+
+      <ConfirmSheet
+        open={Boolean(pendingDelete)}
+        onClose={() => {
+          setPendingDelete(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmDelete()}
+        title={pendingDelete?.title ?? "Delete entry?"}
+        description={pendingDelete?.description ?? ""}
+        busy={deletingItem}
+        error={deleteError}
+      />
     </div>
   );
 }

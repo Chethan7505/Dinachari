@@ -32,16 +32,63 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Immutable hashed assets: cache-first for fast mobile loads on 6 GB Android
+  if (url.origin === self.location.origin && url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.match(event.request).then(
+        (cached) =>
+          cached ??
+          fetch(event.request).then((networkRes) => {
+            if (networkRes.ok) {
+              const copy = networkRes.clone();
+              void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+            }
+            return networkRes;
+          })
+      )
+    );
+    return;
+  }
+
   event.respondWith(
-    fetch(event.request).catch(() =>
-      caches
-        .match(event.request)
-        .then((cached) => cached ?? (caches.match("/index.html") as Promise<Response>))
-    )
+    fetch(event.request).catch(async () => {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      if (event.request.mode === "navigate") {
+        const indexCached = await caches.match("/index.html");
+        if (indexCached) return indexCached;
+      }
+      return new Response("Offline", {
+        status: 503,
+        statusText: "Service Unavailable",
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    })
   );
 });
 
 // ─── Web Push & Notification Interactions ────────────────────────────────────
+
+function buildSafeSameOriginRoute(rawRoute: string | undefined, addHighlight: boolean): string {
+  const fallback = new URL("/app", self.location.origin);
+  if (addHighlight) fallback.searchParams.set("highlight", "checklist");
+
+  if (!rawRoute || !rawRoute.startsWith("/") || rawRoute.startsWith("//") || rawRoute.includes("://")) {
+    return fallback.href;
+  }
+  try {
+    const resolved = new URL(rawRoute, self.location.origin);
+    if (resolved.origin !== self.location.origin) {
+      return fallback.href;
+    }
+    if (addHighlight && !resolved.searchParams.has("highlight")) {
+      resolved.searchParams.set("highlight", "checklist");
+    }
+    return resolved.href;
+  } catch {
+    return fallback.href;
+  }
+}
 
 self.addEventListener("push", (event) => {
   let payload: {
@@ -66,7 +113,8 @@ self.addEventListener("push", (event) => {
   const body =
     payload.body ||
     "Before you wrap up your day, update your meals, nutrition, water, sleep and activity records.";
-  const targetRoute = payload.targetRoute || "/app";
+  const safeTargetUrl = buildSafeSameOriginRoute(payload.targetRoute || "/app", true);
+  const safeUrlObj = new URL(safeTargetUrl);
 
   const options: NotificationOptions & {
     actions?: Array<{ action: string; title: string }>;
@@ -76,7 +124,7 @@ self.addEventListener("push", (event) => {
     badge: "/icon-192.png",
     tag: `dinachari-${payload.type || "reminder"}-${payload.logDate || "today"}`,
     data: {
-      targetRoute: `${targetRoute}?highlight=checklist`,
+      targetRoute: `${safeUrlObj.pathname}${safeUrlObj.search}`,
       logDate: payload.logDate,
       reminderId: payload.reminderId,
       notificationId: payload.notificationId,
@@ -92,8 +140,7 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
   const rawData = (event.notification.data ?? {}) as { targetRoute?: string };
-  const targetPath = rawData.targetRoute || "/app?highlight=checklist";
-  const targetUrl = new URL(targetPath, self.location.origin).href;
+  const targetUrl = buildSafeSameOriginRoute(rawData.targetRoute, true);
 
   event.waitUntil(
     self.clients

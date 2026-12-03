@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Chip,
+  ConfirmSheet,
   EmptyState,
   NumberField,
   SelectField,
@@ -71,6 +72,9 @@ export function FoodsPage() {
   const [servingAmountInput, setServingAmountInput] = useState("100");
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteFood, setConfirmDeleteFood] = useState<FoodDetail | null>(null);
+  const [deletingFood, setDeletingFood] = useState(false);
+  const [deleteFoodError, setDeleteFoodError] = useState<string | null>(null);
 
   const loadFoods = useCallback(async () => {
     setLoading(true);
@@ -217,13 +221,19 @@ export function FoodsPage() {
     }
   }
 
-  async function handleDeleteCustomFood(id: string) {
+  async function handleConfirmDeleteFood() {
+    if (!confirmDeleteFood) return;
+    setDeletingFood(true);
+    setDeleteFoodError(null);
     try {
-      await deleteCustomFood(id);
+      await deleteCustomFood(confirmDeleteFood.id);
+      setConfirmDeleteFood(null);
       setSelectedFood(null);
       await loadFoods();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete custom food");
+      setDeleteFoodError(err instanceof Error ? err.message : "Could not delete custom food");
+    } finally {
+      setDeletingFood(false);
     }
   }
 
@@ -412,7 +422,12 @@ export function FoodsPage() {
                   <Button
                     variant="danger"
                     size="sm"
-                    onClick={() => void handleDeleteCustomFood(selectedFood.id)}
+                    onClick={() => {
+                      const target = selectedFood;
+                      setSelectedFood(null);
+                      setDeleteFoodError(null);
+                      setConfirmDeleteFood(target);
+                    }}
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Delete
@@ -558,6 +573,19 @@ export function FoodsPage() {
           </div>
         </form>
       </Sheet>
+
+      <ConfirmSheet
+        open={Boolean(confirmDeleteFood)}
+        onClose={() => {
+          if (!deletingFood) setConfirmDeleteFood(null);
+        }}
+        title="Delete custom food?"
+        description={`Delete "${confirmDeleteFood?.name ?? ""}" from your food library? Past meals using it will remain intact.`}
+        confirmLabel="Delete food"
+        busy={deletingFood}
+        error={deleteFoodError}
+        onConfirm={() => void handleConfirmDeleteFood()}
+      />
     </div>
   );
 }

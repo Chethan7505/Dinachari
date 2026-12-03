@@ -3,8 +3,10 @@ import { summarizeMonthlyExpenses } from "../src/domain/expenses.js";
 import {
   classifyStockAlerts,
   computeCurrentStock,
+  extractActiveExpiryDates,
   predictDepletion,
 } from "../src/domain/inventory.js";
+import { convertMealAmountToInventoryUnit } from "../src/lib/inventoryDeduction.js";
 
 describe("inventory & expenses domain", () => {
   it("derives current stock from append-only ledger entries and clamps display at 0", () => {
@@ -83,5 +85,27 @@ describe("inventory & expenses domain", () => {
     expect(summary.budgetUsedPct).toBe(63);
     expect(summary.byCategory[0]?.category).toBe("GROCERIES");
     expect(summary.byCategory[0]?.amountInr).toBe(1700);
+  });
+
+  it("extracts active expiry dates via FIFO so consumed old lots do not trigger false expired alerts", () => {
+    const active = extractActiveExpiryDates([
+      { entryType: "PURCHASE", quantityDelta: 500, logDate: "2026-11-01", expiryDate: "2026-11-10" },
+      { entryType: "CONSUMPTION", quantityDelta: -500, logDate: "2026-11-08" },
+      { entryType: "PURCHASE", quantityDelta: 500, logDate: "2026-11-20", expiryDate: "2026-12-05" },
+    ]);
+    expect(active).toEqual(["2026-12-05"]);
+
+    const alerts = classifyStockAlerts({ lowStockThreshold: 100 }, 500, active, "2026-11-27");
+    expect(alerts.expired).toBe(false);
+    expect(alerts.nearestExpiryDate).toBe("2026-12-05");
+  });
+
+  it("converts meal basis amounts to metric and serving-based inventory units", () => {
+    expect(convertMealAmountToInventoryUnit(250, "G", "kg")).toBe(0.25);
+    expect(convertMealAmountToInventoryUnit(500, "ML", "L")).toBe(0.5);
+    expect(
+      convertMealAmountToInventoryUnit(100, "G", "pcs", [{ label: "1 large egg", amountInBasis: 50 }])
+    ).toBe(2);
+    expect(convertMealAmountToInventoryUnit(200, "G", "L")).toBeNull();
   });
 });

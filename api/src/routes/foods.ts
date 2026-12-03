@@ -398,7 +398,10 @@ export function createFoodsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
             throw new AppError(404, "FOOD_NOT_FOUND", "Food not found");
           }
 
-          await tx.food.delete({ where: { id: existing.id } });
+          await tx.food.update({
+            where: { id: existing.id },
+            data: { isActive: false },
+          });
         },
         db
       );

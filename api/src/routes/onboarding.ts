@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { withUserDb } from "../db.js";
+import { getLocalDateString, parseDateStringToUtcDate } from "../domain/habits.js";
 import {
   bmiCategory,
   calcAge,
@@ -19,6 +20,7 @@ import { ensureDefaultHabits } from "./dashboard.js";
 import { PROFILE_SELECT } from "./profile.js";
 
 const onboardingBodySchema = z.object({
+  displayName: z.string().trim().min(1).max(80).optional(),
   dateOfBirth: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "dateOfBirth must be YYYY-MM-DD"),
@@ -90,7 +92,7 @@ export function createOnboardingRouter(deps: { env: AppEnv; db: PrismaClient }):
       const data = parsed.data;
       const dob = parseUtcDateOnly(data.dateOfBirth);
       const now = new Date();
-      const ageYears = calcAge(dob, now);
+      const ageYears = calcAge(dob, now, data.timezone);
       if (ageYears < 5 || ageYears > 120) {
         throw new AppError(
           400,
@@ -155,6 +157,13 @@ export function createOnboardingRouter(deps: { env: AppEnv; db: PrismaClient }):
             onboardingCompletedAt: completedAt,
           };
 
+          if (data.displayName && typeof tx.user?.update === "function") {
+            await tx.user.update({
+              where: { id: auth.user.id },
+              data: { name: data.displayName },
+            });
+          }
+
           const profile = await tx.userProfile.upsert({
             where: { userId: auth.user.id },
             update: profileData,
@@ -182,6 +191,56 @@ export function createOnboardingRouter(deps: { env: AppEnv; db: PrismaClient }):
                 source: "MANUAL",
               },
             });
+
+            // Also seed initial WeightEntry & BodyMeasurement so Health → Body starts populated
+            const localToday = parseDateStringToUtcDate(getLocalDateString(now, data.timezone));
+            if (typeof tx.weightEntry?.create === "function") {
+              const existingWeight = await tx.weightEntry.findUnique({
+                where: {
+                  userId_clientRequestId: {
+                    userId: auth.user.id,
+                    clientRequestId: "onboarding:initial-weight",
+                  },
+                },
+              });
+              if (!existingWeight) {
+                await tx.weightEntry.create({
+                  data: {
+                    userId: auth.user.id,
+                    measuredAt: now,
+                    logDate: localToday,
+                    weightKg: Number(data.weightKg.toFixed(2)),
+                    notes: "Initial onboarding weight",
+                    source: "MANUAL",
+                    clientRequestId: "onboarding:initial-weight",
+                  },
+                });
+              }
+            }
+
+            if (data.waistCm != null && typeof tx.bodyMeasurement?.create === "function") {
+              const existingMeas = await tx.bodyMeasurement.findUnique({
+                where: {
+                  userId_clientRequestId: {
+                    userId: auth.user.id,
+                    clientRequestId: "onboarding:initial-measurement",
+                  },
+                },
+              });
+              if (!existingMeas) {
+                await tx.bodyMeasurement.create({
+                  data: {
+                    userId: auth.user.id,
+                    measuredAt: now,
+                    logDate: localToday,
+                    waistCm: data.waistCm,
+                    notes: "Initial onboarding measurement",
+                    source: "MANUAL",
+                    clientRequestId: "onboarding:initial-measurement",
+                  },
+                });
+              }
+            }
 
             for (const item of startingTargets.targets) {
               await tx.nutritionTarget.create({

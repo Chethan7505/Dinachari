@@ -83,7 +83,10 @@ export function getEnv(): AppEnv {
     if (parsed.success) {
       cachedEnv = parsed.data;
     } else {
-      const port = process.env.PORT || process.env.API_PORT || "3000";
+      const port =
+        process.env.API_PORT ||
+        (process.env.NODE_ENV === "production" ? process.env.PORT : undefined) ||
+        "3000";
       const fallbackEnv: Record<string, string | undefined> = {
         NODE_ENV: process.env.NODE_ENV || "development",
         API_PORT: port,

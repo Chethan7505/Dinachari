@@ -69,6 +69,32 @@ describe("supplements domain", () => {
     expect(statuses[1]?.status).toBe("PENDING");
   });
 
+  it("matches ad-hoc intakes 1-to-1 when a supplement has multiple schedules in a day", () => {
+    const eveningMulti: ScheduleInput = {
+      ...DAILY_MULTI,
+      id: "sc-1-eve",
+      scheduledTime: "20:00",
+    };
+    const statuses = resolveScheduleStatusesForDate(
+      [DAILY_MULTI, eveningMulti],
+      [
+        {
+          id: "in-adhoc-1",
+          supplementId: "sup-1",
+          scheduleId: null,
+          quantity: 1,
+          unit: "tablet",
+          logDate: "2026-11-27",
+          status: "TAKEN",
+        },
+      ],
+      "2026-11-27"
+    );
+
+    expect(statuses[0]?.status).toBe("TAKEN");
+    expect(statuses[1]?.status).toBe("PENDING");
+  });
+
   it("excludes skipped doses from taken count in weekly consistency", () => {
     const consistency = computeSupplementConsistency(
       [DAILY_MULTI],

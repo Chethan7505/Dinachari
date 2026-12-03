@@ -18,14 +18,14 @@ import {
   validateEditableDate,
   validateViewDate,
 } from "../domain/habits.js";
-import { computeWeightRollingAverage } from "../domain/health.js";
+import { computeWeightStats } from "../domain/health.js";
 import {
   classifyStockAlerts,
   computeCurrentStock,
   extractActiveExpiryDates,
 } from "../domain/inventory.js";
-import { computeDayNutritionSummary } from "../domain/meals.js";
-import { buildSupplementChecklistForDate } from "../domain/supplements.js";
+import { computeDayNutritionSummary, computeProteinGap } from "../domain/meals.js";
+import { resolveScheduleStatusesForDate } from "../domain/supplements.js";
 import type { AppEnv } from "../env.js";
 import { AppError } from "../lib/errors.js";
 import { createRequireAuth } from "../middleware/auth.js";
@@ -91,11 +91,16 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
   async function getUserToday(tx: Prisma.TransactionClient, userId: string) {
     const profile = await tx.userProfile.findUnique({
       where: { userId },
-      select: { timezone: true },
+      select: { timezone: true, dietType: true, foodsAvoided: true },
     });
     const timezone = profile?.timezone || DEFAULT_TIMEZONE;
     const today = getLocalDateString(new Date(), timezone);
-    return { timezone, today };
+    return {
+      timezone,
+      today,
+      dietType: profile?.dietType ?? null,
+      foodsAvoided: profile?.foodsAvoided ?? [],
+    };
   }
 
   router.get("/dashboard", requireAuth, async (req, res, next) => {
@@ -281,7 +286,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
       const payload = await withUserDb(
         userId,
         async (tx) => {
-          const { timezone, today } = await getUserToday(tx, userId);
+          const { timezone, today, dietType, foodsAvoided } = await getUserToday(tx, userId);
           const validated = validateViewDate(requestedDate, today);
           if (!validated.ok) {
             throw new AppError(400, validated.code, validated.message);
@@ -317,6 +322,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
             weekWorkouts,
             dailyReviewRow,
             invItems,
+            proteinFoods,
           ] = await Promise.all([
             tx.habitLog.findMany({
               where: {
@@ -366,7 +372,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
             tx.supplement.findMany({
               where: { userId, isActive: true, deletedAt: null },
               include: {
-                schedules: { where: { isActive: true, deletedAt: null } },
+                schedules: { where: { deletedAt: null } },
               },
               orderBy: { createdAt: "asc" },
             }),
@@ -383,7 +389,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
                   lte: parseDateStringToUtcDate(weekEnd),
                 },
               },
-              orderBy: { performedAt: "desc" },
+              orderBy: { startedAt: "desc" },
             }),
             tx.dailyReview.findUnique({
               where: { userId_logDate: { userId, logDate: dateObj } },
@@ -395,6 +401,11 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
                   select: { entryType: true, quantityDelta: true, logDate: true, occurredAt: true, expiryDate: true },
                 },
               },
+            }),
+            tx.food.findMany({
+              where: { isActive: true, category: { in: ["PROTEIN", "PULSE", "DAIRY"] } },
+              include: { nutrients: { where: { nutrientKey: "protein" } } },
+              take: 40,
             }),
           ]);
 
@@ -509,49 +520,57 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
           );
           const dayNutrition = computeDayNutritionSummary(allMealItemNutrients);
           dayNutrition.mealCount = meals.length;
+          const proteinTarget = resolveTargetForDate("PROTEIN_G");
+          const kcalTarget = resolveTargetForDate("KCAL");
+          const fibreTarget = resolveTargetForDate("FIBRE_G");
+          const currentProtein = Number(dayNutrition.totals["protein"] ?? 0);
+          const proteinGap =
+            proteinTarget !== null && proteinTarget > 0
+              ? computeProteinGap(
+                  currentProtein,
+                  proteinTarget,
+                  proteinFoods.map((f) => ({
+                    name: f.name,
+                    category: f.category,
+                    proteinPer100g: f.nutrients[0]?.amountPer100 ?? null,
+                  })),
+                  { dietType, foodsAvoided }
+                )
+              : null;
+
           const mealsSummary = {
             date,
+            today,
+            isEditable: date >= earliestAllowed,
             mealCount: meals.length,
-            daySummary: dayNutrition,
+            dayTotals: dayNutrition,
+            proteinTarget,
             targets: {
-              kcal: resolveTargetForDate("KCAL"),
-              protein: resolveTargetForDate("PROTEIN_G"),
-              fibre: resolveTargetForDate("FIBRE_G"),
+              kcal: kcalTarget,
+              proteinG: proteinTarget,
+              fibreG: fibreTarget,
             },
+            proteinGap,
           };
 
           // 3. Health summary (bounded weights + summed daily sleep)
           const sortedAscWeights = [...recentWeights].reverse();
-          const weightAvgs = computeWeightRollingAverage(
+          const weightStats = computeWeightStats(
             sortedAscWeights.map((w) => ({
-              id: w.id,
               logDate: toIsoDate(w.logDate),
+              measuredAt: w.measuredAt,
               weightKg: w.weightKg,
             }))
           );
-          const latestWeightRow = recentWeights[0] ?? null;
-          const latestRolling = weightAvgs.length > 0 ? weightAvgs[weightAvgs.length - 1]!.rollingAvg7d : null;
           const totalSleepMinutes = daySleeps.reduce((sum, s) => sum + s.durationMinutes, 0);
-          const primarySleep = daySleeps[0] ?? null;
           const outdoorTotalMinutes = dayOutdoors.reduce((sum, o) => sum + o.minutes, 0);
           const healthSummary = {
             date,
-            weight: {
-              latestKg: latestWeightRow?.weightKg ?? null,
-              latestDate: latestWeightRow ? toIsoDate(latestWeightRow.logDate) : null,
-              rollingAvg7d: latestRolling,
-              targetKg: resolveTargetForDate("WEIGHT_KG"),
-            },
-            sleep: {
-              lastNightMinutes: daySleeps.length > 0 ? totalSleepMinutes : null,
-              quality: primarySleep?.quality ?? null,
-              targetMinutes: resolveTargetForDate("SLEEP_DURATION_MIN"),
-            },
-            outdoor: {
-              todayMinutes: outdoorTotalMinutes,
-              entriesCount: dayOutdoors.length,
-            },
-            checkin: dayCheckin
+            latestWeightKg: weightStats.latestWeightKg,
+            weeklyAvgWeightKg: weightStats.currentWeekAvgKg,
+            lastSleepMinutes: daySleeps.length > 0 ? totalSleepMinutes : null,
+            outdoorMinutesToday: dayOutdoors.length > 0 ? outdoorTotalMinutes : null,
+            checkinToday: dayCheckin
               ? {
                   energy: dayCheckin.energy,
                   appetite: dayCheckin.appetite,
@@ -561,42 +580,39 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
           };
 
           // 4. Supplements summary
-          const checklist = buildSupplementChecklistForDate(
-            supplements.map((s) => ({
-              id: s.id,
-              name: s.name,
-              brand: s.brand,
-              form: s.form,
-              defaultDoseValue: s.defaultDoseValue,
-              defaultDoseUnit: s.defaultDoseUnit,
-              schedules: s.schedules.map((sc) => ({
-                id: sc.id,
-                frequency: sc.frequency as "DAILY" | "WEEKLY" | "AS_NEEDED",
-                weekdays: sc.weekdays,
-                timeOfDay: sc.timeOfDay,
-                doseValue: sc.doseValue,
-                doseUnit: sc.doseUnit,
-              })),
-            })),
-            daySupplementIntakes.map((i) => ({
-              id: i.id,
-              supplementId: i.supplementId,
-              scheduleId: i.scheduleId,
-              status: i.status as "TAKEN" | "SKIPPED",
-              doseValue: i.doseValue,
-              doseUnit: i.doseUnit,
-              takenAt: i.takenAt.toISOString(),
-            })),
-            date
+          const mappedSchedules = supplements.flatMap((s) =>
+            s.schedules.map((sc) => ({
+              id: sc.id,
+              supplementId: s.id,
+              supplementName: s.name,
+              doseQuantity: sc.doseQuantity,
+              doseUnit: sc.doseUnit,
+              frequency: sc.frequency,
+              weekdays: sc.weekdays,
+              scheduledTime: sc.scheduledTime,
+              startDate: toIsoDate(sc.startDate),
+              endDate: sc.endDate ? toIsoDate(sc.endDate) : null,
+              reminderEnabled: sc.reminderEnabled,
+              isPaused: sc.isPaused,
+            }))
           );
+          const mappedIntakes = daySupplementIntakes.map((i) => ({
+            id: i.id,
+            supplementId: i.supplementId,
+            scheduleId: i.scheduleId,
+            quantity: i.quantity,
+            unit: i.unit,
+            logDate: toIsoDate(i.logDate),
+            status: i.status,
+          }));
+          const todayDoses = resolveScheduleStatusesForDate(mappedSchedules, mappedIntakes, date);
 
           const supplementsSummary = {
             date,
-            totalScheduled: checklist.length,
-            takenCount: checklist.filter((c) => c.status === "TAKEN").length,
-            skippedCount: checklist.filter((c) => c.status === "SKIPPED").length,
-            pendingCount: checklist.filter((c) => c.status === "PENDING").length,
-            checklist,
+            today,
+            isEditable: date >= earliestAllowed,
+            activeCount: supplements.length,
+            todayDoses,
           };
 
           // 5. Workouts summary
@@ -604,11 +620,8 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
             weeklyDefs.find((h) => h.key === "strength_training")?.targetCount ?? 3;
           const workoutsSummary = {
             date,
-            weekStart,
-            weekEnd,
-            weeklyCompletedCount: weekWorkouts.length,
-            weeklyStrengthCount: weekWorkouts.filter((w) => w.category === "STRENGTH").length,
-            weeklyStrengthTarget: strengthTarget,
+            today,
+            isEditable: date >= earliestAllowed,
             todayWorkouts: weekWorkouts
               .filter((w) => toIsoDate(w.logDate) === date)
               .map((w) => ({
@@ -618,6 +631,13 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
                 durationMinutes: w.durationMinutes,
                 status: w.status,
               })),
+            weeklySummary: {
+              weekStart,
+              weekEnd,
+              totalSessions: weekWorkouts.length,
+              strengthSessions: weekWorkouts.filter((w) => w.category === "STRENGTH").length,
+              strengthTarget,
+            },
           };
 
           // 6. Daily review

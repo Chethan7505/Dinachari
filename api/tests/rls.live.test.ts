@@ -90,10 +90,21 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let outdoorBId = "";
       let checkinBId = "";
       let supplementBId = "";
+      let suppIngBId = "";
+      let suppSchedBId = "";
+      let suppIntakeBId = "";
+      let customExBId = "";
       let workoutBId = "";
+      let workoutExBId = "";
+      let workoutSetBId = "";
+      let workoutTplBId = "";
+      let notifPrefBId = "";
+      let pushSubBId = "";
       let reminderBId = "";
+      let deliveryBId = "";
       let reviewBId = "";
       let invItemBId = "";
+      let invLedgerBId = "";
       let groceryBId = "";
       let expenseBId = "";
       let aiUsageBId = "";
@@ -256,9 +267,52 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
               name: `Bob Supp ${runId}`,
               servingSize: "1 tablet",
               startDate: logDate,
+              ingredients: {
+                create: [{ name: "Vitamin C", amount: 500, unit: "mg" }],
+              },
+              schedules: {
+                create: [
+                  {
+                    userId: userB.id,
+                    doseQuantity: 1,
+                    doseUnit: "tablet",
+                    frequency: "DAILY",
+                    scheduledTime: "08:00",
+                    startDate: logDate,
+                  },
+                ],
+              },
             },
+            include: { ingredients: true, schedules: true },
           });
           supplementBId = supB.id;
+          suppIngBId = supB.ingredients[0]!.id;
+          suppSchedBId = supB.schedules[0]!.id;
+          const suppIntakeB = await tx.supplementIntake.create({
+            data: {
+              userId: userB.id,
+              supplementId: supB.id,
+              scheduleId: suppSchedBId,
+              quantity: 1,
+              unit: "tablet",
+              takenAt: new Date(),
+              logDate,
+              status: "TAKEN",
+              clientRequestId: `rls-supin-${runId}`,
+            },
+          });
+          suppIntakeBId = suppIntakeB.id;
+
+          const exB = await tx.exercise.create({
+            data: {
+              ownerUserId: userB.id,
+              name: `Bob Custom Ex ${runId}`,
+              category: "STRENGTH",
+              metricType: "REPS",
+            },
+          });
+          customExBId = exB.id;
+
           const wkB = await tx.workoutSession.create({
             data: {
               userId: userB.id,
@@ -266,9 +320,49 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
               logDate,
               startedAt: new Date(),
               clientRequestId: `rls-wk-${runId}`,
+              exercises: {
+                create: [
+                  {
+                    exerciseId: exB.id,
+                    sortOrder: 0,
+                    sets: {
+                      create: [{ setNumber: 1, reps: 10, weightKg: 20 }],
+                    },
+                  },
+                ],
+              },
             },
+            include: { exercises: { include: { sets: true } } },
           });
           workoutBId = wkB.id;
+          workoutExBId = wkB.exercises[0]!.id;
+          workoutSetBId = wkB.exercises[0]!.sets[0]!.id;
+
+          const wkTplB = await tx.workoutTemplate.create({
+            data: {
+              userId: userB.id,
+              name: `Bob Routine ${runId}`,
+              category: "STRENGTH",
+              exercises: {
+                create: [{ exerciseId: exB.id, sortOrder: 0, defaultSets: 3, defaultReps: 10 }],
+              },
+            },
+          });
+          workoutTplBId = wkTplB.id;
+
+          const prefB = await tx.notificationPreference.create({
+            data: { userId: userB.id, pushEnabled: true, timezone: "Asia/Kolkata" },
+          });
+          notifPrefBId = prefB.id;
+          const subB = await tx.pushSubscription.create({
+            data: {
+              userId: userB.id,
+              endpoint: `https://push.example.com/bob-${runId}`,
+              p256dh: "p256dh-bob",
+              auth: "auth-bob",
+            },
+          });
+          pushSubBId = subB.id;
           const remB = await tx.reminderSchedule.create({
             data: {
               userId: userB.id,
@@ -278,6 +372,16 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             },
           });
           reminderBId = remB.id;
+          const delB = await tx.notificationDelivery.create({
+            data: {
+              userId: userB.id,
+              reminderId: remB.id,
+              logDate,
+              scheduledTime: "20:45",
+              status: "SENT",
+            },
+          });
+          deliveryBId = delB.id;
           const revB = await tx.dailyReview.create({
             data: { userId: userB.id, logDate },
           });
@@ -286,7 +390,7 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             data: { userId: userB.id, name: `Bob Oats ${runId}`, category: "GRAIN", unit: "g" },
           });
           invItemBId = invB.id;
-          await tx.inventoryLedgerEntry.create({
+          const ledB = await tx.inventoryLedgerEntry.create({
             data: {
               userId: userB.id,
               inventoryItemId: invB.id,
@@ -297,6 +401,7 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
               clientRequestId: `rls-led-${runId}`,
             },
           });
+          invLedgerBId = ledB.id;
           const grocB = await tx.groceryListItem.create({
             data: {
               userId: userB.id,
@@ -402,10 +507,21 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.outdoorEntry.findUnique({ where: { id: outdoorBId } })).toBeNull();
           expect(await tx.dailyCheckin.findUnique({ where: { id: checkinBId } })).toBeNull();
           expect(await tx.supplement.findUnique({ where: { id: supplementBId } })).toBeNull();
+          expect(await tx.supplementIngredient.findUnique({ where: { id: suppIngBId } })).toBeNull();
+          expect(await tx.supplementSchedule.findUnique({ where: { id: suppSchedBId } })).toBeNull();
+          expect(await tx.supplementIntake.findUnique({ where: { id: suppIntakeBId } })).toBeNull();
+          expect(await tx.exercise.findUnique({ where: { id: customExBId } })).toBeNull();
           expect(await tx.workoutSession.findUnique({ where: { id: workoutBId } })).toBeNull();
+          expect(await tx.workoutExercise.findUnique({ where: { id: workoutExBId } })).toBeNull();
+          expect(await tx.workoutSet.findUnique({ where: { id: workoutSetBId } })).toBeNull();
+          expect(await tx.workoutTemplate.findUnique({ where: { id: workoutTplBId } })).toBeNull();
+          expect(await tx.notificationPreference.findUnique({ where: { id: notifPrefBId } })).toBeNull();
+          expect(await tx.pushSubscription.findUnique({ where: { id: pushSubBId } })).toBeNull();
           expect(await tx.reminderSchedule.findUnique({ where: { id: reminderBId } })).toBeNull();
+          expect(await tx.notificationDelivery.findUnique({ where: { id: deliveryBId } })).toBeNull();
           expect(await tx.dailyReview.findUnique({ where: { id: reviewBId } })).toBeNull();
           expect(await tx.inventoryItem.findUnique({ where: { id: invItemBId } })).toBeNull();
+          expect(await tx.inventoryLedgerEntry.findUnique({ where: { id: invLedgerBId } })).toBeNull();
           expect(await tx.groceryListItem.findUnique({ where: { id: groceryBId } })).toBeNull();
           expect(await tx.expenseEntry.findUnique({ where: { id: expenseBId } })).toBeNull();
           expect(await tx.aiUsageLog.findUnique({ where: { id: aiUsageBId } })).toBeNull();

@@ -231,21 +231,35 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
 
       let proteinGap = null;
       if (proteinTarget !== null) {
-        // Fetch a few protein foods for suggestions
-        const proteinFoods = await withUserDb(userId, (tx) =>
-          tx.food.findMany({
-            where: { category: { in: ["PROTEIN", "PULSE"] }, isActive: true },
-            include: { nutrients: { where: { nutrientKey: "protein" } } },
-            take: 20,
-          })
-        , db);
+        // Fetch protein foods and user dietary prefs for rule-based gap suggestions
+        const { proteinFoods, profile } = await withUserDb(
+          userId,
+          async (tx) => {
+            const [foods, prof] = await Promise.all([
+              tx.food.findMany({
+                where: { category: { in: ["PROTEIN", "PULSE", "DAIRY"] }, isActive: true },
+                include: { nutrients: { where: { nutrientKey: "protein" } } },
+                take: 40,
+              }),
+              tx.userProfile.findUnique({
+                where: { userId },
+                select: { dietType: true, foodsAvoided: true },
+              }),
+            ]);
+            return { proteinFoods: foods, profile: prof };
+          },
+          db
+        );
 
         const candidates = proteinFoods.map((f) => ({
           name: f.name,
           category: f.category,
           proteinPer100g: f.nutrients[0]?.amountPer100 ?? null,
         }));
-        proteinGap = computeProteinGap(currentProteinG, proteinTarget, candidates);
+        proteinGap = computeProteinGap(currentProteinG, proteinTarget, candidates, {
+          dietType: profile?.dietType ?? null,
+          foodsAvoided: profile?.foodsAvoided ?? [],
+        });
       }
 
       res.json({
@@ -843,9 +857,13 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
   router.get("/meals/insights", requireAuth, async (req, res, next) => {
     try {
       const userId = req.auth!.user.id;
+      const rawDays = Number(req.query["days"] ?? 7);
+      const days = Number.isFinite(rawDays)
+        ? Math.max(1, Math.min(90, Math.round(rawDays)))
+        : 7;
       const tz = await getUserTimezone(db, userId);
       const today = getLocalDateString(new Date(), tz);
-      const startDate = addDaysToDateString(today, -6);
+      const startDate = addDaysToDateString(today, -(days - 1));
 
       const [meals, proteinTargets] = await withUserDb(userId, async (tx) => {
         const m = await tx.meal.findMany({
@@ -870,9 +888,9 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
 
       const proteinTarget = proteinTargets[0]?.value ?? null;
 
-      // Build 7-day protein series
+      // Build N-day protein series
       const dayProteinMap = new Map<string, number>();
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < days; i++) {
         dayProteinMap.set(addDaysToDateString(startDate, i), 0);
       }
 

@@ -1,7 +1,7 @@
 import { Check, Clock, Edit2, Pause, Play, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { SupplementSheet } from "../components/SupplementSheet";
-import { Badge, Button, Card, DateNavigator, EmptyState, Skeleton } from "../components/ui";
+import { Badge, Button, Card, ConfirmSheet, DateNavigator, EmptyState, Skeleton } from "../components/ui";
 import {
   createSupplementIntake,
   deleteSupplement,
@@ -16,7 +16,7 @@ import {
   type SupplementRecord,
   type SupplementsDashboardResponse,
 } from "../lib/api";
-import { enqueueOfflineAction, flushOfflineQueue, getOfflineQueue } from "../lib/offlineQueue";
+import { enqueueOfflineAction, flushOfflineQueue, getOfflineQueueAsync } from "../lib/offlineQueue";
 
 export function SupplementsPage() {
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
@@ -27,9 +27,14 @@ export function SupplementsPage() {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingSupplement, setEditingSupplement] = useState<SupplementRecord | null>(null);
-  const [pendingQueueCount, setPendingQueueCount] = useState(() =>
-    getOfflineQueue().filter((q) => q.endpoint === "/api/supplement-intakes").length
-  );
+  const [pendingQueueCount, setPendingQueueCount] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    type: "supplement" | "intake";
+    id: string;
+    label: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadAll = useCallback(async (date?: string) => {
     setLoading(true);
@@ -53,14 +58,41 @@ export function SupplementsPage() {
   }, [loadAll, selectedDate]);
 
   useEffect(() => {
+    let active = true;
     function syncQueueState() {
-      setPendingQueueCount(
-        getOfflineQueue().filter((q) => q.endpoint === "/api/supplement-intakes").length
-      );
+      void getOfflineQueueAsync().then((items) => {
+        if (!active) return;
+        setPendingQueueCount(
+          items.filter((q) => q.endpoint === "/api/supplement-intakes").length
+        );
+      });
     }
+    syncQueueState();
     window.addEventListener("dinachari:offline-queue-changed", syncQueueState);
-    return () => window.removeEventListener("dinachari:offline-queue-changed", syncQueueState);
+    return () => {
+      active = false;
+      window.removeEventListener("dinachari:offline-queue-changed", syncQueueState);
+    };
   }, []);
+
+  async function handleConfirmDelete() {
+    if (!confirmDelete || !dash) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      if (confirmDelete.type === "supplement") {
+        await deleteSupplement(confirmDelete.id);
+      } else {
+        await deleteSupplementIntake(confirmDelete.id);
+      }
+      setConfirmDelete(null);
+      await loadAll(dash.date);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete item");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   async function handleLogDose(dose: DueDoseStatusRecord, status: "TAKEN" | "SKIPPED") {
     if (!dash) return;
@@ -79,7 +111,7 @@ export function SupplementsPage() {
       await loadAll(dash.date);
     } catch (err) {
       if (!navigator.onLine || err instanceof TypeError) {
-        enqueueOfflineAction(
+        await enqueueOfflineAction(
           "/api/supplement-intakes",
           payload,
           `${dose.supplementName} (${status.toLowerCase()})`
@@ -106,7 +138,7 @@ export function SupplementsPage() {
       await loadAll(dash.date);
     } catch (err) {
       if (!navigator.onLine || err instanceof TypeError) {
-        enqueueOfflineAction("/api/supplement-intakes", payload, `${supp.name} (taken)`);
+        await enqueueOfflineAction("/api/supplement-intakes", payload, `${supp.name} (taken)`);
         return;
       }
       setError(err instanceof Error ? err.message : "Could not log intake");
@@ -371,9 +403,11 @@ export function SupplementsPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        void updateSupplement(supp.id, { isActive: !supp.isActive }).then(() =>
-                          loadAll(dash.date)
-                        )
+                        void updateSupplement(supp.id, { isActive: !supp.isActive })
+                          .then(() => loadAll(dash.date))
+                          .catch((err) =>
+                            setError(err instanceof Error ? err.message : "Could not update supplement")
+                          )
                       }
                       aria-label={supp.isActive ? `Deactivate ${supp.name}` : `Activate ${supp.name}`}
                       className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)]"
@@ -382,7 +416,10 @@ export function SupplementsPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void deleteSupplement(supp.id).then(() => loadAll(dash.date))}
+                      onClick={() => {
+                        setDeleteError(null);
+                        setConfirmDelete({ type: "supplement", id: supp.id, label: supp.name });
+                      }}
                       aria-label={`Delete ${supp.name}`}
                       className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                     >
@@ -414,9 +451,13 @@ export function SupplementsPage() {
                         <button
                           type="button"
                           onClick={() =>
-                            void updateSupplementSchedule(sc.id, { isPaused: !sc.isPaused }).then(
-                              () => loadAll(dash.date)
-                            )
+                            void updateSupplementSchedule(sc.id, { isPaused: !sc.isPaused })
+                              .then(() => loadAll(dash.date))
+                              .catch((err) =>
+                                setError(
+                                  err instanceof Error ? err.message : "Could not update schedule"
+                                )
+                              )
                           }
                           className="font-medium text-[var(--accent-ink)] underline underline-offset-2"
                         >
@@ -449,9 +490,14 @@ export function SupplementsPage() {
                 {dash.isEditable && (
                   <button
                     type="button"
-                    onClick={() =>
-                      void deleteSupplementIntake(item.id).then(() => loadAll(dash.date))
-                    }
+                    onClick={() => {
+                      setDeleteError(null);
+                      setConfirmDelete({
+                        type: "intake",
+                        id: item.id,
+                        label: `${item.supplementName} (${item.logDate})`,
+                      });
+                    }}
                     aria-label={`Remove ${item.supplementName} intake`}
                     className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                   >
@@ -469,6 +515,23 @@ export function SupplementsPage() {
         onClose={() => setSheetOpen(false)}
         initialSupplement={editingSupplement}
         onSaved={() => void loadAll(dash.date)}
+      />
+
+      <ConfirmSheet
+        open={Boolean(confirmDelete)}
+        onClose={() => {
+          if (!deleting) setConfirmDelete(null);
+        }}
+        title={confirmDelete?.type === "supplement" ? "Delete supplement?" : "Remove intake log?"}
+        description={
+          confirmDelete?.type === "supplement"
+            ? `Remove "${confirmDelete.label}" and its schedule? Past intake logs stay in your archive.`
+            : `Remove the logged intake for "${confirmDelete?.label ?? ""}"?`
+        }
+        confirmLabel={confirmDelete?.type === "supplement" ? "Delete supplement" : "Remove log"}
+        busy={deleting}
+        error={deleteError}
+        onConfirm={() => void handleConfirmDelete()}
       />
     </div>
   );

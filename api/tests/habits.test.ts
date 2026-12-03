@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aggregateHabitQuantitiesByDate,
   getLocalDateString,
   getMondayToSundayWeek,
   isDailyHabitDone,
@@ -76,5 +77,24 @@ describe("Habits & timezone domain logic", () => {
     expect(resolveWaterTargetForDate(targets, "2026-11-15", "Asia/Kolkata")).toBe(2000);
     expect(resolveWaterTargetForDate(targets, "2026-11-20", "Asia/Kolkata")).toBe(2500);
     expect(resolveWaterTargetForDate(targets, "2026-10-25", "Asia/Kolkata")).toBeNull();
+  });
+
+  it("reconciles SYSTEM and MEAL habit logs against MANUAL taps without double counting", () => {
+    const day = new Date("2026-11-27T00:00:00.000Z");
+    const agg = aggregateHabitQuantitiesByDate([
+      // Single-credit habit with both MEAL credit and MANUAL tap -> max(1, 1) = 1
+      { habitKey: "protein", logDate: day, quantity: 1, source: "MEAL", mealId: "m-1" },
+      { habitKey: "protein", logDate: day, quantity: 1, source: "MANUAL" },
+      // Multi-serving habit (fruits requires 2) -> combines MEAL + MANUAL = 2
+      { habitKey: "fruits", logDate: day, quantity: 1, source: "MEAL", mealId: "m-1" },
+      { habitKey: "fruits", logDate: day, quantity: 1, source: "MANUAL" },
+      // SYSTEM derived record reconciles with MANUAL tap -> 1
+      { habitKey: "strength_training", logDate: day, quantity: 1, source: "SYSTEM", sourceRecordId: "wk-1" },
+      { habitKey: "strength_training", logDate: day, quantity: 1, source: "MANUAL" },
+    ]);
+
+    expect(agg.get("protein")?.get("2026-11-27")).toBe(1);
+    expect(agg.get("fruits")?.get("2026-11-27")).toBe(2);
+    expect(agg.get("strength_training")?.get("2026-11-27")).toBe(1);
   });
 });

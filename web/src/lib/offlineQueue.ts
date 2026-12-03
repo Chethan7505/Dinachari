@@ -10,12 +10,12 @@ const STORE_NAME = "outbox";
 const DB_VERSION = 1;
 
 export type OfflineQueueEndpoint =
-  | "/api/habits/log"
+  | `/api/habits/${string}/log`
   | "/api/hydration"
   | "/api/meals"
-  | "/api/health/weight"
-  | "/api/health/sleep"
-  | "/api/health/outdoor"
+  | "/api/weight"
+  | "/api/sleep"
+  | "/api/outdoor"
   | "/api/supplement-intakes"
   | "/api/workouts"
   | "/api/activity";
@@ -27,6 +27,8 @@ export interface OfflineQueueItem {
   label: string;
   createdAt: string;
   attempts?: number;
+  status?: "PENDING" | "FAILED";
+  lastError?: string | null;
 }
 
 function notifyQueueChanged() {
@@ -162,6 +164,11 @@ export function getOfflineQueue(): OfflineQueueItem[] {
   return readLegacyLocalStorage();
 }
 
+export async function removeOfflineItemAsync(id: string): Promise<void> {
+  const current = await getOfflineQueueAsync();
+  await replaceOfflineQueueAsync(current.filter((item) => item.id !== id));
+}
+
 export async function enqueueOfflineAction(
   endpoint: OfflineQueueEndpoint,
   payload: Record<string, unknown>,
@@ -180,6 +187,8 @@ export async function enqueueOfflineAction(
     label,
     createdAt: new Date().toISOString(),
     attempts: 0,
+    status: "PENDING",
+    lastError: null,
   };
 
   const current = await getOfflineQueueAsync();
@@ -195,23 +204,38 @@ export async function enqueueOfflineAction(
   return item;
 }
 
+export interface FlushOfflineResult {
+  synced: number;
+  failed: number;
+  remaining: number;
+  authRequired: boolean;
+}
+
 /**
  * Attempts to flush queued offline writes in FIFO order.
- * Preserves failed items if connectivity is still unavailable or server returns 5xx.
+ * - Preserves items on network failure, 401/403 (session/CSRF expired), 429, or 5xx.
+ * - Marks unrecoverable 400/404/409/422 errors as FAILED instead of silently dropping them.
  */
 export async function flushOfflineQueue(
   fetchImpl: typeof fetch = fetch
-): Promise<{ synced: number; remaining: number }> {
+): Promise<FlushOfflineResult> {
   const items = await getOfflineQueueAsync();
   if (items.length === 0 || (typeof navigator !== "undefined" && !navigator.onLine)) {
-    return { synced: 0, remaining: items.length };
+    return { synced: 0, failed: 0, remaining: items.length, authRequired: false };
   }
 
   const remaining: OfflineQueueItem[] = [];
   let synced = 0;
+  let failed = 0;
+  let authRequired = false;
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i]!;
+    if (item.status === "FAILED") {
+      remaining.push(item);
+      continue;
+    }
+
     try {
       const res = await fetchImpl(item.endpoint, {
         method: "POST",
@@ -223,11 +247,45 @@ export async function flushOfflineQueue(
         },
         body: JSON.stringify(item.payload),
       });
-      if (res.ok || (res.status >= 400 && res.status < 500)) {
-        // 2xx synced (or idempotent replay); 4xx permanent validation error -> drop
+
+      if (res.ok) {
         synced += 1;
+      } else if (res.status === 401 || res.status === 403) {
+        // Session or CSRF expired — preserve this and subsequent items without deleting data
+        authRequired = true;
+        remaining.push(
+          {
+            ...item,
+            attempts: (item.attempts ?? 0) + 1,
+            status: "PENDING",
+            lastError: "Sign in again to sync queued changes.",
+          },
+          ...items.slice(i + 1)
+        );
+        break;
+      } else if (res.status === 429 || res.status >= 500) {
+        remaining.push({
+          ...item,
+          attempts: (item.attempts ?? 0) + 1,
+          status: "PENDING",
+          lastError: `Server busy (${res.status}); will retry.`,
+        });
       } else {
-        remaining.push({ ...item, attempts: (item.attempts ?? 0) + 1 });
+        // Permanent 4xx validation/conflict error — preserve visibly as FAILED rather than silently dropping
+        let errMessage = `Request rejected (${res.status})`;
+        try {
+          const body = (await res.json()) as { error?: { message?: string } };
+          if (body?.error?.message) errMessage = body.error.message;
+        } catch {
+          // ignore non-JSON body
+        }
+        failed += 1;
+        remaining.push({
+          ...item,
+          attempts: (item.attempts ?? 0) + 1,
+          status: "FAILED",
+          lastError: errMessage,
+        });
       }
     } catch {
       // Network still unreachable — preserve this and subsequent items
@@ -237,5 +295,5 @@ export async function flushOfflineQueue(
   }
 
   await replaceOfflineQueueAsync(remaining);
-  return { synced, remaining: remaining.length };
+  return { synced, failed, remaining: remaining.length, authRequired };
 }

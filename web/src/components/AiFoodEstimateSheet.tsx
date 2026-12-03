@@ -89,12 +89,19 @@ export function AiFoodEstimateSheet({
   const loadInitial = useCallback(async () => {
     setError(null);
     try {
+      let foodsLoadFailed = false;
       const [st, fRes] = await Promise.all([
         fetchAiStatus(),
-        fetchFoods({ limit: 150 }).catch(() => ({ foods: [] })),
+        fetchFoods({ limit: 100 }).catch(() => {
+          foodsLoadFailed = true;
+          return { foods: [] };
+        }),
       ]);
       setStatus(st);
       setFoods(fRes.foods);
+      if (foodsLoadFailed) {
+        setError("Could not load your food library right now. You can still retry or log manually.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not check AI availability");
     }
@@ -361,10 +368,10 @@ export function AiFoodEstimateSheet({
                 <span className="text-[var(--text-secondary)]">
                   {status.configured
                     ? `${status.remainingToday} of ${status.dailyLimit} AI estimates left today`
-                    : "AI assistant not configured on server (missing GROQ_API_KEY)"}
+                    : "AI food estimation is not enabled on this server yet."}
                 </span>
                 <Badge tone={status.configured && status.remainingToday > 0 ? "accent" : "amber"}>
-                  {status.configured ? "Groq AI" : "Offline"}
+                  {status.configured ? "Available" : "Unavailable"}
                 </Badge>
               </div>
             )}

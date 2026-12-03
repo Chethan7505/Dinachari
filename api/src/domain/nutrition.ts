@@ -1,3 +1,5 @@
+import { getLocalDateString } from "./habits.js";
+
 export type SexForEquations = "MALE" | "FEMALE";
 export type ActivityLevel = "SEDENTARY" | "LIGHT" | "MODERATE" | "VERY" | "EXTREME";
 export type GoalDirection = "GAIN" | "MAINTAIN" | "LOSE";
@@ -10,7 +12,8 @@ export type TargetKey =
   | "FRUIT_SERVINGS"
   | "VEG_G"
   | "DAIRY_ML"
-  | "WEIGHT_KG";
+  | "WEIGHT_KG"
+  | "SLEEP_DURATION_MIN";
 
 export type BmiCategory = "UNDERWEIGHT" | "NORMAL" | "OVERWEIGHT" | "OBESE";
 
@@ -128,16 +131,32 @@ export interface StartingTargetsResult {
 }
 
 /**
- * Computes completed age in years using UTC calendar dates so DATE columns
- * are evaluated consistently regardless of server timezone.
+ * Computes completed age in years using UTC calendar dates (or optional user timezone
+ * for the reference date) so DATE columns are evaluated consistently.
  */
-export function calcAge(dateOfBirth: Date, referenceDate: Date = new Date()): number {
-  let age = referenceDate.getUTCFullYear() - dateOfBirth.getUTCFullYear();
-  const monthDiff = referenceDate.getUTCMonth() - dateOfBirth.getUTCMonth();
-  if (
-    monthDiff < 0 ||
-    (monthDiff === 0 && referenceDate.getUTCDate() < dateOfBirth.getUTCDate())
-  ) {
+export function calcAge(
+  dateOfBirth: Date,
+  referenceDate: Date = new Date(),
+  timeZone?: string
+): number {
+  let refYear: number;
+  let refMonth: number;
+  let refDay: number;
+
+  if (timeZone) {
+    const localStr = getLocalDateString(referenceDate, timeZone);
+    refYear = Number(localStr.slice(0, 4));
+    refMonth = Number(localStr.slice(5, 7)) - 1;
+    refDay = Number(localStr.slice(8, 10));
+  } else {
+    refYear = referenceDate.getUTCFullYear();
+    refMonth = referenceDate.getUTCMonth();
+    refDay = referenceDate.getUTCDate();
+  }
+
+  let age = refYear - dateOfBirth.getUTCFullYear();
+  const monthDiff = refMonth - dateOfBirth.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && refDay < dateOfBirth.getUTCDate())) {
     age -= 1;
   }
   return age;

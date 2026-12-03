@@ -679,6 +679,13 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
       const from = typeof req.query["from"] === "string" ? req.query["from"] : undefined;
       const to = typeof req.query["to"] === "string" ? req.query["to"] : undefined;
 
+      if (from !== undefined && !isoDateSchema.safeParse(from).success) {
+        throw new AppError(400, "INVALID_DATE", "from must be YYYY-MM-DD");
+      }
+      if (to !== undefined && !isoDateSchema.safeParse(to).success) {
+        throw new AppError(400, "INVALID_DATE", "to must be YYYY-MM-DD");
+      }
+
       const intakes = await withUserDb(
         userId,
         async (tx) => {
@@ -741,23 +748,30 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
             },
             include: { supplement: { select: { name: true } } },
           });
-          if (existing && !existing.deletedAt) {
-            return {
-              intake: {
-                id: existing.id,
-                supplementId: existing.supplementId,
-                supplementName: existing.supplement.name,
-                scheduleId: existing.scheduleId,
-                quantity: existing.quantity,
-                unit: existing.unit,
-                logDate: toIsoDate(existing.logDate),
-                takenAt: existing.takenAt.toISOString(),
-                status: existing.status,
-                reason: existing.reason,
-                notes: existing.notes,
-              },
-              idempotentReplay: true,
-            };
+          if (existing) {
+            if (!existing.deletedAt) {
+              return {
+                intake: {
+                  id: existing.id,
+                  supplementId: existing.supplementId,
+                  supplementName: existing.supplement.name,
+                  scheduleId: existing.scheduleId,
+                  quantity: existing.quantity,
+                  unit: existing.unit,
+                  logDate: toIsoDate(existing.logDate),
+                  takenAt: existing.takenAt.toISOString(),
+                  status: existing.status,
+                  reason: existing.reason,
+                  notes: existing.notes,
+                },
+                idempotentReplay: true,
+              };
+            }
+            throw new AppError(
+              409,
+              "IDEMPOTENT_DELETED",
+              "This request ID belongs to a previously deleted supplement intake"
+            );
           }
 
           const supp = await tx.supplement.findFirst({

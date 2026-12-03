@@ -58,6 +58,7 @@ export interface MeResponse {
 }
 
 export interface OnboardingPayload {
+  displayName?: string;
   dateOfBirth: string;
   timezone?: string;
   country?: string;
@@ -264,6 +265,54 @@ export async function fetchProfile(): Promise<{ profile: UserProfile }> {
   return parseJsonOrThrow<{ profile: UserProfile }>(res, "Failed to load profile");
 }
 
+export interface UpdateProfilePayload {
+  displayName?: string;
+  dateOfBirth?: string;
+  timezone?: string;
+  country?: string;
+  genderIdentity?: string | null;
+  sexForEquations?: SexForEquations | null;
+  heightCm?: number;
+  activityLevel?: ActivityLevel;
+  goalDirection?: GoalDirection;
+  goals?: GoalTag[];
+  dietType?: DietType;
+  allergies?: string[];
+  foodsAvoided?: string[];
+  monthlyFoodBudgetInr?: number | null;
+  livesInHostelOrPg?: boolean | null;
+  hasFridge?: boolean | null;
+  hasKettleOrCooking?: boolean | null;
+  specialisedNeedsFlag?: boolean;
+  recalculateTargets?: boolean;
+}
+
+export interface UpdateProfileResponse {
+  profile: UserProfile;
+  displayName: string;
+  recalculation: {
+    updatedTargetKeys: string[];
+    skippedUserSetKeys: string[];
+  } | null;
+}
+
+export async function updateProfile(
+  payload: UpdateProfilePayload
+): Promise<UpdateProfileResponse> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/profile", {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<UpdateProfileResponse>(res, "Could not update profile");
+}
+
 export async function submitOnboarding(payload: OnboardingPayload): Promise<OnboardingResponse> {
   const csrfToken = getCookie("dinachari_csrf") ?? "";
   const res = await fetch("/api/onboarding", {
@@ -404,6 +453,64 @@ export async function fetchDashboard(date?: string): Promise<DashboardResponse> 
     headers: { Accept: "application/json" },
   });
   return parseJsonOrThrow<DashboardResponse>(res, "Failed to load dashboard");
+}
+
+export interface HomeSummaryResponse {
+  dashboard: DashboardResponse;
+  mealsSummary: {
+    date: string;
+    today: string;
+    isEditable: boolean;
+    mealCount: number;
+    dayTotals: MealsDayResponse["dayTotals"];
+    proteinTarget: number | null;
+    targets: MealsDayResponse["targets"];
+    proteinGap: MealsDayResponse["proteinGap"];
+  };
+  healthSummary: HealthSummaryResponse;
+  supplementsSummary: {
+    date: string;
+    today: string;
+    isEditable: boolean;
+    activeCount: number;
+    todayDoses: SupplementsDashboardResponse["todayDoses"];
+  };
+  workoutsSummary: {
+    date: string;
+    today: string;
+    isEditable: boolean;
+    todayWorkouts: Array<{
+      id: string;
+      category: WorkoutsDashboardResponse["todayWorkouts"][number]["category"];
+      title: string | null;
+      durationMinutes: number | null;
+      status: WorkoutsDashboardResponse["todayWorkouts"][number]["status"];
+    }>;
+    weeklySummary: {
+      weekStart: string;
+      weekEnd: string;
+      totalSessions: number;
+      strengthSessions: number;
+      strengthTarget: number;
+    };
+  };
+  dailyReview: DailyReviewResponse;
+  pantryAlerts: Array<{
+    id: string;
+    name: string;
+    unit: string;
+    currentStock: number;
+    alerts: InventoryItemRecord["alerts"];
+  }>;
+}
+
+export async function fetchHomeSummary(date?: string): Promise<HomeSummaryResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/home-summary${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<HomeSummaryResponse>(res, "Failed to load home summary");
 }
 
 export async function logHabit(
@@ -2452,6 +2559,32 @@ export async function createInventoryItem(payload: {
   return parseJsonOrThrow<{ item: InventoryItemRecord }>(res, "Could not add inventory item");
 }
 
+export async function updateInventoryItem(
+  id: string,
+  payload: {
+    name?: string;
+    category?: FoodCategory;
+    unit?: string;
+    foodId?: string | null;
+    lowStockThreshold?: number | null;
+    autoDeductOnMeal?: boolean;
+    notes?: string | null;
+  }
+): Promise<{ item: InventoryItemRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/inventory/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ item: InventoryItemRecord }>(res, "Could not update inventory item");
+}
+
 export async function deleteInventoryItem(id: string): Promise<{ ok: boolean }> {
   const csrfToken = getCookie("dinachari_csrf") ?? "";
   const res = await fetch(`/api/inventory/${encodeURIComponent(id)}`, {
@@ -2562,6 +2695,32 @@ export async function purchaseGroceryItem(
   return parseJsonOrThrow<{ item: GroceryListItemRecord }>(res, "Could not mark purchased");
 }
 
+export async function updateGroceryItem(
+  id: string,
+  payload: {
+    name?: string;
+    category?: FoodCategory;
+    quantity?: number;
+    unit?: string;
+    estimatedCostInr?: number | null;
+    status?: GroceryStatus;
+    notes?: string | null;
+  }
+): Promise<{ item: GroceryListItemRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/grocery-list/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ item: GroceryListItemRecord }>(res, "Could not update grocery item");
+}
+
 export async function deleteGroceryItem(id: string): Promise<{ ok: boolean }> {
   const csrfToken = getCookie("dinachari_csrf") ?? "";
   const res = await fetch(`/api/grocery-list/${encodeURIComponent(id)}`, {
@@ -2603,6 +2762,31 @@ export async function createExpense(payload: {
     body: JSON.stringify(payload),
   });
   return parseJsonOrThrow<{ entry: ExpenseEntryRecord }>(res, "Could not log expense");
+}
+
+export async function updateExpense(
+  id: string,
+  payload: {
+    date?: string;
+    amountInr?: number;
+    category?: ExpenseCategory;
+    itemName?: string;
+    vendor?: string | null;
+    notes?: string | null;
+  }
+): Promise<{ entry: ExpenseEntryRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/expenses/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ entry: ExpenseEntryRecord }>(res, "Could not update expense");
 }
 
 export async function deleteExpense(id: string): Promise<{ ok: boolean }> {
@@ -2701,6 +2885,12 @@ export interface PeriodAnalyticsSummary {
       avgEnergy: number | null;
       avgAppetite: number | null;
       avgWellness: number | null;
+    };
+    activity?: {
+      daysLogged: number;
+      avgSteps: number | null;
+      avgDistanceMeters: number | null;
+      avgRestingHrBpm: number | null;
     };
   };
   supplementsAndWorkouts: {
@@ -2978,6 +3168,16 @@ export async function createManualActivity(payload: {
     res,
     "Could not save activity entry"
   );
+}
+
+export async function deleteActivity(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/activity/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete activity entry");
 }
 
 export async function previewWearableImport(payload: {

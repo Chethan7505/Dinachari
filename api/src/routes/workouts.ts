@@ -181,7 +181,7 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
           // If shared seed hasn't run yet in a fresh DB, surface default library in-memory or seed lazily
           if (rows.length === 0) {
             return DEFAULT_EXERCISES.map((ex, i) => ({
-              id: `00000000-0000-4000-8000-00000000000${i + 1}`,
+              id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
               ownerUserId: null,
               ...ex,
               instructions: null,
@@ -455,6 +455,13 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
       const from = typeof req.query["from"] === "string" ? req.query["from"] : undefined;
       const to = typeof req.query["to"] === "string" ? req.query["to"] : undefined;
 
+      if (from !== undefined && !isoDateSchema.safeParse(from).success) {
+        throw new AppError(400, "INVALID_DATE", "from must be YYYY-MM-DD");
+      }
+      if (to !== undefined && !isoDateSchema.safeParse(to).success) {
+        throw new AppError(400, "INVALID_DATE", "to must be YYYY-MM-DD");
+      }
+
       const workouts = await withUserDb(
         userId,
         async (tx) => {
@@ -540,16 +547,23 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
             },
             include: SESSION_INCLUDE,
           });
-          if (existing && !existing.deletedAt) {
-            return {
-              workout: {
-                ...existing,
-                logDate: toIsoDate(existing.logDate),
-                startedAt: existing.startedAt.toISOString(),
-                endedAt: existing.endedAt ? existing.endedAt.toISOString() : null,
-              },
-              idempotentReplay: true,
-            };
+          if (existing) {
+            if (!existing.deletedAt) {
+              return {
+                workout: {
+                  ...existing,
+                  logDate: toIsoDate(existing.logDate),
+                  startedAt: existing.startedAt.toISOString(),
+                  endedAt: existing.endedAt ? existing.endedAt.toISOString() : null,
+                },
+                idempotentReplay: true,
+              };
+            }
+            throw new AppError(
+              409,
+              "IDEMPOTENT_DELETED",
+              "This request ID belongs to a previously deleted workout"
+            );
           }
 
           const startedAt = body.data.startedAt ? new Date(body.data.startedAt) : new Date();
@@ -571,8 +585,8 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
             for (const eid of exIds) {
               if (exIdMap.has(eid)) continue;
 
-              // Resolve fallback unseeded default exercise IDs (00000000-0000-4000-8000-000000000001..9)
-              const fallbackMatch = /^00000000-0000-4000-8000-00000000000(\d)$/.exec(eid);
+              // Resolve fallback unseeded default exercise IDs (00000000-0000-4000-8000-000000000001..N)
+              const fallbackMatch = /^00000000-0000-4000-8000-(\d{12})$/.exec(eid);
               if (fallbackMatch) {
                 const idx = Number(fallbackMatch[1]) - 1;
                 const defEx = DEFAULT_EXERCISES[idx];

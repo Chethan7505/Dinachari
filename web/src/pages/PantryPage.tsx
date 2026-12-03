@@ -1,5 +1,15 @@
-import { AlertTriangle, Check, History, Package, Plus, ShoppingCart, Trash2, Wallet } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  Edit2,
+  History,
+  Package,
+  Plus,
+  ShoppingCart,
+  Trash2,
+  Wallet,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   addLowStockToGroceryList,
@@ -18,7 +28,11 @@ import {
   fetchInventoryLedger,
   LEDGER_TYPE_LABELS,
   purchaseGroceryItem,
+  updateExpense,
+  updateGroceryItem,
+  updateInventoryItem,
   type ExpenseCategory,
+  type ExpenseEntryRecord,
   type ExpensesMonthResponse,
   type FoodCategory,
   type FoodListItem,
@@ -27,11 +41,12 @@ import {
   type InventoryLedgerEntryType,
   type InventoryLedgerRecord,
 } from "../lib/api";
-import { parseDecimalInput } from "../lib/format";
+import { parseDecimalInput, todayIsoLocal } from "../lib/format";
 import {
   Badge,
   Button,
   Card,
+  ConfirmSheet,
   EmptyState,
   NumberField,
   ProgressBar,
@@ -67,22 +82,34 @@ export function PantryPage() {
     setSearchParams({ tab: next }, { replace: true });
   }
 
+  // Confirm delete state
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    description: string;
+    action: () => Promise<void>;
+  } | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   // ── Stock state ──
   const [items, setItems] = useState<InventoryItemRecord[]>([]);
   const [stockLoading, setStockLoading] = useState(true);
   const [stockError, setStockError] = useState<string | null>(null);
   const [foods, setFoods] = useState<FoodListItem[]>([]);
 
-  // Add item sheet
-  const [addItemOpen, setAddItemOpen] = useState(false);
+  // Add / Edit stock item sheet
+  const [itemSheetOpen, setItemSheetOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<InventoryItemRecord | null>(null);
   const [newName, setNewName] = useState("");
   const [newCat, setNewCat] = useState<FoodCategory>("PROTEIN");
   const [newUnit, setNewUnit] = useState("g");
   const [newFoodId, setNewFoodId] = useState("");
+  const [foodSearch, setFoodSearch] = useState("");
   const [newThreshold, setNewThreshold] = useState("");
   const [newAutoDeduct, setNewAutoDeduct] = useState(false);
   const [newInitQty, setNewInitQty] = useState("");
   const [newInitExpiry, setNewInitExpiry] = useState("");
+  const [itemFormError, setItemFormError] = useState<string | null>(null);
   const [savingItem, setSavingItem] = useState(false);
 
   // Stock action sheet (Purchase / Consume / Adjust / Waste)
@@ -91,6 +118,7 @@ export function PantryPage() {
   const [ledgerQty, setLedgerQty] = useState("");
   const [ledgerExpiry, setLedgerExpiry] = useState("");
   const [ledgerNotes, setLedgerNotes] = useState("");
+  const [ledgerFormError, setLedgerFormError] = useState<string | null>(null);
   const [savingLedger, setSavingLedger] = useState(false);
 
   // Ledger history sheet
@@ -101,12 +129,14 @@ export function PantryPage() {
   const [groceries, setGroceries] = useState<GroceryListItemRecord[]>([]);
   const [groceryLoading, setGroceryLoading] = useState(true);
   const [groceryError, setGroceryError] = useState<string | null>(null);
-  const [addGroceryOpen, setAddGroceryOpen] = useState(false);
+  const [grocerySheetOpen, setGrocerySheetOpen] = useState(false);
+  const [editingGrocery, setEditingGrocery] = useState<GroceryListItemRecord | null>(null);
   const [gName, setGName] = useState("");
-  const [gCat, setGCat] = useState<FoodCategory>("GROCERIES" as unknown as FoodCategory);
+  const [gCat, setGCat] = useState<FoodCategory>("OTHER");
   const [gQty, setGQty] = useState("1");
   const [gUnit, setGUnit] = useState("pack");
   const [gEstCost, setGEstCost] = useState("");
+  const [groceryFormError, setGroceryFormError] = useState<string | null>(null);
   const [savingGrocery, setSavingGrocery] = useState(false);
 
   // Purchase grocery sheet
@@ -116,18 +146,22 @@ export function PantryPage() {
   const [pAmountInr, setPAmountInr] = useState("");
   const [pExpCat, setPExpCat] = useState<ExpenseCategory>("GROCERIES");
   const [pVendor, setPVendor] = useState("");
+  const [purchaseFormError, setPurchaseFormError] = useState<string | null>(null);
   const [savingPurchase, setSavingPurchase] = useState(false);
 
   // ── Expenses state ──
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => todayIsoLocal().slice(0, 7));
   const [expensesData, setExpensesData] = useState<ExpensesMonthResponse | null>(null);
   const [expLoading, setExpLoading] = useState(true);
   const [expError, setExpError] = useState<string | null>(null);
-  const [addExpOpen, setAddExpOpen] = useState(false);
+  const [expSheetOpen, setExpSheetOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<ExpenseEntryRecord | null>(null);
   const [expItemName, setExpItemName] = useState("");
   const [expAmount, setExpAmount] = useState("");
   const [expCat, setExpCat] = useState<ExpenseCategory>("GROCERIES");
+  const [expDate, setExpDate] = useState(() => todayIsoLocal());
   const [expVendor, setExpVendor] = useState("");
+  const [expFormError, setExpFormError] = useState<string | null>(null);
   const [savingExp, setSavingExp] = useState(false);
 
   const loadStock = useCallback(async () => {
@@ -136,7 +170,7 @@ export function PantryPage() {
     try {
       const [invRes, fRes] = await Promise.all([
         fetchInventory(),
-        fetchFoods({ limit: 80 }).catch(() => ({ foods: [] })),
+        fetchFoods({ limit: 100 }).catch(() => ({ foods: [] })),
       ]);
       setItems(invRes.items);
       setFoods(fRes.foods);
@@ -179,46 +213,115 @@ export function PantryPage() {
     else void loadExpenses();
   }, [tab, loadStock, loadGroceries, loadExpenses]);
 
-  async function handleCreateInventoryItem() {
-    setStockError(null);
+  const filteredFoods = useMemo(() => {
+    const q = foodSearch.trim().toLowerCase();
+    if (!q) return foods;
+    return foods.filter(
+      (f) => f.id === newFoodId || f.name.toLowerCase().includes(q)
+    );
+  }, [foods, foodSearch, newFoodId]);
+
+  async function handleConfirmDelete() {
+    if (!pendingDelete) return;
+    setDeletingItem(true);
+    setDeleteError(null);
+    try {
+      await pendingDelete.action();
+      setPendingDelete(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete item");
+    } finally {
+      setDeletingItem(false);
+    }
+  }
+
+  function openAddStockItem() {
+    setEditingItem(null);
+    setNewName("");
+    setNewCat("PROTEIN");
+    setNewUnit("g");
+    setNewFoodId("");
+    setFoodSearch("");
+    setNewThreshold("");
+    setNewAutoDeduct(false);
+    setNewInitQty("");
+    setNewInitExpiry("");
+    setItemFormError(null);
+    setItemSheetOpen(true);
+  }
+
+  function openEditStockItem(item: InventoryItemRecord) {
+    setEditingItem(item);
+    setNewName(item.name);
+    setNewCat(item.category);
+    setNewUnit(item.unit);
+    setNewFoodId(item.foodId ?? "");
+    setFoodSearch("");
+    setNewThreshold(item.lowStockThreshold != null ? String(item.lowStockThreshold) : "");
+    setNewAutoDeduct(item.autoDeductOnMeal);
+    setNewInitQty("");
+    setNewInitExpiry("");
+    setItemFormError(null);
+    setItemSheetOpen(true);
+  }
+
+  async function handleSaveInventoryItem() {
+    setItemFormError(null);
     if (!newName.trim()) {
-      setStockError("Item name is required.");
+      setItemFormError("Item name is required.");
       return;
     }
     const threshold = newThreshold.trim() ? parseDecimalInput(newThreshold) : null;
-    const initQty = newInitQty.trim() ? parseDecimalInput(newInitQty) : undefined;
     if (threshold !== null && (Number.isNaN(threshold) || threshold < 0)) {
-      setStockError("Invalid low-stock threshold.");
+      setItemFormError("Invalid low-stock threshold.");
       return;
     }
-    if (initQty !== undefined && (initQty === null || Number.isNaN(initQty) || initQty <= 0)) {
-      setStockError("Initial quantity must be positive.");
+
+    if (!editingItem) {
+      const initQty = newInitQty.trim() ? parseDecimalInput(newInitQty) : undefined;
+      if (initQty !== undefined && (initQty === null || Number.isNaN(initQty) || initQty <= 0)) {
+        setItemFormError("Initial quantity must be positive.");
+        return;
+      }
+
+      setSavingItem(true);
+      try {
+        await createInventoryItem({
+          name: newName.trim(),
+          category: newCat,
+          unit: newUnit.trim() || "g",
+          foodId: newFoodId || null,
+          lowStockThreshold: threshold,
+          autoDeductOnMeal: Boolean(newFoodId && newAutoDeduct),
+          initialQuantity: initQty ?? undefined,
+          initialExpiryDate: newInitExpiry || null,
+          clientRequestId: crypto.randomUUID(),
+        });
+        setItemSheetOpen(false);
+        await loadStock();
+      } catch (err) {
+        setItemFormError(err instanceof Error ? err.message : "Could not add item");
+      } finally {
+        setSavingItem(false);
+      }
       return;
     }
 
     setSavingItem(true);
     try {
-      await createInventoryItem({
+      await updateInventoryItem(editingItem.id, {
         name: newName.trim(),
         category: newCat,
         unit: newUnit.trim() || "g",
         foodId: newFoodId || null,
         lowStockThreshold: threshold,
         autoDeductOnMeal: Boolean(newFoodId && newAutoDeduct),
-        initialQuantity: initQty ?? undefined,
-        initialExpiryDate: newInitExpiry || null,
-        clientRequestId: crypto.randomUUID(),
       });
-      setAddItemOpen(false);
-      setNewName("");
-      setNewFoodId("");
-      setNewThreshold("");
-      setNewAutoDeduct(false);
-      setNewInitQty("");
-      setNewInitExpiry("");
+      setItemSheetOpen(false);
+      setEditingItem(null);
       await loadStock();
     } catch (err) {
-      setStockError(err instanceof Error ? err.message : "Could not add item");
+      setItemFormError(err instanceof Error ? err.message : "Could not update item");
     } finally {
       setSavingItem(false);
     }
@@ -226,10 +329,10 @@ export function PantryPage() {
 
   async function handleSaveLedger() {
     if (!ledgerTarget) return;
-    setStockError(null);
+    setLedgerFormError(null);
     const qty = parseDecimalInput(ledgerQty);
     if (qty === null || Number.isNaN(qty) || qty === 0) {
-      setStockError("Enter a valid non-zero quantity.");
+      setLedgerFormError("Enter a valid non-zero quantity.");
       return;
     }
     setSavingLedger(true);
@@ -247,7 +350,7 @@ export function PantryPage() {
       setLedgerNotes("");
       await loadStock();
     } catch (err) {
-      setStockError(err instanceof Error ? err.message : "Could not update stock");
+      setLedgerFormError(err instanceof Error ? err.message : "Could not update stock");
     } finally {
       setSavingLedger(false);
     }
@@ -263,31 +366,66 @@ export function PantryPage() {
     }
   }
 
-  async function handleCreateGrocery() {
-    setGroceryError(null);
+  function openAddGrocery() {
+    setEditingGrocery(null);
+    setGName("");
+    setGCat("OTHER");
+    setGQty("1");
+    setGUnit("pack");
+    setGEstCost("");
+    setGroceryFormError(null);
+    setGrocerySheetOpen(true);
+  }
+
+  function openEditGrocery(g: GroceryListItemRecord) {
+    setEditingGrocery(g);
+    setGName(g.name);
+    setGCat(FOOD_CAT_OPTIONS.some((c) => c.value === g.category) ? g.category : "OTHER");
+    setGQty(String(g.quantity));
+    setGUnit(g.unit);
+    setGEstCost(g.estimatedCostInr != null ? String(g.estimatedCostInr) : "");
+    setGroceryFormError(null);
+    setGrocerySheetOpen(true);
+  }
+
+  async function handleSaveGrocery() {
+    setGroceryFormError(null);
     const qty = parseDecimalInput(gQty);
     if (!gName.trim() || qty === null || Number.isNaN(qty) || qty <= 0) {
-      setGroceryError("Enter a name and positive quantity.");
+      setGroceryFormError("Enter a name and positive quantity.");
       return;
     }
     const est = gEstCost.trim() ? parseDecimalInput(gEstCost) : null;
+    if (est !== null && (Number.isNaN(est) || est < 0)) {
+      setGroceryFormError("Estimated cost must be 0 or more.");
+      return;
+    }
     setSavingGrocery(true);
     try {
-      await createGroceryItem({
-        name: gName.trim(),
-        category: FOOD_CAT_OPTIONS.some((c) => c.value === gCat) ? gCat : "OTHER",
-        quantity: qty,
-        unit: gUnit.trim() || "g",
-        estimatedCostInr: est,
-        clientRequestId: crypto.randomUUID(),
-      });
-      setAddGroceryOpen(false);
-      setGName("");
-      setGQty("1");
-      setGEstCost("");
+      const safeCat = FOOD_CAT_OPTIONS.some((c) => c.value === gCat) ? gCat : "OTHER";
+      if (editingGrocery) {
+        await updateGroceryItem(editingGrocery.id, {
+          name: gName.trim(),
+          category: safeCat,
+          quantity: qty,
+          unit: gUnit.trim() || "g",
+          estimatedCostInr: est,
+        });
+      } else {
+        await createGroceryItem({
+          name: gName.trim(),
+          category: safeCat,
+          quantity: qty,
+          unit: gUnit.trim() || "g",
+          estimatedCostInr: est,
+          clientRequestId: crypto.randomUUID(),
+        });
+      }
+      setGrocerySheetOpen(false);
+      setEditingGrocery(null);
       await loadGroceries();
     } catch (err) {
-      setGroceryError(err instanceof Error ? err.message : "Could not add grocery item");
+      setGroceryFormError(err instanceof Error ? err.message : "Could not save grocery item");
     } finally {
       setSavingGrocery(false);
     }
@@ -295,15 +433,15 @@ export function PantryPage() {
 
   async function handleConfirmPurchase() {
     if (!purchaseTarget) return;
-    setGroceryError(null);
+    setPurchaseFormError(null);
     const qty = pQty.trim() ? parseDecimalInput(pQty) : purchaseTarget.quantity;
     if (qty === null || Number.isNaN(qty) || qty <= 0) {
-      setGroceryError("Enter a valid positive quantity.");
+      setPurchaseFormError("Enter a valid positive quantity.");
       return;
     }
     const amt = pAmountInr.trim() ? parseDecimalInput(pAmountInr) : null;
     if (amt !== null && (Number.isNaN(amt) || amt <= 0)) {
-      setGroceryError("Price must be positive.");
+      setPurchaseFormError("Price must be positive.");
       return;
     }
 
@@ -323,35 +461,66 @@ export function PantryPage() {
       setPVendor("");
       await loadGroceries();
     } catch (err) {
-      setGroceryError(err instanceof Error ? err.message : "Could not complete purchase");
+      setPurchaseFormError(err instanceof Error ? err.message : "Could not complete purchase");
     } finally {
       setSavingPurchase(false);
     }
   }
 
-  async function handleCreateExpense() {
-    setExpError(null);
+  function openAddExpense() {
+    setEditingExpense(null);
+    setExpItemName("");
+    setExpAmount("");
+    setExpCat("GROCERIES");
+    setExpDate(todayIsoLocal());
+    setExpVendor("");
+    setExpFormError(null);
+    setExpSheetOpen(true);
+  }
+
+  function openEditExpense(e: ExpenseEntryRecord) {
+    setEditingExpense(e);
+    setExpItemName(e.itemName);
+    setExpAmount(String(e.amountInr));
+    setExpCat(e.category);
+    setExpDate(e.logDate);
+    setExpVendor(e.vendor ?? "");
+    setExpFormError(null);
+    setExpSheetOpen(true);
+  }
+
+  async function handleSaveExpense() {
+    setExpFormError(null);
     const amt = parseDecimalInput(expAmount);
     if (!expItemName.trim() || amt === null || Number.isNaN(amt) || amt <= 0) {
-      setExpError("Enter an item name and positive INR amount.");
+      setExpFormError("Enter an item name and positive INR amount.");
       return;
     }
     setSavingExp(true);
     try {
-      await createExpense({
-        amountInr: amt,
-        category: expCat,
-        itemName: expItemName.trim(),
-        vendor: expVendor.trim() || null,
-        clientRequestId: crypto.randomUUID(),
-      });
-      setAddExpOpen(false);
-      setExpItemName("");
-      setExpAmount("");
-      setExpVendor("");
+      if (editingExpense) {
+        await updateExpense(editingExpense.id, {
+          date: expDate || undefined,
+          amountInr: amt,
+          category: expCat,
+          itemName: expItemName.trim(),
+          vendor: expVendor.trim() || null,
+        });
+      } else {
+        await createExpense({
+          date: expDate || undefined,
+          amountInr: amt,
+          category: expCat,
+          itemName: expItemName.trim(),
+          vendor: expVendor.trim() || null,
+          clientRequestId: crypto.randomUUID(),
+        });
+      }
+      setExpSheetOpen(false);
+      setEditingExpense(null);
       await loadExpenses();
     } catch (err) {
-      setExpError(err instanceof Error ? err.message : "Could not log expense");
+      setExpFormError(err instanceof Error ? err.message : "Could not save expense");
     } finally {
       setSavingExp(false);
     }
@@ -403,7 +572,7 @@ export function PantryPage() {
       {tab === "stock" && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            <Button onClick={() => setAddItemOpen(true)}>
+            <Button onClick={openAddStockItem}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add stock item
             </Button>
@@ -451,6 +620,9 @@ export function PantryPage() {
                           setLedgerTarget(item);
                           setLedgerType("PURCHASE");
                           setLedgerQty("");
+                          setLedgerExpiry("");
+                          setLedgerNotes("");
+                          setLedgerFormError(null);
                         }}
                       >
                         + Purchase
@@ -462,10 +634,21 @@ export function PantryPage() {
                           setLedgerTarget(item);
                           setLedgerType("CONSUMPTION");
                           setLedgerQty("");
+                          setLedgerExpiry("");
+                          setLedgerNotes("");
+                          setLedgerFormError(null);
                         }}
                       >
                         - Consume
                       </Button>
+                      <button
+                        type="button"
+                        onClick={() => openEditStockItem(item)}
+                        aria-label={`Edit ${item.name}`}
+                        className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        <Edit2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => void openHistory(item)}
@@ -476,7 +659,17 @@ export function PantryPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void deleteInventoryItem(item.id).then(loadStock)}
+                        onClick={() => {
+                          setDeleteError(null);
+                          setPendingDelete({
+                            title: "Delete stock item?",
+                            description: `Remove "${item.name}" and its stock balance from your pantry?`,
+                            action: async () => {
+                              await deleteInventoryItem(item.id);
+                              await loadStock();
+                            },
+                          });
+                        }}
                         aria-label={`Delete ${item.name}`}
                         className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)]"
                       >
@@ -498,12 +691,21 @@ export function PantryPage() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => void addLowStockToGroceryList().then(loadGroceries)}
+              onClick={() => {
+                setGroceryError(null);
+                void addLowStockToGroceryList()
+                  .then(loadGroceries)
+                  .catch((err) =>
+                    setGroceryError(
+                      err instanceof Error ? err.message : "Could not add low-stock items"
+                    )
+                  );
+              }}
             >
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
               Add low-stock items
             </Button>
-            <Button onClick={() => setAddGroceryOpen(true)}>
+            <Button onClick={openAddGrocery}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add item
             </Button>
@@ -539,6 +741,9 @@ export function PantryPage() {
                           setPurchaseTarget(g);
                           setPQty(String(g.quantity));
                           setPAmountInr(g.estimatedCostInr ? String(g.estimatedCostInr) : "");
+                          setPExpiry("");
+                          setPVendor("");
+                          setPurchaseFormError(null);
                         }}
                       >
                         <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -546,7 +751,25 @@ export function PantryPage() {
                       </Button>
                       <button
                         type="button"
-                        onClick={() => void deleteGroceryItem(g.id).then(loadGroceries)}
+                        onClick={() => openEditGrocery(g)}
+                        aria-label={`Edit ${g.name}`}
+                        className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        <Edit2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setPendingDelete({
+                            title: "Remove grocery item?",
+                            description: `Remove "${g.name}" from your grocery list?`,
+                            action: async () => {
+                              await deleteGroceryItem(g.id);
+                              await loadGroceries();
+                            },
+                          });
+                        }}
                         aria-label={`Remove ${g.name}`}
                         className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)]"
                       >
@@ -572,7 +795,7 @@ export function PantryPage() {
               aria-label="Select month"
               className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm"
             />
-            <Button onClick={() => setAddExpOpen(true)}>
+            <Button onClick={openAddExpense}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Log expense
             </Button>
@@ -644,11 +867,29 @@ export function PantryPage() {
                             {e.vendor ? ` · ${e.vendor}` : ""}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                           <span className="font-semibold">₹{e.amountInr}</span>
                           <button
                             type="button"
-                            onClick={() => void deleteExpense(e.id).then(loadExpenses)}
+                            onClick={() => openEditExpense(e)}
+                            aria-label={`Edit expense ${e.itemName}`}
+                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
+                          >
+                            <Edit2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteError(null);
+                              setPendingDelete({
+                                title: "Delete expense?",
+                                description: `Remove "${e.itemName}" (₹${e.amountInr}) logged on ${e.logDate}?`,
+                                action: async () => {
+                                  await deleteExpense(e.id);
+                                  await loadExpenses();
+                                },
+                              });
+                            }}
                             aria-label={`Delete expense ${e.itemName}`}
                             className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)]"
                           >
@@ -667,44 +908,133 @@ export function PantryPage() {
 
       {/* ── Sheets ── */}
       <Sheet
-        open={addItemOpen}
-        onClose={() => setAddItemOpen(false)}
-        title="Add stock item"
+        open={itemSheetOpen}
+        onClose={() => {
+          setItemSheetOpen(false);
+          setEditingItem(null);
+        }}
+        title={editingItem ? `Edit ${editingItem.name}` : "Add stock item"}
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setAddItemOpen(false)}>Cancel</Button>
-            <Button onClick={() => void handleCreateInventoryItem()} disabled={savingItem}>
-              {savingItem ? "Saving..." : "Save item"}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setItemSheetOpen(false);
+                setEditingItem(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void handleSaveInventoryItem()} disabled={savingItem}>
+              {savingItem ? "Saving…" : editingItem ? "Update item" : "Save item"}
             </Button>
           </div>
         }
       >
         <div className="space-y-4">
-          <TextField id="inv-name" label="Item name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Rolled Oats" />
+          {itemFormError && (
+            <p
+              role="alert"
+              className="rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]"
+            >
+              {itemFormError}
+            </p>
+          )}
+          <TextField
+            id="inv-name"
+            label="Item name"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="e.g. Rolled Oats"
+          />
           <div className="grid grid-cols-2 gap-3">
-            <SelectField id="inv-cat" label="Category" value={newCat} onChange={(e) => setNewCat(e.target.value as FoodCategory)}>
-              {FOOD_CAT_OPTIONS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            <SelectField
+              id="inv-cat"
+              label="Category"
+              value={newCat}
+              onChange={(e) => setNewCat(e.target.value as FoodCategory)}
+            >
+              {FOOD_CAT_OPTIONS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
             </SelectField>
-            <TextField id="inv-unit" label="Unit" value={newUnit} onChange={(e) => setNewUnit(e.target.value)} placeholder="g, ml, pcs" />
+            <TextField
+              id="inv-unit"
+              label="Unit"
+              value={newUnit}
+              onChange={(e) => setNewUnit(e.target.value)}
+              placeholder="g, ml, pcs"
+            />
           </div>
-          <SelectField id="inv-food" label="Link to Food (optional)" value={newFoodId} onChange={(e) => setNewFoodId(e.target.value)}>
-            <option value="">None</option>
-            {foods.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.basis.toLowerCase()})</option>)}
-          </SelectField>
+          <div className="space-y-2">
+            <TextField
+              id="inv-food-filter"
+              label="Filter foods to link"
+              optional
+              value={foodSearch}
+              onChange={(e) => setFoodSearch(e.target.value)}
+              placeholder="Search food name..."
+            />
+            <SelectField
+              id="inv-food"
+              label="Link to Food"
+              optional
+              value={newFoodId}
+              onChange={(e) => setNewFoodId(e.target.value)}
+            >
+              <option value="">None</option>
+              {filteredFoods.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.basis.toLowerCase()})
+                </option>
+              ))}
+            </SelectField>
+          </div>
           {newFoodId && (
             <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
-              <input type="checkbox" checked={newAutoDeduct} onChange={(e) => setNewAutoDeduct(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+              <input
+                type="checkbox"
+                checked={newAutoDeduct}
+                onChange={(e) => setNewAutoDeduct(e.target.checked)}
+                className="h-4 w-4 accent-[var(--accent)]"
+              />
               Auto-deduct when logging matching meal items
             </label>
           )}
-          <div className="grid grid-cols-2 gap-3">
-            <NumberField id="inv-init" label="Initial stock" optional value={newInitQty} onValueChange={setNewInitQty} />
-            <NumberField id="inv-thresh" label="Low-stock alert at" optional value={newThreshold} onValueChange={setNewThreshold} />
+          <div className={`grid gap-3 ${editingItem ? "grid-cols-1" : "grid-cols-2"}`}>
+            {!editingItem && (
+              <NumberField
+                id="inv-init"
+                label="Initial stock"
+                optional
+                value={newInitQty}
+                onValueChange={setNewInitQty}
+              />
+            )}
+            <NumberField
+              id="inv-thresh"
+              label="Low-stock alert at"
+              optional
+              value={newThreshold}
+              onValueChange={setNewThreshold}
+            />
           </div>
-          <div>
-            <label htmlFor="inv-exp" className="block text-sm font-medium">Expiry date (optional)</label>
-            <input id="inv-exp" type="date" value={newInitExpiry} onChange={(e) => setNewInitExpiry(e.target.value)} className="mt-1.5 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm" />
-          </div>
+          {!editingItem && (
+            <div>
+              <label htmlFor="inv-exp" className="block text-sm font-medium">
+                Expiry date (optional)
+              </label>
+              <input
+                id="inv-exp"
+                type="date"
+                value={newInitExpiry}
+                onChange={(e) => setNewInitExpiry(e.target.value)}
+                className="mt-1.5 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm"
+              />
+            </div>
+          )}
         </div>
       </Sheet>
 
@@ -714,31 +1044,71 @@ export function PantryPage() {
         title={ledgerTarget ? `${ledgerTarget.name} · Stock change` : "Stock change"}
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setLedgerTarget(null)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setLedgerTarget(null)}>
+              Cancel
+            </Button>
             <Button onClick={() => void handleSaveLedger()} disabled={savingLedger}>
-              {savingLedger ? "Saving..." : "Record"}
+              {savingLedger ? "Saving…" : "Record"}
             </Button>
           </div>
         }
       >
         <div className="space-y-4">
-          <SelectField id="led-type" label="Entry type" value={ledgerType} onChange={(e) => setLedgerType(e.target.value as InventoryLedgerEntryType)}>
+          {ledgerFormError && (
+            <p
+              role="alert"
+              className="rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]"
+            >
+              {ledgerFormError}
+            </p>
+          )}
+          <SelectField
+            id="led-type"
+            label="Entry type"
+            value={ledgerType}
+            onChange={(e) => setLedgerType(e.target.value as InventoryLedgerEntryType)}
+          >
             {(Object.keys(LEDGER_TYPE_LABELS) as InventoryLedgerEntryType[]).map((t) => (
-              <option key={t} value={t}>{LEDGER_TYPE_LABELS[t]}</option>
+              <option key={t} value={t}>
+                {LEDGER_TYPE_LABELS[t]}
+              </option>
             ))}
           </SelectField>
-          <NumberField id="led-qty" label={`Quantity (${ledgerTarget?.unit ?? ""})`} value={ledgerQty} onValueChange={setLedgerQty} />
+          <NumberField
+            id="led-qty"
+            label={`Quantity (${ledgerTarget?.unit ?? ""})`}
+            value={ledgerQty}
+            onValueChange={setLedgerQty}
+          />
           {ledgerType === "PURCHASE" && (
             <div>
-              <label htmlFor="led-exp" className="block text-sm font-medium">Expiry date (optional)</label>
-              <input id="led-exp" type="date" value={ledgerExpiry} onChange={(e) => setLedgerExpiry(e.target.value)} className="mt-1.5 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm" />
+              <label htmlFor="led-exp" className="block text-sm font-medium">
+                Expiry date (optional)
+              </label>
+              <input
+                id="led-exp"
+                type="date"
+                value={ledgerExpiry}
+                onChange={(e) => setLedgerExpiry(e.target.value)}
+                className="mt-1.5 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm"
+              />
             </div>
           )}
-          <TextField id="led-notes" label="Notes" optional value={ledgerNotes} onChange={(e) => setLedgerNotes(e.target.value)} />
+          <TextField
+            id="led-notes"
+            label="Notes"
+            optional
+            value={ledgerNotes}
+            onChange={(e) => setLedgerNotes(e.target.value)}
+          />
         </div>
       </Sheet>
 
-      <Sheet open={Boolean(historyTarget)} onClose={() => setHistoryTarget(null)} title={historyTarget ? `${historyTarget.name} · Ledger` : "Ledger"}>
+      <Sheet
+        open={Boolean(historyTarget)}
+        onClose={() => setHistoryTarget(null)}
+        title={historyTarget ? `${historyTarget.name} · Ledger` : "Ledger"}
+      >
         {ledgerHistory.length === 0 ? (
           <p className="text-xs text-[var(--text-secondary)]">No ledger entries yet.</p>
         ) : (
@@ -759,25 +1129,73 @@ export function PantryPage() {
       </Sheet>
 
       <Sheet
-        open={addGroceryOpen}
-        onClose={() => setAddGroceryOpen(false)}
-        title="Add grocery item"
+        open={grocerySheetOpen}
+        onClose={() => {
+          setGrocerySheetOpen(false);
+          setEditingGrocery(null);
+        }}
+        title={editingGrocery ? `Edit ${editingGrocery.name}` : "Add grocery item"}
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setAddGroceryOpen(false)}>Cancel</Button>
-            <Button onClick={() => void handleCreateGrocery()} disabled={savingGrocery}>
-              {savingGrocery ? "Adding..." : "Add"}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setGrocerySheetOpen(false);
+                setEditingGrocery(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void handleSaveGrocery()} disabled={savingGrocery}>
+              {savingGrocery ? "Saving…" : editingGrocery ? "Update" : "Add"}
             </Button>
           </div>
         }
       >
         <div className="space-y-4">
-          <TextField id="g-name" label="Item name" value={gName} onChange={(e) => setGName(e.target.value)} placeholder="e.g. Paneer" />
+          {groceryFormError && (
+            <p
+              role="alert"
+              className="rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]"
+            >
+              {groceryFormError}
+            </p>
+          )}
+          <TextField
+            id="g-name"
+            label="Item name"
+            value={gName}
+            onChange={(e) => setGName(e.target.value)}
+            placeholder="e.g. Paneer"
+          />
+          <SelectField
+            id="g-cat"
+            label="Category"
+            value={gCat}
+            onChange={(e) => setGCat(e.target.value as FoodCategory)}
+          >
+            {FOOD_CAT_OPTIONS.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </SelectField>
           <div className="grid grid-cols-2 gap-3">
             <NumberField id="g-qty" label="Quantity" value={gQty} onValueChange={setGQty} />
-            <TextField id="g-unit" label="Unit" value={gUnit} onChange={(e) => setGUnit(e.target.value)} />
+            <TextField
+              id="g-unit"
+              label="Unit"
+              value={gUnit}
+              onChange={(e) => setGUnit(e.target.value)}
+            />
           </div>
-          <NumberField id="g-est" label="Estimated cost (INR)" optional value={gEstCost} onValueChange={setGEstCost} />
+          <NumberField
+            id="g-est"
+            label="Estimated cost (INR)"
+            optional
+            value={gEstCost}
+            onValueChange={setGEstCost}
+          />
         </div>
       </Sheet>
 
@@ -787,55 +1205,166 @@ export function PantryPage() {
         title={purchaseTarget ? `Mark purchased: ${purchaseTarget.name}` : "Mark purchased"}
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setPurchaseTarget(null)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setPurchaseTarget(null)}>
+              Cancel
+            </Button>
             <Button onClick={() => void handleConfirmPurchase()} disabled={savingPurchase}>
-              {savingPurchase ? "Saving..." : "Confirm purchase"}
+              {savingPurchase ? "Saving…" : "Confirm purchase"}
             </Button>
           </div>
         }
       >
         <div className="space-y-4">
-          <NumberField id="p-qty" label={`Actual quantity (${purchaseTarget?.unit ?? ""})`} value={pQty} onValueChange={setPQty} />
+          {purchaseFormError && (
+            <p
+              role="alert"
+              className="rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]"
+            >
+              {purchaseFormError}
+            </p>
+          )}
+          <NumberField
+            id="p-qty"
+            label={`Actual quantity (${purchaseTarget?.unit ?? ""})`}
+            value={pQty}
+            onValueChange={setPQty}
+          />
           <div>
-            <label htmlFor="p-exp" className="block text-sm font-medium">Expiry date (optional)</label>
-            <input id="p-exp" type="date" value={pExpiry} onChange={(e) => setPExpiry(e.target.value)} className="mt-1.5 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm" />
+            <label htmlFor="p-exp" className="block text-sm font-medium">
+              Expiry date (optional)
+            </label>
+            <input
+              id="p-exp"
+              type="date"
+              value={pExpiry}
+              onChange={(e) => setPExpiry(e.target.value)}
+              className="mt-1.5 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm"
+            />
           </div>
-          <NumberField id="p-amt" label="Amount paid (INR)" optional value={pAmountInr} onValueChange={setPAmountInr} />
-          <SelectField id="p-cat" label="Expense category" value={pExpCat} onChange={(e) => setPExpCat(e.target.value as ExpenseCategory)}>
+          <NumberField
+            id="p-amt"
+            label="Amount paid (INR)"
+            optional
+            value={pAmountInr}
+            onValueChange={setPAmountInr}
+          />
+          <SelectField
+            id="p-cat"
+            label="Expense category"
+            value={pExpCat}
+            onChange={(e) => setPExpCat(e.target.value as ExpenseCategory)}
+          >
             {(Object.keys(EXPENSE_CATEGORY_LABELS) as ExpenseCategory[]).map((c) => (
-              <option key={c} value={c}>{EXPENSE_CATEGORY_LABELS[c]}</option>
+              <option key={c} value={c}>
+                {EXPENSE_CATEGORY_LABELS[c]}
+              </option>
             ))}
           </SelectField>
-          <TextField id="p-vendor" label="Vendor" optional value={pVendor} onChange={(e) => setPVendor(e.target.value)} />
+          <TextField
+            id="p-vendor"
+            label="Vendor"
+            optional
+            value={pVendor}
+            onChange={(e) => setPVendor(e.target.value)}
+          />
         </div>
       </Sheet>
 
       <Sheet
-        open={addExpOpen}
-        onClose={() => setAddExpOpen(false)}
-        title="Log food expense"
+        open={expSheetOpen}
+        onClose={() => {
+          setExpSheetOpen(false);
+          setEditingExpense(null);
+        }}
+        title={editingExpense ? "Edit food expense" : "Log food expense"}
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setAddExpOpen(false)}>Cancel</Button>
-            <Button onClick={() => void handleCreateExpense()} disabled={savingExp}>
-              {savingExp ? "Saving..." : "Save expense"}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setExpSheetOpen(false);
+                setEditingExpense(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void handleSaveExpense()} disabled={savingExp}>
+              {savingExp ? "Saving…" : editingExpense ? "Update expense" : "Save expense"}
             </Button>
           </div>
         }
       >
         <div className="space-y-4">
-          <TextField id="exp-item" label="Item / description" value={expItemName} onChange={(e) => setExpItemName(e.target.value)} placeholder="e.g. Milk & curd" />
+          {expFormError && (
+            <p
+              role="alert"
+              className="rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]"
+            >
+              {expFormError}
+            </p>
+          )}
+          <TextField
+            id="exp-item"
+            label="Item / description"
+            value={expItemName}
+            onChange={(e) => setExpItemName(e.target.value)}
+            placeholder="e.g. Milk & curd"
+          />
           <div className="grid grid-cols-2 gap-3">
-            <NumberField id="exp-amt" label="Amount (INR)" value={expAmount} onValueChange={setExpAmount} />
-            <SelectField id="exp-cat" label="Category" value={expCat} onChange={(e) => setExpCat(e.target.value as ExpenseCategory)}>
+            <NumberField
+              id="exp-amt"
+              label="Amount (INR)"
+              value={expAmount}
+              onValueChange={setExpAmount}
+            />
+            <SelectField
+              id="exp-cat"
+              label="Category"
+              value={expCat}
+              onChange={(e) => setExpCat(e.target.value as ExpenseCategory)}
+            >
               {(Object.keys(EXPENSE_CATEGORY_LABELS) as ExpenseCategory[]).map((c) => (
-                <option key={c} value={c}>{EXPENSE_CATEGORY_LABELS[c]}</option>
+                <option key={c} value={c}>
+                  {EXPENSE_CATEGORY_LABELS[c]}
+                </option>
               ))}
             </SelectField>
           </div>
-          <TextField id="exp-vendor" label="Vendor" optional value={expVendor} onChange={(e) => setExpVendor(e.target.value)} />
+          <div>
+            <label htmlFor="exp-date" className="block text-sm font-medium">
+              Date
+            </label>
+            <input
+              id="exp-date"
+              type="date"
+              value={expDate}
+              max={todayIsoLocal()}
+              onChange={(e) => setExpDate(e.target.value)}
+              className="mt-1.5 min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm"
+            />
+          </div>
+          <TextField
+            id="exp-vendor"
+            label="Vendor"
+            optional
+            value={expVendor}
+            onChange={(e) => setExpVendor(e.target.value)}
+          />
         </div>
       </Sheet>
+
+      <ConfirmSheet
+        open={Boolean(pendingDelete)}
+        onClose={() => {
+          setPendingDelete(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmDelete()}
+        title={pendingDelete?.title ?? "Delete item?"}
+        description={pendingDelete?.description ?? ""}
+        busy={deletingItem}
+        error={deleteError}
+      />
     </div>
   );
 }

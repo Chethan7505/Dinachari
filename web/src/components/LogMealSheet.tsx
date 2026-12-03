@@ -52,8 +52,8 @@ const SEARCH_CATEGORIES: Array<{ value: FoodCategory | "ALL"; label: string }> =
 ];
 
 function suggestMealTypeForHour(hour: number): MealType {
-  if (hour < 9) return "MORNING_SNACK";
-  if (hour < 11) return "BREAKFAST";
+  if (hour < 10) return "BREAKFAST";
+  if (hour < 12) return "MORNING_SNACK";
   if (hour < 15) return "LUNCH";
   if (hour < 18) return "EVENING_SNACK";
   return "DINNER";
@@ -206,16 +206,17 @@ export function LogMealSheet({
     try {
       const { draft } = await fetchMealDraftFromTemplate(templateId);
       setMealType(draft.mealType);
-      const loaded: DraftItem[] = [];
-      for (const item of draft.items) {
-        const { food } = await fetchFoodDetail(item.foodId);
-        loaded.push({
-          localId: crypto.randomUUID(),
-          food,
-          quantityRaw: String(item.quantity),
-          unit: item.unit,
-        });
-      }
+      const loaded: DraftItem[] = await Promise.all(
+        draft.items.map(async (item) => {
+          const { food } = await fetchFoodDetail(item.foodId);
+          return {
+            localId: crypto.randomUUID(),
+            food,
+            quantityRaw: String(item.quantity),
+            unit: item.unit,
+          };
+        })
+      );
       setItems(loaded);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load template");

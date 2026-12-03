@@ -22,7 +22,7 @@ import {
   type ReminderScheduleRecord,
 } from "../lib/api";
 import { getBrowserPermissionState, subscribeCurrentBrowser } from "../lib/notifications";
-import { Badge, Button, Card, Chip, SelectField, Sheet, Skeleton, TextField } from "./ui";
+import { Badge, Button, Card, Chip, ConfirmSheet, SelectField, Sheet, Skeleton, TextField } from "./ui";
 
 const WEEKDAYS = [
   { value: 1, label: "Mon" },
@@ -65,6 +65,15 @@ export function NotificationSettingsSection() {
   const [remWeekdays, setRemWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [remEnabled, setRemEnabled] = useState(true);
   const [savingRem, setSavingRem] = useState(false);
+  const [remError, setRemError] = useState<string | null>(null);
+
+  const [confirmDelete, setConfirmDelete] = useState<{
+    type: "subscription" | "reminder";
+    id: string;
+    label: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -101,7 +110,7 @@ export function NotificationSettingsSection() {
     setError(null);
     setStatusMsg(null);
     if (!vapidConfigured || !vapidPublicKey) {
-      setError("Server push keys (VAPID) are not configured yet. In-app reminders remain active.");
+      setError("Browser push notifications are not enabled on this server yet. In-app reminders remain active.");
       return;
     }
     setSubscribing(true);
@@ -160,6 +169,7 @@ export function NotificationSettingsSection() {
 
   function openReminderEditor(rem: ReminderScheduleRecord | null) {
     setEditingReminder(rem);
+    setRemError(null);
     if (rem) {
       setRemTitle(rem.title);
       setRemMessage(rem.message);
@@ -180,12 +190,12 @@ export function NotificationSettingsSection() {
 
   async function handleSaveReminder() {
     if (!remTitle.trim() || !remMessage.trim()) {
-      setError("Reminder title and message are required.");
+      setRemError("Reminder title and message are required.");
       return;
     }
     const normalizedTime = remTime.slice(0, 5);
     setSavingRem(true);
-    setError(null);
+    setRemError(null);
     try {
       if (editingReminder) {
         await updateReminder(editingReminder.id, {
@@ -210,9 +220,34 @@ export function NotificationSettingsSection() {
       setSheetOpen(false);
       await loadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save reminder");
+      setRemError(err instanceof Error ? err.message : "Could not save reminder");
     } finally {
       setSavingRem(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      if (confirmDelete.type === "subscription") {
+        await deletePushSubscription(confirmDelete.id);
+      } else {
+        await deleteReminder(confirmDelete.id);
+      }
+      setConfirmDelete(null);
+      await loadAll();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : confirmDelete.type === "subscription"
+            ? "Could not remove device subscription"
+            : "Could not delete reminder"
+      );
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -243,7 +278,7 @@ export function NotificationSettingsSection() {
           <div>
             <h2 className="text-base font-semibold">Notifications &amp; Daily Reminders</h2>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Daily data-entry reminder at 20:45 ({pref?.timezone ?? "Asia/Kolkata"}).
+              Daily data-entry reminder at {pref?.dailyReviewTime ?? "20:45"} ({pref?.timezone ?? "Asia/Kolkata"}).
             </p>
           </div>
           <Badge tone={permissionBadge.tone}>{permissionBadge.label}</Badge>
@@ -257,7 +292,7 @@ export function NotificationSettingsSection() {
 
         {!vapidConfigured && (
           <p className="mt-3 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-            Browser push notifications require VAPID keys in the server <code>.env</code> (<code>VAPID_PUBLIC_KEY</code> &amp; <code>VAPID_PRIVATE_KEY</code>). In-app reminder schedules, quiet hours, and daily review work normally without them.
+            Browser push notifications are not enabled on this server yet. In-app reminder schedules, quiet hours, and daily review work normally.
           </p>
         )}
 
@@ -267,13 +302,12 @@ export function NotificationSettingsSection() {
               size="sm"
               onClick={() => void handleEnableNotifications()}
               disabled={subscribing || !vapidConfigured}
-              title={!vapidConfigured ? "Configure VAPID keys in .env to enable browser push" : undefined}
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {subscribing
                 ? "Enabling..."
                 : !vapidConfigured
-                  ? "Browser push unavailable (no VAPID keys)"
+                  ? "Browser push unavailable"
                   : subscriptions.length > 0
                     ? "Subscribe this device"
                     : "Enable notifications"}
@@ -353,13 +387,15 @@ export function NotificationSettingsSection() {
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      void runAction(
-                        () => deletePushSubscription(sub.id),
-                        "Could not remove device subscription"
-                      )
-                    }
-                    aria-label="Remove device subscription"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setConfirmDelete({
+                        type: "subscription",
+                        id: sub.id,
+                        label: sub.deviceLabel || "Web browser",
+                      });
+                    }}
+                    aria-label={`Remove ${sub.deviceLabel || "Web browser"} subscription`}
                     className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -455,9 +491,14 @@ export function NotificationSettingsSection() {
                 {rem.isCustom && (
                   <button
                     type="button"
-                    onClick={() =>
-                      void runAction(() => deleteReminder(rem.id), "Could not delete reminder")
-                    }
+                    onClick={() => {
+                      setDeleteError(null);
+                      setConfirmDelete({
+                        type: "reminder",
+                        id: rem.id,
+                        label: rem.title,
+                      });
+                    }}
                     aria-label={`Delete ${rem.title}`}
                     className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)]"
                   >
@@ -577,8 +618,35 @@ export function NotificationSettingsSection() {
             />
             Enabled
           </label>
+
+          {remError && (
+            <p role="alert" className="text-xs text-[var(--danger)]">
+              {remError}
+            </p>
+          )}
         </div>
       </Sheet>
+
+      <ConfirmSheet
+        open={Boolean(confirmDelete)}
+        onClose={() => {
+          if (!deleting) setConfirmDelete(null);
+        }}
+        title={
+          confirmDelete?.type === "subscription"
+            ? "Remove device subscription?"
+            : "Delete reminder?"
+        }
+        description={
+          confirmDelete?.type === "subscription"
+            ? `Stop sending browser push notifications to "${confirmDelete.label}"?`
+            : `Delete the custom reminder "${confirmDelete?.label ?? ""}"?`
+        }
+        confirmLabel={confirmDelete?.type === "subscription" ? "Remove device" : "Delete reminder"}
+        busy={deleting}
+        error={deleteError}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }

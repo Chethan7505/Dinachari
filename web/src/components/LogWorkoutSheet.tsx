@@ -213,6 +213,16 @@ export function LogWorkoutSheet({
     );
   }
 
+  function removeSet(exLocalId: string, setLocalId: string) {
+    setExercises((prev) =>
+      prev.map((e) =>
+        e.localId === exLocalId
+          ? { ...e, sets: e.sets.filter((s) => s.localId !== setLocalId) }
+          : e
+      )
+    );
+  }
+
   function removeExercise(exLocalId: string) {
     setExercises((prev) => prev.filter((e) => e.localId !== exLocalId));
   }
@@ -305,9 +315,9 @@ export function LogWorkoutSheet({
         onSaved(false);
         onClose();
       } catch (err) {
-        // Offline fallback: queue in localStorage for automatic sync when online
+        // Offline fallback: queue for automatic sync when online
         if (!navigator.onLine || err instanceof TypeError) {
-          enqueueOfflineAction(
+          await enqueueOfflineAction(
             "/api/workouts",
             payload,
             `${WORKOUT_CATEGORY_LABELS[category]}${dur ? ` · ${Math.round(dur)} min` : ""}`
@@ -592,17 +602,29 @@ export function LogWorkoutSheet({
                           />
                         </>
                       )}
-                      <label className="flex min-h-[44px] items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                        <input
-                          type="checkbox"
-                          checked={st.isWarmup}
-                          onChange={(e) =>
-                            updateSet(ex.localId, st.localId, { isWarmup: e.target.checked })
-                          }
-                          className="h-4 w-4 accent-[var(--accent)]"
-                        />
-                        Warmup
-                      </label>
+                      <div className="flex min-h-[44px] items-center justify-between gap-1">
+                        <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                          <input
+                            type="checkbox"
+                            checked={st.isWarmup}
+                            onChange={(e) =>
+                              updateSet(ex.localId, st.localId, { isWarmup: e.target.checked })
+                            }
+                            className="h-4 w-4 accent-[var(--accent)]"
+                          />
+                          Warmup
+                        </label>
+                        {ex.sets.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeSet(ex.localId, st.localId)}
+                            aria-label={`Remove set ${idx + 1} for ${ex.exercise.name}`}
+                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>

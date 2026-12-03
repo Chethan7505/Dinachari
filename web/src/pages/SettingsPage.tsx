@@ -2,27 +2,98 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NotificationSettingsSection } from "../components/NotificationSettingsSection";
 import { ThemeSelector } from "../components/ThemeToggle";
-import { Badge, Button, Card, EmptyState, NumberField, Sheet, Skeleton, TextField } from "../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  NumberField,
+  SelectField,
+  Sheet,
+  Skeleton,
+  TextField,
+} from "../components/ui";
 import {
   deleteAccount,
   exportAccountData,
+  fetchProfile,
   fetchTargets,
+  updateProfile,
   updateTarget,
   type AuthUser,
   type NutritionTargetRow,
   type TargetKey,
+  type UserProfile,
 } from "../lib/api";
-import { formatQuantity, parseDecimalInput } from "../lib/format";
-import { targetEditValueSchema } from "../lib/onboardingSchema";
+import { formatQuantity, parseDecimalInput, todayIsoLocal } from "../lib/format";
+import {
+  targetEditValueSchema,
+  type ActivityLevel,
+  type DietType,
+  type GoalDirection,
+} from "../lib/onboardingSchema";
 import { originLabel, TARGET_META } from "./OnboardingWizard";
 
 interface SettingsPageProps {
   user: AuthUser;
+  onUserUpdated?: (patch: Partial<AuthUser>) => void;
   onLogout: () => void;
   loggingOut: boolean;
 }
 
-export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) {
+const DIET_OPTIONS: Array<{ value: DietType; label: string }> = [
+  { value: "VEGETARIAN", label: "Vegetarian" },
+  { value: "EGGETARIAN", label: "Eggetarian" },
+  { value: "NON_VEGETARIAN", label: "Non-vegetarian" },
+  { value: "VEGAN", label: "Vegan" },
+  { value: "OTHER", label: "Other" },
+];
+
+const ACTIVITY_OPTIONS: Array<{ value: ActivityLevel; label: string }> = [
+  { value: "SEDENTARY", label: "Sedentary (desk/study)" },
+  { value: "LIGHT", label: "Lightly active" },
+  { value: "MODERATE", label: "Moderately active" },
+  { value: "VERY", label: "Very active" },
+  { value: "EXTREME", label: "Extremely active" },
+];
+
+const GOAL_DIRECTION_OPTIONS: Array<{ value: GoalDirection; label: string }> = [
+  { value: "GAIN", label: "Gradual weight gain" },
+  { value: "MAINTAIN", label: "Maintain current weight" },
+  { value: "LOSE", label: "Gradual weight loss" },
+];
+
+function parseCommaList(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: SettingsPageProps) {
+  // Profile & Living Setup (H9 / P02)
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [displayNameInput, setDisplayNameInput] = useState(user.name);
+  const [heightInput, setHeightInput] = useState("");
+  const [dietTypeInput, setDietTypeInput] = useState<DietType>("VEGETARIAN");
+  const [activityLevelInput, setActivityLevelInput] = useState<ActivityLevel>("MODERATE");
+  const [goalDirectionInput, setGoalDirectionInput] = useState<GoalDirection>("MAINTAIN");
+  const [budgetInput, setBudgetInput] = useState("");
+  const [timezoneInput, setTimezoneInput] = useState("Asia/Kolkata");
+  const [livesInPg, setLivesInPg] = useState(false);
+  const [hasFridge, setHasFridge] = useState(false);
+  const [hasKettle, setHasKettle] = useState(false);
+  const [allergiesInput, setAllergiesInput] = useState("");
+  const [foodsAvoidedInput, setFoodsAvoidedInput] = useState("");
+  const [specialisedNeeds, setSpecialisedNeeds] = useState(false);
+  const [recalculateTargets, setRecalculateTargets] = useState(false);
+
+  // Targets
   const [targets, setTargets] = useState<Partial<Record<TargetKey, NutritionTargetRow>>>({});
   const [loadingTargets, setLoadingTargets] = useState(true);
   const [targetsError, setTargetsError] = useState<string | null>(null);
@@ -30,6 +101,7 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
   const [editingKey, setEditingKey] = useState<TargetKey | null>(null);
   const [editValueInput, setEditValueInput] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
+  const [savingTarget, setSavingTarget] = useState(false);
 
   // Data & Privacy
   const [exportingData, setExportingData] = useState(false);
@@ -37,7 +109,32 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
-  const [savingTarget, setSavingTarget] = useState(false);
+
+  const loadProfile = useCallback(async () => {
+    setLoadingProfile(true);
+    setProfileError(null);
+    try {
+      const { profile: p } = await fetchProfile();
+      setProfile(p);
+      setDisplayNameInput(user.name);
+      setHeightInput(p.heightCm != null ? String(p.heightCm) : "");
+      setDietTypeInput((p.dietType as DietType) ?? "VEGETARIAN");
+      setActivityLevelInput((p.activityLevel as ActivityLevel) ?? "MODERATE");
+      setGoalDirectionInput((p.goalDirection as GoalDirection) ?? "MAINTAIN");
+      setBudgetInput(p.monthlyFoodBudgetInr != null ? String(p.monthlyFoodBudgetInr) : "");
+      setTimezoneInput(p.timezone || "Asia/Kolkata");
+      setLivesInPg(Boolean(p.livesInHostelOrPg));
+      setHasFridge(Boolean(p.hasFridge));
+      setHasKettle(Boolean(p.hasKettleOrCooking));
+      setAllergiesInput((p.allergies ?? []).join(", "));
+      setFoodsAvoidedInput((p.foodsAvoided ?? []).join(", "));
+      setSpecialisedNeeds(Boolean(p.specialisedNeedsFlag));
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : "Could not load profile");
+    } finally {
+      setLoadingProfile(false);
+    }
+  }, [user.name]);
 
   const loadTargets = useCallback(async () => {
     setLoadingTargets(true);
@@ -53,8 +150,79 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
   }, []);
 
   useEffect(() => {
+    void loadProfile();
     void loadTargets();
-  }, [loadTargets]);
+  }, [loadProfile, loadTargets]);
+
+  async function handleSaveProfile() {
+    setProfileError(null);
+    setProfileSavedMsg(null);
+
+    const trimmedName = displayNameInput.trim();
+    if (!trimmedName) {
+      setProfileError("Display name cannot be empty.");
+      return;
+    }
+
+    const parsedHeight = heightInput.trim() ? parseDecimalInput(heightInput) : undefined;
+    if (
+      parsedHeight !== undefined &&
+      (parsedHeight === null || Number.isNaN(parsedHeight) || parsedHeight < 80 || parsedHeight > 250)
+    ) {
+      setProfileError("Height must be between 80 and 250 cm.");
+      return;
+    }
+
+    const parsedBudget = budgetInput.trim() ? parseDecimalInput(budgetInput) : null;
+    if (
+      parsedBudget !== null &&
+      (Number.isNaN(parsedBudget) || parsedBudget < 0 || parsedBudget > 1_000_000)
+    ) {
+      setProfileError("Monthly food budget must be between ₹0 and ₹10,00,000.");
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      const res = await updateProfile({
+        displayName: trimmedName,
+        ...(parsedHeight !== undefined ? { heightCm: parsedHeight } : {}),
+        dietType: dietTypeInput,
+        activityLevel: activityLevelInput,
+        goalDirection: goalDirectionInput,
+        monthlyFoodBudgetInr: parsedBudget !== null ? Math.round(parsedBudget) : null,
+        timezone: timezoneInput.trim() || "Asia/Kolkata",
+        livesInHostelOrPg: livesInPg,
+        hasFridge,
+        hasKettleOrCooking: hasKettle,
+        allergies: parseCommaList(allergiesInput),
+        foodsAvoided: parseCommaList(foodsAvoidedInput),
+        specialisedNeedsFlag: specialisedNeeds,
+        recalculateTargets,
+      });
+
+      setProfile(res.profile);
+      onUserUpdated?.({ name: res.displayName });
+
+      if (res.recalculation) {
+        await loadTargets();
+        const updatedCount = res.recalculation.updatedTargetKeys.length;
+        const keptCount = res.recalculation.skippedUserSetKeys.length;
+        setProfileSavedMsg(
+          `Saved profile. Recalculated ${updatedCount} suggested target(s)${
+            keptCount > 0 ? ` and preserved ${keptCount} custom target(s)` : ""
+          }.`
+        );
+      } else {
+        setProfileSavedMsg("Profile and living setup saved.");
+      }
+      setRecalculateTargets(false);
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : "Could not save profile");
+    } finally {
+      setSavingProfile(false);
+    }
+  }
 
   function startEditing(key: TargetKey) {
     const existing = targets[key];
@@ -90,18 +258,207 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
   }
 
   const targetKeys = Object.keys(TARGET_META) as TargetKey[];
-  const hasAnyTarget = targetKeys.some((k) => Boolean(targets[k]));
+  const setTargetKeys = targetKeys.filter((k) => Boolean(targets[k]) || editingKey === k);
+  const unsetTargetKeys = targetKeys.filter((k) => !targets[k] && editingKey !== k);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Settings</h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Manage your daily targets, theme, and account.
+          Manage your profile, daily targets, notifications, theme, and account.
         </p>
       </div>
 
-      {/* Section 1: Targets */}
+      {/* Section 1: Profile & Living Setup */}
+      <Card>
+        <div>
+          <h2 className="text-base font-semibold">Profile &amp; Living Setup</h2>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            Update your preferences anytime without redoing onboarding.
+          </p>
+        </div>
+
+        {loadingProfile ? (
+          <div className="mt-4 space-y-3">
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+          </div>
+        ) : (
+          <div className="mt-4 space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <TextField
+                id="profile-display-name"
+                label="Display name"
+                value={displayNameInput}
+                onChange={(e) => setDisplayNameInput(e.target.value)}
+                placeholder="Your name"
+              />
+              <NumberField
+                id="profile-height"
+                label="Height"
+                unit="cm"
+                value={heightInput}
+                onValueChange={setHeightInput}
+                placeholder="e.g. 172"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <SelectField
+                id="profile-diet"
+                label="Diet type"
+                value={dietTypeInput}
+                onChange={(e) => setDietTypeInput(e.target.value as DietType)}
+              >
+                {DIET_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                id="profile-activity"
+                label="Activity level"
+                value={activityLevelInput}
+                onChange={(e) => setActivityLevelInput(e.target.value as ActivityLevel)}
+              >
+                {ACTIVITY_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                id="profile-goal-dir"
+                label="Weight direction"
+                value={goalDirectionInput}
+                onChange={(e) => setGoalDirectionInput(e.target.value as GoalDirection)}
+              >
+                {GOAL_DIRECTION_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <NumberField
+                id="profile-budget"
+                label="Monthly food budget"
+                unit="₹"
+                optional
+                integerOnly
+                value={budgetInput}
+                onValueChange={setBudgetInput}
+                placeholder="e.g. 6000"
+              />
+              <TextField
+                id="profile-timezone"
+                label="Timezone"
+                value={timezoneInput}
+                onChange={(e) => setTimezoneInput(e.target.value)}
+                placeholder="Asia/Kolkata"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <TextField
+                id="profile-allergies"
+                label="Allergies"
+                optional
+                hint="Comma-separated (e.g. peanuts, lactose)"
+                value={allergiesInput}
+                onChange={(e) => setAllergiesInput(e.target.value)}
+                placeholder="None"
+              />
+              <TextField
+                id="profile-avoided"
+                label="Foods avoided"
+                optional
+                hint="Comma-separated"
+                value={foodsAvoidedInput}
+                onChange={(e) => setFoodsAvoidedInput(e.target.value)}
+                placeholder="None"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-4 pt-1 text-xs text-[var(--text-secondary)]">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={livesInPg}
+                  onChange={(e) => setLivesInPg(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--accent)]"
+                />
+                Hostel / PG living
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasFridge}
+                  onChange={(e) => setHasFridge(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--accent)]"
+                />
+                Have fridge access
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasKettle}
+                  onChange={(e) => setHasKettle(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--accent)]"
+                />
+                Have kettle / cooking access
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={specialisedNeeds}
+                  onChange={(e) => setSpecialisedNeeds(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--accent)]"
+                />
+                Prefer general ranges (skip calculated calorie targets)
+              </label>
+            </div>
+
+            {profile && (
+              <label className="flex cursor-pointer items-start gap-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3 text-xs text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={recalculateTargets}
+                  onChange={(e) => setRecalculateTargets(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                />
+                <span>
+                  Also recalculate suggested daily targets from my updated profile (keeps any
+                  targets you set yourself unchanged).
+                </span>
+              </label>
+            )}
+
+            {profileError && (
+              <p role="alert" className="text-xs text-[var(--danger)]">
+                {profileError}
+              </p>
+            )}
+            {profileSavedMsg && (
+              <p role="status" className="text-xs text-[var(--accent-ink)]">
+                {profileSavedMsg}
+              </p>
+            )}
+
+            <div className="flex justify-end">
+              <Button size="sm" disabled={savingProfile} onClick={() => void handleSaveProfile()}>
+                {savingProfile ? "Saving…" : "Save profile"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* Section 2: Targets */}
       <Card>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -127,7 +484,7 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
               Try again
             </Button>
           </div>
-        ) : !hasAnyTarget ? (
+        ) : setTargetKeys.length === 0 ? (
           <div className="mt-4">
             <EmptyState
               title="No targets set yet"
@@ -141,14 +498,10 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
           </div>
         ) : (
           <ul className="mt-4 divide-y divide-[var(--border-subtle)]">
-            {targetKeys.map((key) => {
+            {setTargetKeys.map((key) => {
               const row = targets[key];
               const meta = TARGET_META[key];
               const isEditing = editingKey === key;
-
-              if (!row && !isEditing) {
-                return null;
-              }
 
               return (
                 <li key={key} className="py-3 first:pt-0 last:pb-0">
@@ -215,12 +568,32 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
             })}
           </ul>
         )}
+
+        {!loadingTargets && !targetsError && unsetTargetKeys.length > 0 && (
+          <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">
+              Add an optional target
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {unsetTargetKeys.map((key) => (
+                <Button
+                  key={key}
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => startEditing(key)}
+                >
+                  + {TARGET_META[key].label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
       </Card>
 
-      {/* Section 2: Notifications & Reminders */}
+      {/* Section 3: Notifications & Reminders */}
       <NotificationSettingsSection />
 
-      {/* Section 3: Appearance */}
+      {/* Section 4: Appearance */}
       <Card>
         <h2 className="text-base font-semibold">Appearance</h2>
         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
@@ -231,7 +604,7 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
         </div>
       </Card>
 
-      {/* Section 3: Account */}
+      {/* Section 5: Account */}
       <Card>
         <h2 className="text-base font-semibold">Account</h2>
         <dl className="mt-3 space-y-2 text-sm">
@@ -259,7 +632,7 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
         </div>
       </Card>
 
-      {/* Section 4: Data & Privacy */}
+      {/* Section 6: Data & Privacy */}
       <Card>
         <h2 className="text-base font-semibold">Data &amp; Privacy</h2>
         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
@@ -288,7 +661,7 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement("a");
                 a.href = url;
-                a.download = `dinachari-export-${new Date().toISOString().slice(0, 10)}.json`;
+                a.download = `dinachari-export-${todayIsoLocal()}.json`;
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
@@ -357,6 +730,11 @@ export function SettingsPage({ user, onLogout, loggingOut }: SettingsPageProps) 
             onChange={(e) => setDeleteConfirmText(e.target.value)}
             placeholder="DELETE"
           />
+          {privacyError && (
+            <p role="alert" className="text-xs text-[var(--danger)]">
+              {privacyError}
+            </p>
+          )}
         </div>
       </Sheet>
     </div>

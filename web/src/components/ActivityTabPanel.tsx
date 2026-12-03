@@ -1,14 +1,15 @@
-import { Activity, Upload } from "lucide-react";
+import { Activity, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   createManualActivity,
+  deleteActivity,
   fetchActivitySummaries,
   fetchWearableHistory,
   type DailyActivitySummaryRecord,
   type WearableImportBatchRecord,
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
-import { Badge, Button, Card, EmptyState, NumberField, Skeleton } from "./ui";
+import { Badge, Button, Card, ConfirmSheet, EmptyState, NumberField, Skeleton } from "./ui";
 import { WearableImportSheet } from "./WearableImportSheet";
 
 export function ActivityTabPanel() {
@@ -24,6 +25,9 @@ export function ActivityTabPanel() {
   const [rhrInput, setRhrInput] = useState("");
   const [spo2Input, setSpo2Input] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<DailyActivitySummaryRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,6 +86,21 @@ export function ActivityTabPanel() {
       setError(err instanceof Error ? err.message : "Could not save activity");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteActivity(confirmDelete.id);
+      setConfirmDelete(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete activity entry");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -153,6 +172,17 @@ export function ActivityTabPanel() {
                     {e.spo2Pct !== null ? ` · SpO2 ${e.spo2Pct}%` : ""}
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError(null);
+                    setConfirmDelete(e);
+                  }}
+                  aria-label={`Delete activity summary for ${e.logDate}`}
+                  className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
               </li>
             ))}
           </ul>
@@ -185,6 +215,19 @@ export function ActivityTabPanel() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={load}
+      />
+
+      <ConfirmSheet
+        open={Boolean(confirmDelete)}
+        onClose={() => {
+          if (!deleting) setConfirmDelete(null);
+        }}
+        title="Delete activity entry?"
+        description={`Delete the daily activity summary for ${confirmDelete?.logDate ?? ""}?`}
+        confirmLabel="Delete entry"
+        busy={deleting}
+        error={deleteError}
+        onConfirm={() => void handleConfirmDelete()}
       />
     </div>
   );

@@ -1,19 +1,11 @@
 import { Bookmark, Dumbbell, Edit2, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { LogWorkoutSheet } from "../components/LogWorkoutSheet";
 import {
   Badge,
   Button,
   Card,
+  ConfirmSheet,
   DateNavigator,
   EmptyState,
   NumberField,
@@ -37,7 +29,11 @@ import {
   type WorkoutsDashboardResponse,
   type WorkoutTemplateRecord,
 } from "../lib/api";
-import { flushOfflineQueue, getOfflineQueue } from "../lib/offlineQueue";
+import { flushOfflineQueue, getOfflineQueueAsync } from "../lib/offlineQueue";
+
+const LazyWorkoutProgressChart = lazy(
+  () => import("../components/charts/WorkoutProgressChart")
+);
 
 export function WorkoutsPage() {
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
@@ -57,9 +53,14 @@ export function WorkoutsPage() {
   const [selectedExerciseId, setSelectedExerciseId] = useState("");
   const [progression, setProgression] = useState<ExerciseProgressionPointRecord[]>([]);
 
-  const [pendingQueueCount, setPendingQueueCount] = useState(() =>
-    getOfflineQueue().filter((q) => q.endpoint === "/api/workouts").length
-  );
+  const [pendingQueueCount, setPendingQueueCount] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    description: string;
+    action: () => Promise<void>;
+  } | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadAll = useCallback(async (date?: string) => {
     setLoading(true);
@@ -74,15 +75,15 @@ export function WorkoutsPage() {
       setStrengthTargetInput(String(dRes.weeklySummary.strengthTarget));
       setTemplates(tRes.templates);
       setExercises(eRes.exercises);
-      if (eRes.exercises.length > 0 && !selectedExerciseId) {
-        setSelectedExerciseId(eRes.exercises[0]!.id);
+      if (eRes.exercises.length > 0) {
+        setSelectedExerciseId((prev) => prev || eRes.exercises[0]!.id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load workouts");
     } finally {
       setLoading(false);
     }
-  }, [selectedExerciseId]);
+  }, []);
 
   useEffect(() => {
     void loadAll(selectedDate);
@@ -97,13 +98,28 @@ export function WorkoutsPage() {
 
   useEffect(() => {
     function syncQueueState() {
-      setPendingQueueCount(
-        getOfflineQueue().filter((q) => q.endpoint === "/api/workouts").length
-      );
+      void getOfflineQueueAsync().then((items) => {
+        setPendingQueueCount(items.filter((q) => q.endpoint === "/api/workouts").length);
+      });
     }
+    syncQueueState();
     window.addEventListener("dinachari:offline-queue-changed", syncQueueState);
     return () => window.removeEventListener("dinachari:offline-queue-changed", syncQueueState);
   }, []);
+
+  async function handleConfirmDelete() {
+    if (!pendingDelete) return;
+    setDeletingItem(true);
+    setDeleteError(null);
+    try {
+      await pendingDelete.action();
+      setPendingDelete(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete item");
+    } finally {
+      setDeletingItem(false);
+    }
+  }
 
   async function handleSaveStrengthTarget() {
     const val = Number(strengthTargetInput);
@@ -278,7 +294,17 @@ export function WorkoutsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void deleteWorkoutTemplate(tpl.id).then(() => loadAll(dash.date))}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setPendingDelete({
+                      title: "Delete routine template?",
+                      description: `Remove template "${tpl.name}"? Logged workouts will not be affected.`,
+                      action: async () => {
+                        await deleteWorkoutTemplate(tpl.id);
+                        await loadAll(dash.date);
+                      },
+                    });
+                  }}
                   aria-label={`Delete template ${tpl.name}`}
                   className="ml-1 rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
                 >
@@ -321,18 +347,9 @@ export function WorkoutsPage() {
               Log at least 2 completed sessions with this exercise to view its progression chart.
             </p>
           ) : (
-            <div className="mt-4 h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={progression} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                  <XAxis dataKey="logDate" tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
-                  <YAxis tick={{ fontSize: 12, fill: "var(--text-secondary)" }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="totalReps" name="Total reps" stroke="var(--accent)" strokeWidth={2} />
-                  <Line type="monotone" dataKey="maxWeightKg" name="Max weight (kg)" stroke="var(--amber)" strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+            <Suspense fallback={<Skeleton className="mt-4 h-56 w-full" />}>
+              <LazyWorkoutProgressChart data={progression} />
+            </Suspense>
           )}
         </Card>
       )}
@@ -398,9 +415,17 @@ export function WorkoutsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          void deleteWorkout(session.id).then(() => loadAll(dash.date))
-                        }
+                        onClick={() => {
+                          setDeleteError(null);
+                          setPendingDelete({
+                            title: "Delete workout?",
+                            description: `Remove ${session.title || WORKOUT_CATEGORY_LABELS[session.category]} on ${session.logDate}?`,
+                            action: async () => {
+                              await deleteWorkout(session.id);
+                              await loadAll(dash.date);
+                            },
+                          });
+                        }}
                         aria-label="Delete workout"
                         className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                       >
@@ -441,6 +466,19 @@ export function WorkoutsPage() {
         initialWorkout={editingWorkout}
         initialTemplate={templateToStart}
         onSaved={() => void loadAll(dash.date)}
+      />
+
+      <ConfirmSheet
+        open={Boolean(pendingDelete)}
+        onClose={() => {
+          setPendingDelete(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmDelete()}
+        title={pendingDelete?.title ?? "Delete item?"}
+        description={pendingDelete?.description ?? ""}
+        busy={deletingItem}
+        error={deleteError}
       />
     </div>
   );

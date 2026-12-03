@@ -88,12 +88,22 @@ export function resolveScheduleStatusesForDate(
     .filter((s) => isScheduleDueOnDate(s, dateStr))
     .sort((a, b) => a.scheduledTime.localeCompare(b.scheduledTime));
 
+  // Match explicit scheduleId first; reserve ad-hoc (scheduleId === null) intakes 1-to-1
+  const consumedAdHocIds = new Set<string>();
+
   return due.map((sched) => {
-    const match =
-      intakesOnDate.find((i) => i.scheduleId === sched.id) ??
-      intakesOnDate.find(
-        (i) => i.scheduleId === null && i.supplementId === sched.supplementId
+    let match = intakesOnDate.find((i) => i.scheduleId === sched.id);
+    if (!match) {
+      match = intakesOnDate.find(
+        (i) =>
+          i.scheduleId === null &&
+          i.supplementId === sched.supplementId &&
+          !consumedAdHocIds.has(i.id)
       );
+      if (match) {
+        consumedAdHocIds.add(match.id);
+      }
+    }
 
     return {
       scheduleId: sched.id,

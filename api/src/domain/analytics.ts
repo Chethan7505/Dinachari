@@ -178,9 +178,10 @@ export interface AnalyticsPeriodInput {
   activitySummaries?: ReadonlyArray<{
     logDate: string;
     steps: number | null;
-    activeMinutes: number | null;
-    restingHrBpm: number | null;
-    spo2AvgPct: number | null;
+    distanceMeters?: number | null;
+    activeCaloriesKcal?: number | null;
+    restingHeartRateBpm?: number | null;
+    spo2Pct?: number | null;
   }>;
   supplementLogs: ReadonlyArray<{ logDate: string; status: "TAKEN" | "SKIPPED" }>;
   workoutSessions: ReadonlyArray<{ logDate: string; category: string; durationMinutes: number }>;
@@ -264,7 +265,7 @@ export interface PeriodAnalyticsSummary {
     activity?: {
       daysLogged: number;
       avgSteps: number | null;
-      totalActiveMinutes: number;
+      avgDistanceMeters: number | null;
       avgRestingHrBpm: number | null;
     };
   };
@@ -615,19 +616,19 @@ export function computePeriodAnalytics(input: AnalyticsPeriodInput): PeriodAnaly
       ...(input.activitySummaries && input.activitySummaries.length > 0
         ? (() => {
             const stepsArr: number[] = [];
+            const distArr: number[] = [];
             const hrArr: number[] = [];
-            let totalActive = 0;
             for (const a of input.activitySummaries!) {
               activeDateSet.add(a.logDate);
-              if (a.steps !== null) stepsArr.push(a.steps);
-              if (a.restingHrBpm !== null) hrArr.push(a.restingHrBpm);
-              if (a.activeMinutes !== null) totalActive += a.activeMinutes;
+              if (a.steps != null) stepsArr.push(a.steps);
+              if (a.distanceMeters != null) distArr.push(a.distanceMeters);
+              if (a.restingHeartRateBpm != null) hrArr.push(a.restingHeartRateBpm);
             }
             return {
               activity: {
                 daysLogged: input.activitySummaries!.length,
                 avgSteps: avgOrNull(stepsArr, 0),
-                totalActiveMinutes: totalActive,
+                avgDistanceMeters: avgOrNull(distArr, 0),
                 avgRestingHrBpm: avgOrNull(hrArr, 0),
               },
             };

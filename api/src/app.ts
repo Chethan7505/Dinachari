@@ -94,7 +94,7 @@ export function createApp(deps: AppDependencies = {}) {
   });
 
   app.use("/api/auth", createAuthRouter({ env, db, oidc }));
-  app.use("/api", createProfileRouter({ db }));
+  app.use("/api", createProfileRouter({ env, db }));
   app.use("/api", createOnboardingRouter({ env, db }));
   app.use("/api", createTargetsRouter({ env, db }));
   app.use("/api", createDashboardRouter({ env, db }));

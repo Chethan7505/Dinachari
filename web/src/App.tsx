@@ -317,6 +317,7 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" |
         <Suspense fallback={<Skeleton className="h-48 w-full" />}>
           <LazySettingsPage
             user={user}
+            onUserUpdated={(patch) => setUser((prev) => (prev ? { ...prev, ...patch } : prev))}
             onLogout={() => void handleLogout()}
             loggingOut={loggingOut}
           />

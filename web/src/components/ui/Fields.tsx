@@ -11,6 +11,19 @@ interface BaseFieldProps {
   error?: string;
 }
 
+function buildDescribedBy(
+  id: string,
+  hint?: string,
+  error?: string,
+  extra?: string
+): string | undefined {
+  const parts: string[] = [];
+  if (extra) parts.push(extra);
+  if (hint) parts.push(`${id}-hint`);
+  if (error) parts.push(`${id}-error`);
+  return parts.length > 0 ? parts.join(" ") : undefined;
+}
+
 function FieldWrapper({
   id,
   label,
@@ -27,10 +40,14 @@ function FieldWrapper({
           <span className="ml-1 font-normal text-[var(--text-muted)]">(optional)</span>
         )}
       </label>
-      {hint && <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{hint}</p>}
+      {hint && (
+        <p id={`${id}-hint`} className="mt-0.5 text-xs text-[var(--text-secondary)]">
+          {hint}
+        </p>
+      )}
       <div className="mt-1.5">{children}</div>
       {error && (
-        <p role="alert" className="mt-1 text-xs text-[var(--danger)]">
+        <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-[var(--danger)]">
           {error}
         </p>
       )}
@@ -49,6 +66,7 @@ export function TextField({
   hint,
   error,
   className = "",
+  "aria-describedby": ariaDescribedBy,
   ...rest
 }: TextFieldProps) {
   return (
@@ -56,6 +74,7 @@ export function TextField({
       <input
         id={id}
         aria-invalid={Boolean(error)}
+        aria-describedby={buildDescribedBy(id, hint, error, ariaDescribedBy)}
         className={`${BASE_INPUT} ${className}`}
         {...rest}
       />
@@ -88,6 +107,7 @@ export function NumberField({
   unit,
   integerOnly = false,
   className = "",
+  "aria-describedby": ariaDescribedBy,
   ...rest
 }: NumberFieldProps) {
   function handleChange(raw: string) {
@@ -111,6 +131,7 @@ export function NumberField({
           inputMode={integerOnly ? "numeric" : "decimal"}
           autoComplete="off"
           aria-invalid={Boolean(error)}
+          aria-describedby={buildDescribedBy(id, hint, error, ariaDescribedBy)}
           value={value}
           onChange={(e) => handleChange(e.target.value)}
           className={`${BASE_INPUT} ${unit ? "pr-14" : ""} ${className}`}
@@ -140,6 +161,7 @@ export function DateField({
   error,
   readablePreview,
   className = "",
+  "aria-describedby": ariaDescribedBy,
   ...rest
 }: DateFieldProps) {
   return (
@@ -148,6 +170,7 @@ export function DateField({
         id={id}
         type="date"
         aria-invalid={Boolean(error)}
+        aria-describedby={buildDescribedBy(id, hint, error, ariaDescribedBy)}
         className={`${BASE_INPUT} ${className}`}
         {...rest}
       />
@@ -171,6 +194,7 @@ export function SelectField({
   hint,
   error,
   className = "",
+  "aria-describedby": ariaDescribedBy,
   children,
   ...rest
 }: SelectFieldProps) {
@@ -179,7 +203,8 @@ export function SelectField({
       <select
         id={id}
         aria-invalid={Boolean(error)}
-        className={`${BASE_INPUT} ${className}`}
+        aria-describedby={buildDescribedBy(id, hint, error, ariaDescribedBy)}
+        className={`${BASE_INPUT} pr-9 ${className}`}
         {...rest}
       >
         {children}

@@ -11,6 +11,11 @@ import {
   YAxis,
 } from "recharts";
 import { EXPENSE_CATEGORY_LABELS, type PeriodAnalyticsSummary } from "../lib/api";
+import {
+  CHART_TOOLTIP_CONTENT_STYLE,
+  CHART_TOOLTIP_ITEM_STYLE,
+  CHART_TOOLTIP_LABEL_STYLE,
+} from "./charts/ChartTooltip";
 import { Card, EmptyState } from "./ui";
 
 function shortDate(isoDate: string): string {
@@ -65,7 +70,11 @@ export function AnalyticsReportCharts({ summary }: { summary: PeriodAnalyticsSum
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--text-secondary)" }} />
                 <YAxis unit=" g" tick={{ fontSize: 11, fill: "var(--text-secondary)" }} />
-                <Tooltip />
+                <Tooltip
+                  contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+                  labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                  itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+                />
                 {summary.nutritionAndMeals.proteinTargetG !== null && (
                   <ReferenceLine
                     y={summary.nutritionAndMeals.proteinTargetG}
@@ -102,7 +111,11 @@ export function AnalyticsReportCharts({ summary }: { summary: PeriodAnalyticsSum
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--text-secondary)" }} />
                 <YAxis domain={["auto", "auto"]} unit=" kg" tick={{ fontSize: 11, fill: "var(--text-secondary)" }} />
-                <Tooltip />
+                <Tooltip
+                  contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+                  labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                  itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+                />
                 {summary.health.weight.targetKg !== null && (
                   <ReferenceLine
                     y={summary.health.weight.targetKg}
@@ -139,7 +152,11 @@ export function AnalyticsReportCharts({ summary }: { summary: PeriodAnalyticsSum
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: "var(--text-secondary)" }} />
                 <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 11, fill: "var(--text-secondary)" }} />
-                <Tooltip />
+                <Tooltip
+                  contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+                  labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                  itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+                />
                 <Bar dataKey="pct" name="Consistency (%)" fill="var(--accent)" radius={[5, 5, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -166,7 +183,11 @@ export function AnalyticsReportCharts({ summary }: { summary: PeriodAnalyticsSum
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="category" tick={{ fontSize: 11, fill: "var(--text-secondary)" }} />
                 <YAxis unit=" ₹" tick={{ fontSize: 11, fill: "var(--text-secondary)" }} />
-                <Tooltip />
+                <Tooltip
+                  contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+                  labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                  itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+                />
                 <Bar dataKey="amountInr" name="Spent (INR)" fill="var(--amber)" radius={[5, 5, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

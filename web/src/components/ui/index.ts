@@ -13,4 +13,12 @@ export {
   type SelectFieldProps,
   type TextFieldProps,
 } from "./Fields";
-export { EmptyState, Sheet, Skeleton, Toast, type SheetProps } from "./Overlays";
+export {
+  ConfirmSheet,
+  EmptyState,
+  Sheet,
+  Skeleton,
+  Toast,
+  type ConfirmSheetProps,
+  type SheetProps,
+} from "./Overlays";

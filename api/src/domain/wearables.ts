@@ -261,7 +261,41 @@ export function normalizeWearableJson(
 }
 
 /**
- * Parses a simple CSV export (header row + data rows) into a normalized batch.
+ * Splits a single CSV row honoring RFC-4180 double-quoted fields and escaped `""` quotes.
+ */
+export function parseCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      fields.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  fields.push(current.trim());
+  return fields;
+}
+
+/**
+ * Parses a CSV export (header row + data rows, RFC-4180 quoted fields supported) into a normalized batch.
  */
 export function parseWearableCsv(
   csvText: string,
@@ -272,6 +306,7 @@ export function parseWearableCsv(
   } = {}
 ): NormalizedWearableBatch {
   const lines = csvText
+    .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
@@ -279,7 +314,7 @@ export function parseWearableCsv(
     throw new Error("CSV must include a header row and at least one data row.");
   }
 
-  const headers = lines[0]!.split(",").map((h) => h.trim().toLowerCase());
+  const headers = parseCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
   const provider = options.provider ?? "GENERIC_CSV";
   const tz = options.timezone ?? DEFAULT_TIMEZONE;
 
@@ -288,7 +323,7 @@ export function parseWearableCsv(
   const sleepSessions: WearableJsonPayload["sleepSessions"] = [];
 
   for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i]!.split(",").map((c) => c.trim());
+    const cols = parseCsvLine(lines[i]!);
     const row: Record<string, string> = {};
     headers.forEach((h, idx) => {
       if (cols[idx] !== undefined && cols[idx] !== "") {
@@ -337,15 +372,17 @@ export function parseWearableCsv(
           row["spo2pct"] ?? row["spo2"]
             ? Number(row["spo2pct"] ?? row["spo2"])
             : undefined,
+        notes: row["notes"] ?? undefined,
       });
     }
 
     const weightStr = row["weightkg"] ?? row["weight_kg"];
     if (weightStr) {
+      // Use 12:00:00Z for date-only CSV rows so local calendar date matches dateVal across timezones
       const measuredAt =
         row["measuredat"] ??
         row["measured_at"] ??
-        (dateVal ? `${dateVal}T08:00:00.000Z` : "");
+        (dateVal ? `${dateVal}T12:00:00.000Z` : "");
       if (measuredAt) {
         weightEntries.push({
           externalId: extId ? `${extId}:w` : undefined,

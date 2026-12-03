@@ -40,7 +40,12 @@ async function main() {
   }
 
   const app = createApp({ env, db });
-  const port = Number(process.env.PORT || env.API_PORT || 3000);
+  const port = Number(
+    process.env.API_PORT ||
+      (env.NODE_ENV === "production" ? process.env.PORT : undefined) ||
+      env.API_PORT ||
+      3000
+  );
 
   app.listen(port, "0.0.0.0", () => {
     console.log(`Dinachari server listening on http://0.0.0.0:${port}`);

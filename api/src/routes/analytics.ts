@@ -160,9 +160,10 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
                 select: {
                   logDate: true,
                   steps: true,
-                  activeMinutes: true,
-                  restingHrBpm: true,
-                  spo2AvgPct: true,
+                  distanceMeters: true,
+                  activeCaloriesKcal: true,
+                  restingHeartRateBpm: true,
+                  spo2Pct: true,
                 },
               })
             : Promise.resolve([]),
@@ -279,9 +280,10 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
               .map((a) => ({
                 logDate: toIsoDate(a.logDate),
                 steps: a.steps,
-                activeMinutes: a.activeMinutes,
-                restingHrBpm: a.restingHrBpm,
-                spo2AvgPct: a.spo2AvgPct,
+                distanceMeters: a.distanceMeters,
+                activeCaloriesKcal: a.activeCaloriesKcal,
+                restingHeartRateBpm: a.restingHeartRateBpm,
+                spo2Pct: a.spo2Pct,
               })),
             wasteEntries: wasteEntries
               .filter((w) => inRange(w.logDate))

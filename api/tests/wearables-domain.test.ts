@@ -65,6 +65,18 @@ describe("Wearables domain logic", () => {
     expect(batch.activitySummaries).toHaveLength(2);
     expect(batch.weightEntries).toHaveLength(1);
     expect(batch.weightEntries[0]?.weightKg).toBe(65.4);
+
+    const quotedCsv = [
+      'date,notes,steps,resting_hr',
+      '2026-11-27,"Walk, ""morning"" campus",8200,60',
+    ].join("\n");
+    const quotedBatch = parseWearableCsv(quotedCsv, {
+      provider: "GENERIC_CSV",
+      timezone: "Asia/Kolkata",
+    });
+    expect(quotedBatch.activitySummaries).toHaveLength(1);
+    expect(quotedBatch.activitySummaries[0]?.steps).toBe(8200);
+    expect(quotedBatch.activitySummaries[0]?.restingHeartRateBpm).toBe(60);
   });
 
   it("skips duplicates and protects MANUAL records from being overwritten", () => {

@@ -21,7 +21,7 @@ export function WearableImportSheet({
 }: WearableImportSheetProps) {
   const [format, setFormat] = useState<"json" | "csv">("json");
   const [provider, setProvider] = useState<WearableProviderType>("NOISEFIT_EXPORT");
-  const [deviceName, setDeviceName] = useState("NoiseFit Force Plus");
+  const [deviceName, setDeviceName] = useState("");
   const [rawText, setRawText] = useState("");
   const [preview, setPreview] = useState<WearableImportPreviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);

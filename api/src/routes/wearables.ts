@@ -108,6 +108,29 @@ function parseIncomingBatch(
   }
 }
 
+function assertNoFutureBatchDates(batch: NormalizedWearableBatch, today: string) {
+  const futureDates: string[] = [];
+  for (const a of batch.activitySummaries) {
+    if (a.logDate > today) futureDates.push(a.logDate);
+  }
+  for (const s of batch.sleepSessions) {
+    if (s.logDate > today) futureDates.push(s.logDate);
+  }
+  for (const w of batch.weightEntries) {
+    if (w.logDate > today) futureDates.push(w.logDate);
+  }
+  for (const wo of batch.workoutSessions) {
+    if (wo.logDate > today) futureDates.push(wo.logDate);
+  }
+  if (futureDates.length > 0) {
+    throw new AppError(
+      400,
+      "FUTURE_DATE_NOT_ALLOWED",
+      `Wearable import contains future date(s) after ${today} (e.g. ${futureDates[0]})`
+    );
+  }
+}
+
 export function createWearablesRouter(deps: { env: AppEnv; db: PrismaClient }): Router {
   const { env, db } = deps;
   const router = Router();
@@ -188,7 +211,9 @@ export function createWearablesRouter(deps: { env: AppEnv; db: PrismaClient }): 
             select: { timezone: true },
           });
           const tz = profile?.timezone || DEFAULT_TIMEZONE;
+          const today = getLocalDateString(new Date(), tz);
           const batch = parseIncomingBatch(body.data, tz);
+          assertNoFutureBatchDates(batch, today);
           const existing = await loadExistingState(tx, userId);
           const classified = classifyWearableImport(batch, existing);
 
@@ -231,7 +256,9 @@ export function createWearablesRouter(deps: { env: AppEnv; db: PrismaClient }): 
             select: { timezone: true },
           });
           const tz = profile?.timezone || DEFAULT_TIMEZONE;
+          const today = getLocalDateString(new Date(), tz);
           const batch = parseIncomingBatch(body.data, tz);
+          assertNoFutureBatchDates(batch, today);
           const existing = await loadExistingState(tx, userId);
           const classified = classifyWearableImport(batch, existing);
 
@@ -476,7 +503,22 @@ export function createWearablesRouter(deps: { env: AppEnv; db: PrismaClient }): 
             throw new AppError(400, dateCheck.code, dateCheck.message);
           }
 
-          return tx.dailyActivitySummary.create({
+          const extId = `manual:${body.data.clientRequestId}`;
+          const existing = await tx.dailyActivitySummary.findFirst({
+            where: { userId, externalId: extId },
+          });
+          if (existing) {
+            if (!existing.deletedAt) {
+              return { entry: existing, idempotentReplay: true };
+            }
+            throw new AppError(
+              409,
+              "IDEMPOTENT_DELETED",
+              "This request ID belongs to a previously deleted activity entry"
+            );
+          }
+
+          const created = await tx.dailyActivitySummary.create({
             data: {
               userId,
               logDate: parseDateStringToUtcDate(dateCheck.date),
@@ -489,19 +531,66 @@ export function createWearablesRouter(deps: { env: AppEnv; db: PrismaClient }): 
               source: "MANUAL",
               deviceName: "Manual entry",
               notes: body.data.notes ?? null,
-              externalId: `manual:${body.data.clientRequestId}`,
+              externalId: extId,
             },
+          });
+          return { entry: created, idempotentReplay: false };
+        },
+        db
+      );
+
+      res.status(entry.idempotentReplay ? 200 : 201).json({
+        entry: {
+          ...entry.entry,
+          logDate: entry.entry.logDate.toISOString().slice(0, 10),
+        },
+        idempotentReplay: entry.idempotentReplay,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // DELETE /api/activity/:id (soft-delete)
+  router.delete("/activity/:id", requireAuth, requireCsrf, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const id = z.string().uuid("Invalid activity ID").safeParse(req.params["id"]);
+      if (!id.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Invalid activity ID");
+      }
+
+      await withUserDb(
+        userId,
+        async (tx) => {
+          const profile = await tx.userProfile.findUnique({
+            where: { userId },
+            select: { timezone: true },
+          });
+          const tz = profile?.timezone || DEFAULT_TIMEZONE;
+          const today = getLocalDateString(new Date(), tz);
+
+          const existing = await tx.dailyActivitySummary.findFirst({
+            where: { id: id.data, userId, deletedAt: null },
+          });
+          if (!existing) {
+            throw new AppError(404, "NOT_FOUND", "Activity entry not found");
+          }
+
+          const editCheck = validateEditableDate(existing.logDate.toISOString().slice(0, 10), today);
+          if (!editCheck.ok) {
+            throw new AppError(400, editCheck.code, editCheck.message);
+          }
+
+          await tx.dailyActivitySummary.update({
+            where: { id: id.data },
+            data: { deletedAt: new Date() },
           });
         },
         db
       );
 
-      res.status(201).json({
-        entry: {
-          ...entry,
-          logDate: entry.logDate.toISOString().slice(0, 10),
-        },
-      });
+      res.json({ ok: true });
     } catch (err) {
       next(err);
     }

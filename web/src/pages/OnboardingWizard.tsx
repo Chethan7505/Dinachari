@@ -24,6 +24,7 @@ import {
   formatQuantity,
   formatReadableDate,
   parseDecimalInput,
+  todayIsoLocal,
 } from "../lib/format";
 import {
   cmToFeetInches,
@@ -161,8 +162,8 @@ export function OnboardingWizard({
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const minDobIso = `${new Date().getUTCFullYear() - 120}-01-01`;
+  const todayIso = todayIsoLocal();
+  const minDobIso = `${new Date().getFullYear() - 120}-01-01`;
 
   // Step 1: About you (React state only, never localStorage)
   const [displayName, setDisplayName] = useState(user.name);
@@ -386,6 +387,7 @@ export function OnboardingWizard({
       const budgetVal = skipSituation ? null : parseDecimalInput(budgetInput);
 
       const response = await submitOnboarding({
+        displayName: displayName.trim() || undefined,
         dateOfBirth,
         timezone: existingProfile?.timezone || "Asia/Kolkata",
         country: existingProfile?.country || "IN",

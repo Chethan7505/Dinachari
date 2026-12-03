@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateReminderEligibility,
   getLocalTimeHHMM,
+  isReminderDueAtTime,
   isReminderDueOnDate,
   isWithinQuietHours,
 } from "../src/domain/reminders.js";
@@ -77,5 +78,21 @@ describe("reminders domain", () => {
     expect(
       evaluateReminderEligibility({ ...baseInput, activeSubscriptionsCount: 0 })
     ).toMatchObject({ eligible: false, skipStatus: "SKIPPED_NO_SUBSCRIPTION" });
+
+    expect(
+      evaluateReminderEligibility({
+        ...baseInput,
+        reminder: { ...baseInput.reminder, scheduledTime: "08:00" },
+        localTimeHHMM: "20:45",
+      })
+    ).toMatchObject({ eligible: false, skipStatus: "SKIPPED_DISABLED" });
+  });
+
+  it("matches reminder scheduled time within window and tolerates small early clock skew", () => {
+    expect(isReminderDueAtTime("20:42", "20:45", 60)).toBe(true); // 3 min early
+    expect(isReminderDueAtTime("20:45", "20:45", 60)).toBe(true);
+    expect(isReminderDueAtTime("21:30", "20:45", 60)).toBe(true);
+    expect(isReminderDueAtTime("22:00", "20:45", 60)).toBe(false); // 75 min late
+    expect(isReminderDueAtTime("08:00", "20:45", 60)).toBe(false);
   });
 });

@@ -98,3 +98,15 @@ export function formatMealItemQuantity(quantity: number, unit: string): string {
 
   return formatQuantity(quantity, trimmed);
 }
+
+/**
+ * Returns today's calendar date as YYYY-MM-DD in the browser's local timezone
+ * (avoids UTC drift from `new Date().toISOString().slice(0, 10)` around midnight).
+ */
+export function todayIsoLocal(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+

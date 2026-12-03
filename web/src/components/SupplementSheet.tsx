@@ -9,7 +9,7 @@ import {
   type SupplementFrequencyType,
   type SupplementRecord,
 } from "../lib/api";
-import { parseDecimalInput } from "../lib/format";
+import { parseDecimalInput, todayIsoLocal } from "../lib/format";
 import { Button, Chip, NumberField, SelectField, Sheet, TextField } from "./ui";
 
 interface IngredientDraft {
@@ -30,7 +30,8 @@ const WEEKDAY_OPTIONS = [
   { value: 0, label: "Sun" },
 ];
 
-const COMMON_UNITS = ["mg", "mcg", "IU", "g", "ml", "CFU", "custom"];
+const STANDARD_UNITS = ["mg", "mcg", "IU", "g", "ml", "CFU"];
+const COMMON_UNITS = [...STANDARD_UNITS, "custom"];
 
 export interface SupplementSheetProps {
   open: boolean;
@@ -51,7 +52,7 @@ export function SupplementSheet({
   const [brand, setBrand] = useState("");
   const [form, setForm] = useState<SupplementFormType>("TABLET");
   const [servingSize, setServingSize] = useState("1 tablet");
-  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(() => todayIsoLocal());
   const [endDate, setEndDate] = useState("");
   const [notes, setNotes] = useState("");
   const [ingredients, setIngredients] = useState<IngredientDraft[]>([]);
@@ -95,7 +96,7 @@ export function SupplementSheet({
       setBrand("");
       setForm("TABLET");
       setServingSize("1 tablet");
-      setStartDate(new Date().toISOString().slice(0, 10));
+      setStartDate(todayIsoLocal());
       setEndDate("");
       setNotes("");
       setIngredients([]);
@@ -157,10 +158,14 @@ export function SupplementSheet({
         setError(`Invalid % daily value for ${row.name}.`);
         return;
       }
+      if (!row.unit.trim()) {
+        setError(`Enter a unit for ${row.name}.`);
+        return;
+      }
       parsedIngredients.push({
         name: row.name.trim(),
         amount: amt,
-        unit: row.unit.trim() || "mg",
+        unit: row.unit.trim(),
         dailyValuePct: dv,
       });
     }
@@ -361,7 +366,7 @@ export function SupplementSheet({
                 <SelectField
                   id={`ing-unit-${ing.localId}`}
                   label="Unit"
-                  value={COMMON_UNITS.includes(ing.unit) ? ing.unit : "custom"}
+                  value={STANDARD_UNITS.includes(ing.unit) ? ing.unit : "custom"}
                   onChange={(e) =>
                     updateIngredientRow(ing.localId, {
                       unit: e.target.value === "custom" ? "" : e.target.value,
@@ -383,6 +388,15 @@ export function SupplementSheet({
                   placeholder="100"
                 />
               </div>
+              {!STANDARD_UNITS.includes(ing.unit) && (
+                <TextField
+                  id={`ing-custom-unit-${ing.localId}`}
+                  label="Custom unit"
+                  value={ing.unit}
+                  onChange={(e) => updateIngredientRow(ing.localId, { unit: e.target.value })}
+                  placeholder="e.g. drops, capsule, tsp"
+                />
+              )}
             </div>
           ))}
         </div>

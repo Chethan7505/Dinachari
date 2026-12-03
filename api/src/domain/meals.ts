@@ -276,13 +276,51 @@ export interface ProteinGapOption {
   proteinG: number;
 }
 
+export interface ProteinGapDietPrefs {
+  dietType?: string | null;
+  foodsAvoided?: ReadonlyArray<string> | null;
+}
+
+const MEAT_FISH_PATTERN =
+  /\b(chicken|mutton|lamb|beef|pork|fish|tuna|salmon|prawn|shrimp|crab|meat|keema|sausage|bacon|turkey|duck|rohu|mackerel|sardine|pomfret)\b/i;
+const EGG_PATTERN = /\b(egg|eggs|omelette|omelet|bhurji)\b/i;
+const DAIRY_PATTERN =
+  /\b(milk|curd|yogurt|yoghurt|paneer|cheese|whey|buttermilk|lassi|ghee|butter|dahi|chhena|khoa)\b/i;
+
+function isFoodAllowedForDiet(
+  food: { name: string; category: FoodCategory },
+  prefs?: ProteinGapDietPrefs
+): boolean {
+  if (!prefs) return true;
+  const name = food.name;
+  const diet = prefs.dietType ?? null;
+  if (diet === "VEGETARIAN" || diet === "EGGETARIAN" || diet === "VEGAN") {
+    if (MEAT_FISH_PATTERN.test(name)) return false;
+  }
+  if (diet === "VEGETARIAN" || diet === "VEGAN") {
+    if (EGG_PATTERN.test(name)) return false;
+  }
+  if (diet === "VEGAN") {
+    if (food.category === "DAIRY" || DAIRY_PATTERN.test(name)) return false;
+  }
+  if (prefs.foodsAvoided && prefs.foodsAvoided.length > 0) {
+    const lowerName = name.toLowerCase();
+    for (const avoided of prefs.foodsAvoided) {
+      const token = avoided.trim().toLowerCase();
+      if (token && lowerName.includes(token)) return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Returns up to 3 food options that could close the protein gap.
- * Rule-based only — no AI.
+ * Rule-based only — no AI. Respects user dietType and foodsAvoided when provided.
  *
  * @param currentProteinG - Protein already logged today (g).
  * @param targetProteinG  - User's daily protein target (g).
- * @param candidateFoods  - Foods from PROTEIN/PULSE category to suggest from.
+ * @param candidateFoods  - Foods from PROTEIN/PULSE/DAIRY category to suggest from.
+ * @param dietPrefs       - Optional user dietType and foodsAvoided preferences.
  */
 export function computeProteinGap(
   currentProteinG: number,
@@ -291,7 +329,8 @@ export function computeProteinGap(
     name: string;
     category: FoodCategory;
     proteinPer100g: number | null;
-  }>
+  }>,
+  dietPrefs?: ProteinGapDietPrefs
 ): { gapG: number; options: ProteinGapOption[] } {
   const gapG = Math.max(0, targetProteinG - currentProteinG);
   if (gapG < 2) return { gapG: 0, options: [] };
@@ -300,6 +339,7 @@ export function computeProteinGap(
 
   for (const food of candidateFoods) {
     if (options.length >= 3) break;
+    if (!isFoodAllowedForDiet(food, dietPrefs)) continue;
     if (!food.proteinPer100g || food.proteinPer100g <= 0) continue;
 
     const neededG = Math.ceil((gapG / food.proteinPer100g) * 100);

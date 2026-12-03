@@ -2,7 +2,7 @@ import { Bookmark, Edit2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AiFoodEstimateSheet } from "../components/AiFoodEstimateSheet";
 import { LogMealSheet } from "../components/LogMealSheet";
-import { Badge, Button, Card, DateNavigator, EmptyState, Skeleton } from "../components/ui";
+import { Badge, Button, Card, ConfirmSheet, DateNavigator, EmptyState, Skeleton } from "../components/ui";
 import {
   deleteMeal,
   deleteMealTemplate,
@@ -39,6 +39,13 @@ export function MealsPage() {
   const [aiSheetOpen, setAiSheetOpen] = useState(false);
   const [editingMeal, setEditingMeal] = useState<MealRecord | null>(null);
   const [templateToLoad, setTemplateToLoad] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    type: "meal" | "template";
+    id: string;
+    label: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadMeals = useCallback(async (date?: string) => {
     setLoading(true);
@@ -63,21 +70,28 @@ export function MealsPage() {
     void loadMeals(selectedDate);
   }, [loadMeals, selectedDate]);
 
-  async function handleDeleteMeal(id: string) {
+  async function handleConfirmDelete() {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await deleteMeal(id);
+      if (confirmDelete.type === "meal") {
+        await deleteMeal(confirmDelete.id);
+      } else {
+        await deleteMealTemplate(confirmDelete.id);
+      }
+      setConfirmDelete(null);
       await loadMeals(data?.date);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete meal");
-    }
-  }
-
-  async function handleDeleteTemplate(id: string) {
-    try {
-      await deleteMealTemplate(id);
-      await loadMeals(data?.date);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete template");
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : confirmDelete.type === "meal"
+            ? "Could not delete meal"
+            : "Could not delete template"
+      );
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -239,7 +253,10 @@ export function MealsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDeleteTemplate(tpl.id)}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setConfirmDelete({ type: "template", id: tpl.id, label: tpl.name });
+                  }}
                   aria-label={`Delete template ${tpl.name}`}
                   className="ml-1 rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
                 >
@@ -312,7 +329,14 @@ export function MealsPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleDeleteMeal(meal.id)}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setConfirmDelete({
+                                type: "meal",
+                                id: meal.id,
+                                label: MEAL_TYPE_LABELS[meal.mealType],
+                              });
+                            }}
                             aria-label={`Delete ${MEAL_TYPE_LABELS[meal.mealType]}`}
                             className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                           >
@@ -387,6 +411,23 @@ export function MealsPage() {
           setTemplateToLoad(null);
           setSheetOpen(true);
         }}
+      />
+
+      <ConfirmSheet
+        open={Boolean(confirmDelete)}
+        onClose={() => {
+          if (!deleting) setConfirmDelete(null);
+        }}
+        title={confirmDelete?.type === "meal" ? "Delete meal?" : "Delete meal template?"}
+        description={
+          confirmDelete?.type === "meal"
+            ? `Delete this ${confirmDelete.label.toLowerCase()} log? Its items will be removed from today's totals.`
+            : `Delete the saved template "${confirmDelete?.label ?? ""}"?`
+        }
+        confirmLabel={confirmDelete?.type === "meal" ? "Delete meal" : "Delete template"}
+        busy={deleting}
+        error={deleteError}
+        onConfirm={() => void handleConfirmDelete()}
       />
     </div>
   );

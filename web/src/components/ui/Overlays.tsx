@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { Button } from "./Button";
 
 export interface SheetProps {
   open: boolean;
@@ -25,6 +26,7 @@ const FOCUSABLE_SELECTOR = [
  * - Locks page scroll, traps focus, restores focus on close, and closes on Escape.
  */
 export function Sheet({ open, onClose, title, footer, children }: SheetProps) {
+  const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -106,7 +108,7 @@ export function Sheet({ open, onClose, title, footer, children }: SheetProps) {
       className="fixed inset-0 z-50 flex max-h-screen max-h-[100dvh] items-end justify-center bg-black/50 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -118,7 +120,9 @@ export function Sheet({ open, onClose, title, footer, children }: SheetProps) {
       >
         {/* Sticky header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">{title}</h2>
+          <h2 id={titleId} className="text-base font-semibold text-[var(--text-primary)]">
+            {title}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -149,6 +153,58 @@ export function Sheet({ open, onClose, title, footer, children }: SheetProps) {
         )}
       </div>
     </div>
+  );
+}
+
+export interface ConfirmSheetProps {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  busy?: boolean;
+  error?: string | null;
+}
+
+export function ConfirmSheet({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel = "Delete",
+  cancelLabel = "Cancel",
+  busy = false,
+  error = null,
+}: ConfirmSheetProps) {
+  return (
+    <Sheet
+      open={open}
+      onClose={busy ? () => undefined : onClose}
+      title={title}
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            {cancelLabel}
+          </Button>
+          <Button variant="danger" onClick={onConfirm} disabled={busy}>
+            {busy ? "Working…" : confirmLabel}
+          </Button>
+        </div>
+      }
+    >
+      <p className="text-sm text-[var(--text-secondary)]">{description}</p>
+      {error && (
+        <p
+          role="alert"
+          className="mt-3 rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]"
+        >
+          {error}
+        </p>
+      )}
+    </Sheet>
   );
 }
 
