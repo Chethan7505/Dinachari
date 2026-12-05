@@ -3,7 +3,8 @@
   "services": {
     "api": {
       "root": "api",
-      "framework": "express"
+      "framework": "express",
+      "entrypoint": "dist/index.mjs"
     },
     "web": {
       "root": "web",
