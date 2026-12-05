@@ -35,6 +35,36 @@ export default defineConfig({
             purpose: "any maskable",
           },
         ],
+        shortcuts: [
+          {
+            name: "Log meal",
+            short_name: "Log meal",
+            description: "Open the meal logger right away",
+            url: "/meals?action=log",
+            icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+          },
+          {
+            name: "+250 ml water",
+            short_name: "+250 ml",
+            description: "Quick-log a 250 ml glass of water",
+            url: "/app?quickWater=250",
+            icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+          },
+          {
+            name: "Daily check-in",
+            short_name: "Check-in",
+            description: "Log today's energy, appetite, and wellness",
+            url: "/health?tab=checkin",
+            icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+          },
+          {
+            name: "Log workout",
+            short_name: "Workout",
+            description: "Start logging a workout session",
+            url: "/workouts?action=log",
+            icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+          },
+        ],
       },
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,png,svg,webmanifest}"],

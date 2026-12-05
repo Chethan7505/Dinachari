@@ -10,7 +10,16 @@ import {
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
 import { LiveSyncSheet } from "./LiveSyncSheet";
-import { Badge, Button, Card, ConfirmSheet, EmptyState, NumberField, Skeleton } from "./ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmSheet,
+  EmptyState,
+  HelpGuideButton,
+  NumberField,
+  Skeleton,
+} from "./ui";
 import { WearableImportSheet } from "./WearableImportSheet";
 
 export function ActivityTabPanel() {
@@ -115,9 +124,41 @@ export function ActivityTabPanel() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold">Activity &amp; Wearables</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold">Activity &amp; Wearables</h2>
+              <HelpGuideButton
+                ariaLabel="How to connect your watch and import activity data"
+                title="Connecting watches & logging activity"
+                intro="Three simple ways to track your steps, heart rate, and sleep in Dinachari."
+                sections={[
+                  {
+                    heading: "Option 1 — Live Auto-Sync (Recommended)",
+                    steps: [
+                      "Link your smartwatch app (NoiseFit, Samsung Health, etc.) to Android Health Connect.",
+                      "Tap 'Live Auto-Sync' and generate a personal sync token.",
+                      "Use MacroDroid, Tasker, or HTTP Shortcuts to POST daily metrics to your Dinachari webhook URL.",
+                    ],
+                  },
+                  {
+                    heading: "Option 2 — Import JSON / CSV Export",
+                    steps: [
+                      "For Google Fit: visit takeout.google.com → select only 'Fit' → download and upload the Daily activity metrics CSV.",
+                      "For NoiseFit / Health Connect: export your JSON or CSV file from the app's data export settings.",
+                      "Tap 'Import JSON/CSV', choose the file, review the preview, and confirm.",
+                    ],
+                  },
+                  {
+                    heading: "Option 3 — Manual Entry",
+                    steps: [
+                      "Type any metric you want below (steps, distance, resting heart rate, or SpO2) and tap 'Log manual activity'.",
+                      "Manual entries are never overwritten by automatic watch imports.",
+                    ],
+                  },
+                ]}
+              />
+            </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Import NoiseFit / Health Connect exports or log daily steps manually. Wearable metrics are estimates, not medical advice.
+              Connect live watch sync, import JSON/CSV exports, or log daily steps manually. Wearable metrics are estimates, not medical advice.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -139,10 +180,40 @@ export function ActivityTabPanel() {
         )}
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <NumberField id="act-steps" label="Steps" optional value={stepsInput} onValueChange={setStepsInput} />
-          <NumberField id="act-dist" label="Distance (m)" optional value={distInput} onValueChange={setDistInput} />
-          <NumberField id="act-rhr" label="Resting HR (bpm)" optional value={rhrInput} onValueChange={setRhrInput} />
-          <NumberField id="act-spo2" label="SpO2 (%)" optional value={spo2Input} onValueChange={setSpo2Input} />
+          <NumberField
+            id="act-steps"
+            label="Steps"
+            optional
+            integerOnly
+            placeholder="e.g. 7500"
+            value={stepsInput}
+            onValueChange={setStepsInput}
+          />
+          <NumberField
+            id="act-dist"
+            label="Distance (m)"
+            optional
+            placeholder="e.g. 5200"
+            value={distInput}
+            onValueChange={setDistInput}
+          />
+          <NumberField
+            id="act-rhr"
+            label="Resting HR (bpm)"
+            optional
+            integerOnly
+            placeholder="e.g. 64"
+            value={rhrInput}
+            onValueChange={setRhrInput}
+          />
+          <NumberField
+            id="act-spo2"
+            label="SpO2 (%)"
+            optional
+            placeholder="e.g. 98"
+            value={spo2Input}
+            onValueChange={setSpo2Input}
+          />
         </div>
         <div className="mt-3 flex justify-end">
           <Button size="sm" variant="secondary" onClick={() => void handleSaveManual()} disabled={saving}>

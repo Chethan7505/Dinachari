@@ -77,6 +77,78 @@ export function createOnboardingRouter(deps: { env: AppEnv; db: PrismaClient }):
   const requireAuth = createRequireAuth(db);
   const requireCsrf = createCsrfMiddleware(env);
 
+  /**
+   * Stateless public estimate calculator for Guest Mode.
+   * Performs pure domain math only — never reads or writes database rows.
+   */
+  router.post("/public/estimate-targets", (req, res, next) => {
+    try {
+      const parsed = onboardingBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Invalid estimate payload", {
+          issues: parsed.error.issues.map((i) => ({
+            path: i.path.join("."),
+            message: i.message,
+          })),
+        });
+      }
+
+      const data = parsed.data;
+      const dob = parseUtcDateOnly(data.dateOfBirth);
+      const now = new Date();
+      const ageYears = calcAge(dob, now, data.timezone);
+      if (ageYears < 5 || ageYears > 120) {
+        throw new AppError(
+          400,
+          "INVALID_DATE_OF_BIRTH",
+          "dateOfBirth must correspond to an age between 5 and 120 years"
+        );
+      }
+
+      const bmi = calcBmi(data.weightKg, data.heightCm);
+      const bmiAssessment = bmiCategory(bmi, ageYears);
+      const bmr = calcBmr({
+        weightKg: data.weightKg,
+        heightCm: data.heightCm,
+        ageYears,
+        sexForEquations: data.sexForEquations ?? null,
+      });
+      const tdee = calcTdee(bmr, data.activityLevel);
+      const energyTarget = suggestEnergyTarget({
+        tdee,
+        goalDirection: data.goalDirection,
+        ageYears,
+        bmi,
+        specialisedNeedsFlag: data.specialisedNeedsFlag,
+      });
+      const startingTargets = suggestStartingTargets({
+        weightKg: data.weightKg,
+        ageYears,
+        specialisedNeedsFlag: data.specialisedNeedsFlag,
+        energyTarget,
+        activityLevel: data.activityLevel,
+        goalDirection: data.goalDirection,
+        goals: data.goals,
+        heightCm: data.heightCm,
+        bmi,
+      });
+
+      res.status(200).json({
+        guestPreview: true,
+        assessment: {
+          ageYears,
+          bmi: bmiAssessment,
+          bmr,
+          tdee,
+          energyTarget,
+        },
+        startingTargets,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post("/onboarding", requireCsrf, requireAuth, async (req, res, next) => {
     try {
       const parsed = onboardingBodySchema.safeParse(req.body);
@@ -122,6 +194,11 @@ export function createOnboardingRouter(deps: { env: AppEnv; db: PrismaClient }):
         ageYears,
         specialisedNeedsFlag: data.specialisedNeedsFlag,
         energyTarget,
+        activityLevel: data.activityLevel,
+        goalDirection: data.goalDirection,
+        goals: data.goals,
+        heightCm: data.heightCm,
+        bmi,
       });
 
       const auth = req.auth!;

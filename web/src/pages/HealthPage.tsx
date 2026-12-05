@@ -14,11 +14,16 @@ import {
   TextField,
 } from "../components/ui";
 
+import type { MeasurementMetricKey } from "../components/charts/HealthCharts";
+
 const LazyWeightTrendChart = lazy(() =>
   import("../components/charts/HealthCharts").then((m) => ({ default: m.WeightTrendChart }))
 );
 const LazySleepDurationChart = lazy(() =>
   import("../components/charts/HealthCharts").then((m) => ({ default: m.SleepDurationChart }))
+);
+const LazyMeasurementTrendChart = lazy(() =>
+  import("../components/charts/HealthCharts").then((m) => ({ default: m.MeasurementTrendChart }))
 );
 import {
   CHECKIN_APPETITE_LABELS,
@@ -160,6 +165,7 @@ export function HealthPage() {
   const [armInput, setArmInput] = useState("");
   const [thighInput, setThighInput] = useState("");
   const [savingMeasure, setSavingMeasure] = useState(false);
+  const [selectedMetric, setSelectedMetric] = useState<MeasurementMetricKey>("waistCm");
 
   // ── Sleep state ──
   const [sleepData, setSleepData] = useState<SleepResponse | null>(null);
@@ -481,6 +487,53 @@ export function HealthPage() {
       });
   }, [weightData]);
 
+  const measurementChartData = useMemo(() => {
+    return [...measurements]
+      .sort((a, b) => a.measuredAt.localeCompare(b.measuredAt))
+      .map((m) => ({
+        date: m.logDate.slice(5),
+        fullDate: m.logDate,
+        waistCm: m.waistCm,
+        chestCm: m.chestCm,
+        armCm: m.armCm,
+        thighCm: m.thighCm,
+      }));
+  }, [measurements]);
+
+  const availableMeasurementMetrics = useMemo(() => {
+    const keys: Array<{ key: MeasurementMetricKey; label: string }> = [
+      { key: "waistCm", label: "Waist" },
+      { key: "chestCm", label: "Chest" },
+      { key: "armCm", label: "Arm" },
+      { key: "thighCm", label: "Thigh" },
+    ];
+    return keys.filter((k) => measurementChartData.filter((d) => d[k.key] !== null).length >= 2);
+  }, [measurementChartData]);
+
+  const activeMeasurementMetric: MeasurementMetricKey = useMemo(() => {
+    if (availableMeasurementMetrics.some((m) => m.key === selectedMetric)) {
+      return selectedMetric;
+    }
+    return availableMeasurementMetrics[0]?.key ?? "waistCm";
+  }, [availableMeasurementMetrics, selectedMetric]);
+
+  const activeMetricSummary = useMemo(() => {
+    const pts = measurementChartData.filter((d) => d[activeMeasurementMetric] !== null);
+    if (pts.length < 2) return null;
+    const first = pts[0]!;
+    const latest = pts[pts.length - 1]!;
+    const firstVal = first[activeMeasurementMetric]!;
+    const latestVal = latest[activeMeasurementMetric]!;
+    const diff = Number((latestVal - firstVal).toFixed(1));
+    return {
+      firstDate: first.fullDate,
+      latestDate: latest.fullDate,
+      firstVal,
+      latestVal,
+      diff,
+    };
+  }, [measurementChartData, activeMeasurementMetric]);
+
   const sleepChartData = useMemo(() => {
     if (!sleepData) return [];
     const totalsByDate = new Map<string, number>();
@@ -557,7 +610,7 @@ export function HealthPage() {
                     unit="kg"
                     value={weightInput}
                     onValueChange={setWeightInput}
-                    placeholder="e.g. 64.5"
+                    placeholder="e.g. 65.0"
                   />
                   <div>
                     <label htmlFor="weight-dt" className="block text-sm font-medium">
@@ -606,10 +659,10 @@ export function HealthPage() {
                 <Card>
                   <h2 className="text-base font-semibold">Optional measurements (cm)</h2>
                   <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <NumberField id="m-waist" label="Waist" unit="cm" value={waistInput} onValueChange={setWaistInput} />
-                    <NumberField id="m-chest" label="Chest" unit="cm" value={chestInput} onValueChange={setChestInput} />
-                    <NumberField id="m-arm" label="Arm" unit="cm" value={armInput} onValueChange={setArmInput} />
-                    <NumberField id="m-thigh" label="Thigh" unit="cm" value={thighInput} onValueChange={setThighInput} />
+                    <NumberField id="m-waist" label="Waist" unit="cm" placeholder="e.g. 80" value={waistInput} onValueChange={setWaistInput} />
+                    <NumberField id="m-chest" label="Chest" unit="cm" placeholder="e.g. 95" value={chestInput} onValueChange={setChestInput} />
+                    <NumberField id="m-arm" label="Arm" unit="cm" placeholder="e.g. 32" value={armInput} onValueChange={setArmInput} />
+                    <NumberField id="m-thigh" label="Thigh" unit="cm" placeholder="e.g. 54" value={thighInput} onValueChange={setThighInput} />
                   </div>
                   <div className="mt-3 flex justify-end">
                     <Button size="sm" onClick={() => void handleSaveMeasurement()} disabled={savingMeasure}>
@@ -762,6 +815,62 @@ export function HealthPage() {
                           </li>
                         ))}
                       </ul>
+                    </Card>
+                  )}
+
+                  {availableMeasurementMetrics.length > 0 && (
+                    <Card className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h2 className="text-base font-semibold">Measurement trends</h2>
+                          <p className="text-xs text-[var(--text-secondary)]">
+                            Neutral self-tracked tape readings over time.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {availableMeasurementMetrics.map((m) => (
+                            <Chip
+                              key={m.key}
+                              selected={activeMeasurementMetric === m.key}
+                              onClick={() => setSelectedMetric(m.key)}
+                              className="text-xs"
+                            >
+                              {m.label}
+                            </Chip>
+                          ))}
+                        </div>
+                      </div>
+
+                      {activeMetricSummary && (
+                        <div className="grid grid-cols-3 gap-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/60 p-2.5 text-xs">
+                          <div>
+                            <div className="text-[var(--text-muted)]">First ({activeMetricSummary.firstDate})</div>
+                            <div className="font-metric font-semibold text-[var(--text-primary)]">
+                              {activeMetricSummary.firstVal} cm
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[var(--text-muted)]">Latest ({activeMetricSummary.latestDate})</div>
+                            <div className="font-metric font-semibold text-[var(--text-primary)]">
+                              {activeMetricSummary.latestVal} cm
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[var(--text-muted)]">Change</div>
+                            <div className="font-metric font-semibold text-[var(--text-primary)]">
+                              {activeMetricSummary.diff > 0 ? "+" : ""}
+                              {activeMetricSummary.diff} cm
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <Suspense fallback={<Skeleton className="h-52 w-full" />}>
+                        <LazyMeasurementTrendChart
+                          data={measurementChartData}
+                          metric={activeMeasurementMetric}
+                        />
+                      </Suspense>
                     </Card>
                   )}
 

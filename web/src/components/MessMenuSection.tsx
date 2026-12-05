@@ -91,7 +91,7 @@ export function MessMenuSection({
 
   // Settings sheet state
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [menuName, setMenuName] = useState("South Indian PG Menu");
+  const [menuName, setMenuName] = useState("");
   const [cycleWeeks, setCycleWeeks] = useState(1);
   const [cycleStartDate, setCycleStartDate] = useState(date);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -365,7 +365,7 @@ export function MessMenuSection({
               label="Menu name"
               value={menuName}
               onChange={(e) => setMenuName(e.target.value)}
-              placeholder="e.g. Koramangala PG Menu"
+              placeholder="e.g. Weekly Mess Menu"
             />
             <SelectField
               id="mess-menu-cycle-init"
@@ -642,6 +642,7 @@ export function MessMenuSection({
             label="Menu name"
             value={menuName}
             onChange={(e) => setMenuName(e.target.value)}
+            placeholder="e.g. Weekly Mess Menu"
           />
           <SelectField
             id="mess-menu-cycle"

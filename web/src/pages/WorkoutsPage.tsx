@@ -1,6 +1,9 @@
 import { Award, Bookmark, Dumbbell, Edit2, Plus, Trash2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { GuidedWorkoutsSection } from "../components/GuidedWorkoutsSection";
 import { LogWorkoutSheet } from "../components/LogWorkoutSheet";
+import { useI18n } from "../lib/i18n";
 import {
   Badge,
   Button,
@@ -36,6 +39,13 @@ const LazyWorkoutProgressChart = lazy(
 );
 
 export function WorkoutsPage() {
+  const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<"plan" | "library" | "history">(() => {
+    const qTab = searchParams.get("tab");
+    if (qTab === "library" || qTab === "history") return qTab;
+    return "plan";
+  });
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [dash, setDash] = useState<WorkoutsDashboardResponse | null>(null);
   const [templates, setTemplates] = useState<WorkoutTemplateRecord[]>([]);
@@ -88,6 +98,17 @@ export function WorkoutsPage() {
   useEffect(() => {
     void loadAll(selectedDate);
   }, [loadAll, selectedDate]);
+
+  useEffect(() => {
+    if (searchParams.get("action") === "log") {
+      setEditingWorkout(null);
+      setTemplateToStart(null);
+      setSheetOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("action");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!selectedExerciseId) return;
@@ -165,21 +186,24 @@ export function WorkoutsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Workouts</h1>
+          <h1 className="text-2xl font-semibold">{t("workouts.title")}</h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Log quick sessions or detailed sets and track strength progress.
+            {t("workouts.subtitle")}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <DateNavigator
-            date={dash.date}
-            today={dash.today}
-            canGoNext={dash.date < dash.today}
-            onChange={(next) => setSelectedDate(next)}
-          />
+          {activeTab === "history" && (
+            <DateNavigator
+              date={dash.date}
+              today={dash.today}
+              canGoNext={dash.date < dash.today}
+              onChange={(next) => setSelectedDate(next)}
+            />
+          )}
           {dash.isEditable && (
             <Button
+              variant="secondary"
               onClick={() => {
                 setEditingWorkout(null);
                 setTemplateToStart(null);
@@ -187,10 +211,43 @@ export function WorkoutsPage() {
               }}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Log workout
+              {t("workouts.logManualBtn")}
             </Button>
           )}
         </div>
+      </div>
+
+      {/* Primary Segmented Navigation: My Plan & Guided | Trainer Library | History & Progress */}
+      <div
+        role="tablist"
+        aria-label="Workout workspace sections"
+        className="flex flex-wrap gap-2"
+      >
+        {(
+          [
+            { id: "plan", label: t("workouts.tabPlan") },
+            { id: "library", label: t("workouts.tabLibrary") },
+            { id: "history", label: `${t("workouts.tabHistory")} (${w.totalSessions})` },
+          ] as const
+        ).map((tabItem) => {
+          const active = activeTab === tabItem.id;
+          return (
+            <button
+              key={tabItem.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tabItem.id)}
+              className={`min-h-[42px] rounded-xl border px-4 text-sm font-medium transition-colors ${
+                active
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
+              }`}
+            >
+              {tabItem.label}
+            </button>
+          );
+        })}
       </div>
 
       {pendingQueueCount > 0 && (
@@ -211,8 +268,24 @@ export function WorkoutsPage() {
 
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
 
-      {/* Weekly Fitness Summary */}
-      <Card>
+      {(activeTab === "plan" || activeTab === "library") && (
+        <GuidedWorkoutsSection
+          activeSubTab={activeTab}
+          onManualLogClick={() => {
+            setEditingWorkout(null);
+            setTemplateToStart(null);
+            setSheetOpen(true);
+          }}
+          onWorkoutAutoLogged={() => {
+            void loadAll(dash.date);
+          }}
+        />
+      )}
+
+      {/* Weekly Fitness Summary, Templates, PRs, Progression & History */}
+      {activeTab === "history" && (
+        <>
+          <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold">This week</h2>
           <span className="text-xs text-[var(--text-secondary)]">
@@ -503,6 +576,8 @@ export function WorkoutsPage() {
           </div>
         )}
       </section>
+        </>
+      )}
 
       <LogWorkoutSheet
         open={sheetOpen}

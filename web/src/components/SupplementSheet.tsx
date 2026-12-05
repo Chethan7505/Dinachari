@@ -303,7 +303,7 @@ export function SupplementSheet({
             optional
             value={brand}
             onChange={(e) => setBrand(e.target.value)}
-            placeholder="e.g. Modicare"
+            placeholder="e.g. Brand name"
           />
         </div>
 

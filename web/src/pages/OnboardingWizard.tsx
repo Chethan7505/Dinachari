@@ -1,18 +1,21 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { BrandMark } from "../components/BrandMark";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { LanguageSwitcher, useI18n } from "../lib/i18n";
 import {
   Badge,
   Button,
   Card,
   Chip,
   DateField,
+  HelpGuideButton,
   NumberField,
   ProgressBar,
   TextField,
 } from "../components/ui";
 import {
+  estimatePublicTargets,
   submitOnboarding,
   updateTarget,
   type AuthUser,
@@ -48,6 +51,7 @@ interface OnboardingWizardProps {
   user: AuthUser;
   existingProfile: UserProfile | null;
   onCompleted: () => void;
+  guestMode?: boolean;
 }
 
 const TOTAL_STEPS = 6;
@@ -136,11 +140,6 @@ export function originLabel(origin: TargetOrigin): string {
   }
 }
 
-function formatDateInput(iso: string | null | undefined): string {
-  if (!iso) return "";
-  return iso.slice(0, 10);
-}
-
 function calcAgeDisplay(isoDate: string): string {
   const readable = formatReadableDate(isoDate);
   if (!readable) return "";
@@ -155,10 +154,15 @@ function calcAgeDisplay(isoDate: string): string {
   return `${readable} · ${formatQuantity(age, "years")} old`;
 }
 
+type ReviewResultState = {
+  assessment: OnboardingResponse["assessment"];
+  startingTargets: OnboardingResponse["startingTargets"];
+};
+
 export function OnboardingWizard({
-  user,
   existingProfile,
   onCompleted,
+  guestMode = false,
 }: OnboardingWizardProps) {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
@@ -166,69 +170,39 @@ export function OnboardingWizard({
   const todayIso = todayIsoLocal();
   const minDobIso = `${new Date().getFullYear() - 120}-01-01`;
 
-  // Step 1: About you (React state only, never localStorage)
-  const [displayName, setDisplayName] = useState(user.name);
-  const [dateOfBirth, setDateOfBirth] = useState(
-    formatDateInput(existingProfile?.dateOfBirth)
-  );
-  const [genderIdentity, setGenderIdentity] = useState(
-    existingProfile?.genderIdentity ?? ""
-  );
-  const [sexForEquations, setSexForEquations] = useState<SexForEquations | "">(
-    existingProfile?.sexForEquations ?? ""
-  );
+  // Step 1: About you — always start blank with demo watermarks (never prefill personal inputs)
+  const [displayName, setDisplayName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [genderIdentity, setGenderIdentity] = useState("");
+  const [sexForEquations, setSexForEquations] = useState<SexForEquations | "">("");
 
-  // Step 2: Body
-  const initialHeightCm = existingProfile?.heightCm ?? null;
-  const initialFtIn = initialHeightCm ? cmToFeetInches(initialHeightCm) : { feet: 5, inches: 6 };
+  // Step 2: Body — blank text boxes with neutral demo watermarks only
   const [heightUnit, setHeightUnit] = useState<"cm" | "ft">("cm");
-  const [heightCmInput, setHeightCmInput] = useState(
-    initialHeightCm ? String(initialHeightCm) : ""
-  );
-  const [heightFeet, setHeightFeet] = useState(String(initialFtIn.feet));
-  const [heightInches, setHeightInches] = useState(String(initialFtIn.inches));
+  const [heightCmInput, setHeightCmInput] = useState("");
+  const [heightFeet, setHeightFeet] = useState("");
+  const [heightInches, setHeightInches] = useState("");
   const [weightKgInput, setWeightKgInput] = useState("");
   const [targetWeightKgInput, setTargetWeightKgInput] = useState("");
   const [waistCmInput, setWaistCmInput] = useState("");
 
   // Step 3: Activity & goal
-  const [activityLevel, setActivityLevel] = useState<ActivityLevel>(
-    existingProfile?.activityLevel ?? "LIGHT"
-  );
-  const [goalDirection, setGoalDirection] = useState<GoalDirection>(
-    existingProfile?.goalDirection ?? "MAINTAIN"
-  );
-  const [goals, setGoals] = useState<GoalTag[]>(existingProfile?.goals ?? []);
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel>("LIGHT");
+  const [goalDirection, setGoalDirection] = useState<GoalDirection>("MAINTAIN");
+  const [goals, setGoals] = useState<GoalTag[]>([]);
 
   // Step 4: Food
-  const [dietType, setDietType] = useState<DietType>(
-    existingProfile?.dietType ?? "VEGETARIAN"
-  );
-  const [allergiesText, setAllergiesText] = useState(
-    (existingProfile?.allergies ?? []).join(", ")
-  );
-  const [foodsAvoidedText, setFoodsAvoidedText] = useState(
-    (existingProfile?.foodsAvoided ?? []).join(", ")
-  );
-  const [specialisedNeedsFlag, setSpecialisedNeedsFlag] = useState(
-    existingProfile?.specialisedNeedsFlag ?? false
-  );
+  const [dietType, setDietType] = useState<DietType>("VEGETARIAN");
+  const [allergiesText, setAllergiesText] = useState("");
+  const [foodsAvoidedText, setFoodsAvoidedText] = useState("");
+  const [specialisedNeedsFlag, setSpecialisedNeedsFlag] = useState(false);
 
-  // Step 5: Situation
-  const [budgetInput, setBudgetInput] = useState(
-    existingProfile?.monthlyFoodBudgetInr != null
-      ? String(existingProfile.monthlyFoodBudgetInr)
-      : ""
-  );
-  const [livesInHostelOrPg, setLivesInHostelOrPg] = useState<boolean | null>(
-    existingProfile?.livesInHostelOrPg ?? null
-  );
-  const [hasFridge, setHasFridge] = useState<boolean | null>(
-    existingProfile?.hasFridge ?? null
-  );
-  const [hasKettleOrCooking, setHasKettleOrCooking] = useState<boolean | null>(
-    existingProfile?.hasKettleOrCooking ?? null
-  );
+  // Step 5: Situation — hide monthly budget unless user explicitly opts into "limited budget"
+  const { t } = useI18n();
+  const [hasLimitedBudget, setHasLimitedBudget] = useState(false);
+  const [budgetInput, setBudgetInput] = useState("");
+  const [livesInHostelOrPg, setLivesInHostelOrPg] = useState<boolean | null>(null);
+  const [hasFridge, setHasFridge] = useState<boolean | null>(null);
+  const [hasKettleOrCooking, setHasKettleOrCooking] = useState<boolean | null>(null);
 
   // Form errors & submission state
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -236,7 +210,7 @@ export function OnboardingWizard({
   const [submitting, setSubmitting] = useState(false);
 
   // Step 6: Review state from API
-  const [result, setResult] = useState<OnboardingResponse | null>(null);
+  const [result, setResult] = useState<ReviewResultState | null>(null);
   const [reviewTargets, setReviewTargets] = useState<
     Record<string, { value: number; unit: string; origin: TargetOrigin; note: string | null }>
   >({});
@@ -251,7 +225,15 @@ export function OnboardingWizard({
     }
     const ft = parseDecimalInput(heightFeet);
     const inc = parseDecimalInput(heightInches);
-    if (ft === null || inc === null || Number.isNaN(ft) || Number.isNaN(inc) || ft < 0 || inc < 0 || inc >= 12) {
+    if (
+      ft === null ||
+      inc === null ||
+      Number.isNaN(ft) ||
+      Number.isNaN(inc) ||
+      ft < 0 ||
+      inc < 0 ||
+      inc >= 12
+    ) {
       return Number.NaN;
     }
     return feetInchesToCm(ft, inc);
@@ -283,7 +265,7 @@ export function OnboardingWizard({
 
     if (step === 1) {
       const parsed = step1AboutSchema.safeParse({
-        displayName,
+        displayName: guestMode && !displayName.trim() ? "Guest" : displayName,
         dateOfBirth,
         genderIdentity: genderIdentity.trim() || null,
         sexForEquations: sexForEquations === "" ? null : sexForEquations,
@@ -387,6 +369,46 @@ export function OnboardingWizard({
       const targetWeightKg = parseDecimalInput(targetWeightKgInput);
       const budgetVal = skipSituation ? null : parseDecimalInput(budgetInput);
 
+      if (guestMode) {
+        const preview = await estimatePublicTargets({
+          dateOfBirth,
+          timezone: "Asia/Kolkata",
+          sexForEquations: sexForEquations === "" ? null : sexForEquations,
+          heightCm,
+          weightKg,
+          activityLevel,
+          goalDirection,
+          goals,
+          specialisedNeedsFlag,
+        });
+
+        const targetMap: Record<
+          string,
+          { value: number; unit: string; origin: TargetOrigin; note: string | null }
+        > = {};
+        for (const item of preview.startingTargets.targets) {
+          targetMap[item.key] = {
+            value: item.value,
+            unit: item.unit,
+            origin: item.origin,
+            note: item.note,
+          };
+        }
+        if (targetWeightKg !== null && !Number.isNaN(targetWeightKg)) {
+          targetMap.WEIGHT_KG = {
+            value: targetWeightKg,
+            unit: "kg",
+            origin: "USER_SET",
+            note: "Preview only — sign in with Google to save your targets.",
+          };
+        }
+
+        setResult(preview);
+        setReviewTargets(targetMap);
+        setStep(6);
+        return;
+      }
+
       const response = await submitOnboarding({
         displayName: displayName.trim() || undefined,
         dateOfBirth,
@@ -456,7 +478,7 @@ export function OnboardingWizard({
       setSubmitError(
         err instanceof Error
           ? err.message
-          : "Could not save your answers. Please check your connection and try again."
+          : "Could not calculate your estimates. Please check your connection and try again."
       );
     } finally {
       setSubmitting(false);
@@ -502,10 +524,24 @@ export function OnboardingWizard({
       return;
     }
 
+    const meta = TARGET_META[key];
+    if (guestMode) {
+      setReviewTargets((prev) => ({
+        ...prev,
+        [key]: {
+          value: parsed.data,
+          unit: meta.unit,
+          origin: "USER_SET",
+          note: "Preview only — sign in with Google to save.",
+        },
+      }));
+      setEditingKey(null);
+      return;
+    }
+
     setSavingTarget(true);
     setEditError(null);
     try {
-      const meta = TARGET_META[key];
       const { target } = await updateTarget(key, {
         value: parsed.data,
         unit: meta.unit,
@@ -531,12 +567,24 @@ export function OnboardingWizard({
   return (
     <main className="min-h-dvh bg-[var(--bg-canvas)] px-4 py-6 text-[var(--text-primary)]">
       <div className="mx-auto w-full max-w-md">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <BrandMark size="sm" />
             <span className="font-display text-base font-semibold tracking-tight">Dinachari</span>
+            {guestMode && <Badge tone="neutral">Guest estimator</Badge>}
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+            {guestMode && (
+              <Link
+                to="/app"
+                className="text-xs font-medium text-[var(--accent-ink)] hover:underline"
+              >
+                {t("auth.backToPreview")}
+              </Link>
+            )}
+            <ThemeToggle />
+          </div>
         </div>
 
         <div className="mb-5">
@@ -559,13 +607,17 @@ export function OnboardingWizard({
                   <div>
                     <h1 className="text-xl font-semibold">About you</h1>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                      A few basics so we can tailor your starting estimates.
+                      {guestMode
+                        ? "Try the calculator without signing in. Nothing is saved until you sign in with Google."
+                        : "Enter your details so we can calculate your starting energy, protein, and hydration estimates."}
                     </p>
                   </div>
 
                   <TextField
                     id="displayName"
                     label="Your name"
+                    optional={guestMode}
+                    placeholder="e.g. Your name"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     error={fieldErrors.displayName}
@@ -668,7 +720,7 @@ export function OnboardingWizard({
                           value={heightCmInput}
                           onValueChange={setHeightCmInput}
                           unit="cm"
-                          placeholder="e.g. 172"
+                          placeholder="e.g. 168"
                           error={fieldErrors.heightCm}
                         />
                       </div>
@@ -682,6 +734,7 @@ export function OnboardingWizard({
                             value={heightFeet}
                             onValueChange={setHeightFeet}
                             unit="ft"
+                            placeholder="e.g. 5"
                           />
                           <NumberField
                             id="heightInches"
@@ -690,6 +743,7 @@ export function OnboardingWizard({
                             value={heightInches}
                             onValueChange={setHeightInches}
                             unit="in"
+                            placeholder="e.g. 7"
                           />
                         </div>
                         {fieldErrors.heightCm && (
@@ -707,7 +761,7 @@ export function OnboardingWizard({
                     value={weightKgInput}
                     onValueChange={setWeightKgInput}
                     unit="kg"
-                    placeholder="e.g. 56.4"
+                    placeholder="e.g. 65"
                     error={fieldErrors.weightKg}
                   />
 
@@ -719,7 +773,7 @@ export function OnboardingWizard({
                       value={targetWeightKgInput}
                       onValueChange={setTargetWeightKgInput}
                       unit="kg"
-                      placeholder="Optional"
+                      placeholder="e.g. 70"
                       error={fieldErrors.targetWeightKg}
                     />
                     <NumberField
@@ -729,7 +783,7 @@ export function OnboardingWizard({
                       value={waistCmInput}
                       onValueChange={setWaistCmInput}
                       unit="cm"
-                      placeholder="Optional"
+                      placeholder="e.g. 80"
                       error={fieldErrors.waistCm}
                     />
                   </div>
@@ -741,7 +795,8 @@ export function OnboardingWizard({
                   <div>
                     <h1 className="text-xl font-semibold">Activity &amp; goal</h1>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                      Pick what matches your typical week right now.
+                      Pick what matches your typical week — your daily energy, protein, and water
+                      estimates adjust automatically.
                     </p>
                   </div>
 
@@ -885,17 +940,41 @@ export function OnboardingWizard({
                     </p>
                   </div>
 
-                  <NumberField
-                    id="budgetInr"
-                    label="Monthly extra food budget"
-                    optional
-                    integerOnly
-                    value={budgetInput}
-                    onValueChange={setBudgetInput}
-                    unit="INR"
-                    placeholder="e.g. 2500"
-                    error={fieldErrors.monthlyFoodBudgetInr}
-                  />
+                  <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 p-3.5 space-y-3">
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={hasLimitedBudget}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setHasLimitedBudget(checked);
+                          if (!checked) setBudgetInput("");
+                        }}
+                        className="mt-0.5 h-5 w-5 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+                      />
+                      <span className="text-sm font-medium text-[var(--text-primary)]">
+                        {t("onboarding.limitedBudgetToggle")}
+                        <span className="mt-0.5 block text-xs font-normal text-[var(--text-secondary)]">
+                          {t("onboarding.limitedBudgetHint")}
+                        </span>
+                      </span>
+                    </label>
+
+                    {hasLimitedBudget && (
+                      <NumberField
+                        id="budgetInr"
+                        label={t("onboarding.monthlyBudgetLabel")}
+                        optional
+                        integerOnly
+                        value={budgetInput}
+                        onValueChange={setBudgetInput}
+                        unit="₹"
+                        placeholder={t("onboarding.monthlyBudgetPlaceholder")}
+                        hint={t("onboarding.monthlyBudgetHelp")}
+                        error={fieldErrors.monthlyFoodBudgetInr}
+                      />
+                    )}
+                  </div>
 
                   {(
                     [
@@ -992,12 +1071,39 @@ export function OnboardingWizard({
 
           {step === 6 && result && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-xl font-semibold">Your starting estimates</h1>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  These are tracking goals and rough estimates, not medical advice or a
-                  prescription. You can adjust any target below.
-                </p>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h1 className="text-xl font-semibold">Your starting estimates</h1>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                    These are tracking goals and rough estimates, not medical advice or a
+                    prescription. You can adjust any target below.
+                  </p>
+                </div>
+                <HelpGuideButton
+                  ariaLabel="How these nutrition estimates are calculated"
+                  title="How your targets are calculated"
+                  intro="Dinachari combines ICMR-NIN 2024 baseline references with sports nutrition consensus ranges (ACSM / ISSN) for active people."
+                  sections={[
+                    {
+                      heading: "Daily Protein (0.83–1.8 g/kg/day)",
+                      steps: [
+                        "Sedentary adults start at the ICMR-NIN 2024 minimum RDA of 0.83 g/kg/day.",
+                        "Lightly active (1.1 g/kg) and Moderately active (1.4 g/kg) scale up — plus +0.2 g/kg if you selected Build strength / muscle.",
+                        "Very active / regular gym training starts at 1.6 g/kg/day (1.7 g/kg while losing weight to help retain muscle), and Extra active goes up to 1.8 g/kg/day.",
+                        "For BMI ≥ 30, protein uses an adjusted reference weight so targets stay realistic.",
+                      ],
+                    },
+                    {
+                      heading: "Daily Energy & Hydration",
+                      steps: [
+                        "BMR uses the Mifflin-St Jeor equation multiplied by your activity factor for TDEE.",
+                        "Gain adds +250 kcal/day and Lose subtracts 300 kcal/day (capped to gentle pace).",
+                        "Water scales with activity (2,000 ml sedentary, 2,500 ml light/moderate, 3,000 ml very/extra active).",
+                      ],
+                      note: "You can edit any target anytime in Settings → Targets.",
+                    },
+                  ]}
+                />
               </div>
 
               <div className="space-y-2.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-sm">
@@ -1147,13 +1253,32 @@ export function OnboardingWizard({
                 })}
               </div>
 
-              <Button
-                size="lg"
-                className="w-full"
-                onClick={() => navigate("/app", { replace: true })}
-              >
-                Continue to home
-              </Button>
+              {guestMode ? (
+                <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-3">
+                  <a
+                    href="/api/auth/google"
+                    className="flex min-h-[48px] w-full items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 text-sm font-medium text-white shadow-sm transition hover:bg-[var(--accent-hover)]"
+                  >
+                    Sign in with Google to save &amp; start logging
+                  </a>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    className="w-full"
+                    onClick={() => navigate("/app")}
+                  >
+                    Continue exploring as guest
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  size="lg"
+                  className="w-full"
+                  onClick={() => navigate("/app", { replace: true })}
+                >
+                  Continue to home
+                </Button>
+              )}
             </div>
           )}
         </Card>
@@ -1163,3 +1288,4 @@ export function OnboardingWizard({
 }
 
 export default OnboardingWizard;
+

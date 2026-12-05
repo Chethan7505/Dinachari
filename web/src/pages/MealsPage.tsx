@@ -11,6 +11,7 @@ import {
   ConfirmSheet,
   DateNavigator,
   EmptyState,
+  HelpGuideButton,
   Skeleton,
   Toast,
 } from "../components/ui";
@@ -84,7 +85,16 @@ export function MealsPage() {
     const param = searchParams.get("tab");
     if (param === "menu") setActiveTab("menu");
     else if (param === "templates") setActiveTab("templates");
-  }, [searchParams]);
+    if (searchParams.get("action") === "log") {
+      setEditingMeal(null);
+      setTemplateToLoad(null);
+      setPrefillDraft(null);
+      setSheetOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("action");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   function handleSelectTab(tab: MealsTab) {
     setActiveTab(tab);
@@ -182,7 +192,38 @@ export function MealsPage() {
       {/* Header + DateNavigator */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Meals</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-2xl font-semibold tracking-tight">Meals</h1>
+            <HelpGuideButton
+              ariaLabel="How to log meals, PG mess menus, and AI estimates"
+              title="How to log meals"
+              intro="Pick whichever logging style is fastest for your day."
+              sections={[
+                {
+                  heading: "1. Quick meal logging",
+                  steps: [
+                    "Tap 'Log a meal' and search in English, Kannada, or Hindi.",
+                    "Pick realistic portions (katori, piece, scoop, bowl, or grams) and save.",
+                    "Save frequent meals as Templates so you can log them in 2 taps later.",
+                  ],
+                },
+                {
+                  heading: "2. PG / Hostel Mess Menu",
+                  steps: [
+                    "Switch to the 'PG Mess Menu' tab and load the starter menu or add your weekly cycle.",
+                    "Tap 'I ate this' for one-tap logging or 'Edit before saving' to adjust portions.",
+                  ],
+                },
+                {
+                  heading: "3. AI Estimate (description or photo)",
+                  steps: [
+                    "Tap 'AI Estimate', describe your plate or upload a photo, and review the matched items.",
+                    "Adjust any quantities before confirming — nothing is saved until you confirm.",
+                  ],
+                },
+              ]}
+            />
+          </div>
           <p className="text-sm text-[var(--text-secondary)]">
             Log meals, follow your PG mess calendar, and see practical next-meal ideas.
           </p>

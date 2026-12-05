@@ -32,6 +32,36 @@ export function computeCurrentStock(
   return { rawBalance, clampedStock };
 }
 
+export function normalizeUnitKey(unit: string): string {
+  const u = unit.trim().toLowerCase();
+  if (u === "g" || u === "gm" || u === "gms" || u === "gram" || u === "grams") return "g";
+  if (u === "kg" || u === "kgs" || u === "kilogram" || u === "kilograms") return "kg";
+  if (u === "ml" || u === "millilitre" || u === "milliliter" || u === "millilitres") return "ml";
+  if (u === "l" || u === "lt" || u === "ltr" || u === "litre" || u === "litres" || u === "liter" || u === "liters") {
+    return "L";
+  }
+  return unit.trim();
+}
+
+/**
+ * Converts a quantity between compatible metric units (g <-> kg, ml <-> L).
+ * Returns null if units belong to different measurement dimensions (e.g., pack vs g).
+ */
+export function convertCompatibleUnit(
+  quantity: number,
+  fromUnit: string,
+  toUnit: string
+): number | null {
+  const from = normalizeUnitKey(fromUnit);
+  const to = normalizeUnitKey(toUnit);
+  if (from === to) return Number(quantity.toFixed(3));
+  if (from === "kg" && to === "g") return Number((quantity * 1000).toFixed(2));
+  if (from === "g" && to === "kg") return Number((quantity / 1000).toFixed(3));
+  if (from === "L" && to === "ml") return Number((quantity * 1000).toFixed(2));
+  if (from === "ml" && to === "L") return Number((quantity / 1000).toFixed(3));
+  return null;
+}
+
 export interface DepletionEstimate {
   avgDailyConsumption: number;
   estimatedDaysLeft: number;

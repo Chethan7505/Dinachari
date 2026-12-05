@@ -53,6 +53,7 @@ import {
   Card,
   ConfirmSheet,
   EmptyState,
+  HelpGuideButton,
   NumberField,
   ProgressBar,
   SelectField,
@@ -74,6 +75,30 @@ const FOOD_CAT_OPTIONS: Array<{ value: FoodCategory; label: string }> = [
   { value: "SUPPLEMENT", label: "Supplements" },
   { value: "OTHER", label: "Other" },
 ];
+
+const PANTRY_UNIT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "g", label: "g (grams)" },
+  { value: "kg", label: "kg (kilograms)" },
+  { value: "ml", label: "ml (millilitres)" },
+  { value: "L", label: "L (litres)" },
+  { value: "pcs", label: "pcs (pieces / eggs)" },
+  { value: "pack", label: "pack (packets)" },
+  { value: "scoops", label: "scoops" },
+  { value: "bottle", label: "bottle" },
+  { value: "dozen", label: "dozen" },
+];
+
+function formatStockWithUnit(qty: number, unit: string): string {
+  const cleanUnit = unit.trim();
+  const formatted = Number.isInteger(qty) ? qty.toLocaleString("en-IN") : String(Number(qty.toFixed(2)));
+  if (cleanUnit.toLowerCase() === "g" && qty >= 1000) {
+    return `${formatted} g (${Number((qty / 1000).toFixed(2))} kg)`;
+  }
+  if (cleanUnit.toLowerCase() === "ml" && qty >= 1000) {
+    return `${formatted} ml (${Number((qty / 1000).toFixed(2))} L)`;
+  }
+  return `${formatted} ${cleanUnit}`;
+}
 
 export function PantryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -545,11 +570,32 @@ export function PantryPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Pantry &amp; Budget</h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Track food stock, grocery list, and monthly food expenses.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-semibold">Pantry &amp; Budget</h1>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Track food stock, grocery list, and monthly food expenses in clean, consistent units.
+          </p>
+        </div>
+        <HelpGuideButton
+          ariaLabel="Pantry units and budget guide"
+          title="Pantry Units & Budget Guide"
+          intro="Dinachari keeps weights (g / kg), liquids (ml / L), and piece counts consistent across stock, groceries, and cost-per-protein analytics."
+          sections={[
+            {
+              heading: "Metric units convert automatically",
+              steps: [
+                "If you track oats in g and buy 1 kg from your grocery list (or switch an item between g and kg, or ml and L), Dinachari converts quantities automatically.",
+              ],
+            },
+            {
+              heading: "Link foods for accurate auto-deduction",
+              steps: [
+                "Linking a stock item to a Food automatically selects its matching unit (g for solids, ml for milk/liquids) and unlocks cost-per-10g-protein value insights.",
+              ],
+            },
+          ]}
+        />
       </div>
 
       {/* Tabs */}
@@ -616,8 +662,8 @@ export function PantryPage() {
                         )}
                         {item.alerts.lowStock && <Badge tone="amber">Low stock</Badge>}
                       </div>
-                      <div className="mt-1 text-sm font-medium text-[var(--accent-ink)]">
-                        {item.currentStock} {item.unit} in stock
+                      <div className="mt-1 font-metric text-sm font-medium text-[var(--accent-ink)] tabular-nums">
+                        {formatStockWithUnit(item.currentStock, item.unit)} in stock
                       </div>
                       {item.depletionEstimate && (
                         <p className="text-xs text-[var(--text-secondary)]">
@@ -781,8 +827,8 @@ export function PantryPage() {
                   <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <div>
                       <div className="text-sm font-semibold">{g.name}</div>
-                      <div className="text-xs text-[var(--text-secondary)]">
-                        {g.quantity} {g.unit}
+                      <div className="font-metric text-xs text-[var(--text-secondary)] tabular-nums">
+                        {formatStockWithUnit(g.quantity, g.unit)}
                         {g.estimatedCostInr !== null ? ` · est. ₹${g.estimatedCostInr}` : ""}
                       </div>
                     </div>
@@ -1105,13 +1151,23 @@ export function PantryPage() {
                 </option>
               ))}
             </SelectField>
-            <TextField
+            <SelectField
               id="inv-unit"
               label="Unit"
-              value={newUnit}
+              value={
+                PANTRY_UNIT_OPTIONS.some((u) => u.value === newUnit) ? newUnit : PANTRY_UNIT_OPTIONS[0]!.value
+              }
               onChange={(e) => setNewUnit(e.target.value)}
-              placeholder="g, ml, pcs"
-            />
+            >
+              {PANTRY_UNIT_OPTIONS.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+              {!PANTRY_UNIT_OPTIONS.some((u) => u.value === newUnit) && newUnit.trim() && (
+                <option value={newUnit}>{newUnit}</option>
+              )}
+            </SelectField>
           </div>
           <div className="space-y-2">
             <TextField
@@ -1127,7 +1183,15 @@ export function PantryPage() {
               label="Link to Food"
               optional
               value={newFoodId}
-              onChange={(e) => setNewFoodId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setNewFoodId(nextId);
+                const matched = foods.find((f) => f.id === nextId);
+                if (matched) {
+                  setNewUnit(matched.basis === "ML" ? "ml" : "g");
+                  if (!newName.trim()) setNewName(matched.name);
+                }
+              }}
             >
               <option value="">None</option>
               {filteredFoods.map((f) => (
@@ -1153,7 +1217,9 @@ export function PantryPage() {
               <NumberField
                 id="inv-init"
                 label="Initial stock"
+                unit={newUnit}
                 optional
+                placeholder="e.g. 500"
                 value={newInitQty}
                 onValueChange={setNewInitQty}
               />
@@ -1161,7 +1227,9 @@ export function PantryPage() {
             <NumberField
               id="inv-thresh"
               label="Low-stock alert at"
+              unit={newUnit}
               optional
+              placeholder="e.g. 150"
               value={newThreshold}
               onValueChange={setNewThreshold}
             />
@@ -1326,18 +1394,38 @@ export function PantryPage() {
             ))}
           </SelectField>
           <div className="grid grid-cols-2 gap-3">
-            <NumberField id="g-qty" label="Quantity" value={gQty} onValueChange={setGQty} />
-            <TextField
+            <NumberField
+              id="g-qty"
+              label="Quantity"
+              unit={gUnit}
+              placeholder="e.g. 500"
+              value={gQty}
+              onValueChange={setGQty}
+            />
+            <SelectField
               id="g-unit"
               label="Unit"
-              value={gUnit}
+              value={
+                PANTRY_UNIT_OPTIONS.some((u) => u.value === gUnit) ? gUnit : PANTRY_UNIT_OPTIONS[0]!.value
+              }
               onChange={(e) => setGUnit(e.target.value)}
-            />
+            >
+              {PANTRY_UNIT_OPTIONS.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+              {!PANTRY_UNIT_OPTIONS.some((u) => u.value === gUnit) && gUnit.trim() && (
+                <option value={gUnit}>{gUnit}</option>
+              )}
+            </SelectField>
           </div>
           <NumberField
             id="g-est"
-            label="Estimated cost (INR)"
+            label="Estimated cost"
+            unit="₹"
             optional
+            placeholder="e.g. 120"
             value={gEstCost}
             onValueChange={setGEstCost}
           />
@@ -1370,7 +1458,8 @@ export function PantryPage() {
           )}
           <NumberField
             id="p-qty"
-            label={`Actual quantity (${purchaseTarget?.unit ?? ""})`}
+            label="Actual quantity"
+            unit={purchaseTarget?.unit ?? ""}
             value={pQty}
             onValueChange={setPQty}
           />
@@ -1388,8 +1477,10 @@ export function PantryPage() {
           </div>
           <NumberField
             id="p-amt"
-            label="Amount paid (INR)"
+            label="Amount paid"
+            unit="₹"
             optional
+            placeholder="e.g. 150"
             value={pAmountInr}
             onValueChange={setPAmountInr}
           />
@@ -1458,7 +1549,9 @@ export function PantryPage() {
           <div className="grid grid-cols-2 gap-3">
             <NumberField
               id="exp-amt"
-              label="Amount (INR)"
+              label="Amount"
+              unit="₹"
+              placeholder="e.g. 250"
               value={expAmount}
               onValueChange={setExpAmount}
             />

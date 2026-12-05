@@ -103,16 +103,18 @@ describe("meals domain", () => {
     expect(snapshot.unknownKeys).toEqual(["fibre"]);
   });
 
-  it("computes rule-based protein gap options up to 3 reasonable portions", () => {
+  it("computes rule-based protein gap options up to 3 reasonable portions while excluding uncooked raw items", () => {
     const gap = computeProteinGap(30, 60, [
       { name: "Soya Chunks", category: "PROTEIN", proteinPer100g: 52 },
       { name: "Paneer", category: "PROTEIN", proteinPer100g: 18 },
-      { name: "Toor Dal (raw)", category: "PULSE", proteinPer100g: 22 },
+      { name: "Boiled Whole Egg", category: "PROTEIN", proteinPer100g: 13 },
+      { name: "Toor Dal (raw)", category: "PULSE", proteinPer100g: 22 }, // uncooked raw -> excluded
       { name: "Milk", category: "DAIRY", proteinPer100g: 3.2 }, // needs > 500g -> skipped
     ]);
 
     expect(gap.gapG).toBe(30);
     expect(gap.options).toHaveLength(3);
+    expect(gap.options.some((o) => o.foodName.includes("(raw)"))).toBe(false);
     expect(gap.options[0]?.foodName).toBe("Soya Chunks");
     expect(gap.options[0]?.quantityG).toBe(58);
   });

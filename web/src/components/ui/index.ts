@@ -14,6 +14,11 @@ export {
   type TextFieldProps,
 } from "./Fields";
 export {
+  HelpGuideButton,
+  type HelpGuideButtonProps,
+  type HelpGuideSection,
+} from "./HelpGuideButton";
+export {
   ConfirmSheet,
   EmptyState,
   Sheet,

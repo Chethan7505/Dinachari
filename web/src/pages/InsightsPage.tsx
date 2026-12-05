@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Printer } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { WeeklyReflectionCard } from "../components/WeeklyReflectionCard";
 import { Badge, Button, Card, ProgressBar, Skeleton } from "../components/ui";
@@ -180,7 +180,22 @@ export function InsightsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Print-only paper header */}
+      <div className="hidden border-b border-black/20 pb-3 print:block">
+        <div className="flex items-baseline justify-between gap-4">
+          <p className="font-display text-xl font-bold text-black">
+            Dinachari — {mode === "weekly" ? "Weekly" : "Monthly"} Personal Summary
+          </p>
+          {activeReport && (
+            <span className="text-xs font-medium text-black/75">{activeReport.bounds.label}</span>
+          )}
+        </div>
+        <p className="mt-1 text-xs font-medium text-black/75">
+          Personal self-tracked estimates — not a medical record, clinical assessment, or diagnosis.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
           <h1 className="text-2xl font-semibold">Insights &amp; Reports</h1>
           <p className="text-sm text-[var(--text-secondary)]">
@@ -233,12 +248,21 @@ export function InsightsPage() {
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             CSV
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!activeReport}
+            onClick={() => window.print()}
+          >
+            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+            Print / PDF
+          </Button>
         </div>
       </div>
 
       {/* Period Navigator */}
       {activeReport && (
-        <div className="flex items-center justify-between rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
+        <div className="flex items-center justify-between rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 print:hidden">
           <button
             type="button"
             onClick={handlePrevPeriod}

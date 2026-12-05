@@ -9,36 +9,47 @@ import {
   type OfflineQueueItem,
 } from "../lib/offlineQueue";
 import { BrandMark } from "./BrandMark";
+import { GuestModeBanner } from "./GuestModeComponents";
 import { ThemeToggle } from "./ThemeToggle";
 import { Sheet } from "./ui";
+import { LanguageSwitcher, useI18n, type TranslationKey } from "../lib/i18n";
 
 export interface NavItem {
   to: string;
   label: string;
+  labelKey?: TranslationKey;
   icon: typeof Home;
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { to: "/app", label: "Home", icon: Home },
-  { to: "/meals", label: "Meals", icon: UtensilsCrossed },
-  { to: "/health", label: "Health", icon: HeartPulse },
-  { to: "/workouts", label: "Workouts", icon: Dumbbell },
+  { to: "/app", label: "Home", labelKey: "nav.today", icon: Home },
+  { to: "/meals", label: "Meals", labelKey: "nav.meals", icon: UtensilsCrossed },
+  { to: "/health", label: "Health", labelKey: "nav.health", icon: HeartPulse },
+  { to: "/workouts", label: "Workouts", labelKey: "nav.workouts", icon: Dumbbell },
   { to: "/supplements", label: "Supplements", icon: Pill },
-  { to: "/pantry", label: "Pantry & Budget", icon: Package },
-  { to: "/insights", label: "Insights", icon: TrendingUp },
-  { to: "/foods", label: "Foods", icon: Utensils },
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/pantry", label: "Pantry & Budget", labelKey: "nav.inventory", icon: Package },
+  { to: "/insights", label: "Insights", labelKey: "nav.insights", icon: TrendingUp },
+  { to: "/foods", label: "Foods", labelKey: "nav.foods", icon: Utensils },
+  { to: "/settings", label: "Settings", labelKey: "nav.settings", icon: Settings },
 ];
 
 interface AppShellProps {
   user: AuthUser;
   onLogout: () => void;
   loggingOut?: boolean;
+  isGuest?: boolean;
   children: ReactNode;
 }
 
-export function AppShell({ user, onLogout, loggingOut = false, children }: AppShellProps) {
+export function AppShell({
+  user,
+  onLogout,
+  loggingOut = false,
+  isGuest = false,
+  children,
+}: AppShellProps) {
   const location = useLocation();
+  const { t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [queueSheetOpen, setQueueSheetOpen] = useState(false);
@@ -55,6 +66,7 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
       void getOfflineQueueAsync().then((items) => setQueueItems(items));
     };
 
+    if (isGuest) return;
     refreshQueue();
     void flushOfflineQueue().then((res) => {
       setAuthRequired(res.authRequired);
@@ -78,7 +90,7 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("dinachari:offline-queue-changed", refreshQueue);
     };
-  }, []);
+  }, [isGuest]);
 
   async function handleManualSync() {
     setSyncing(true);
@@ -131,7 +143,7 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
       </a>
 
       {/* Top header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md print:hidden">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 md:h-16 md:px-6">
           <Link
             to="/app"
@@ -139,60 +151,72 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
           >
             <BrandMark size="sm" />
             <span className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-              Dinachari
+              {t("brand.name")}
             </span>
           </Link>
 
           <div className="flex items-center gap-2">
+            <div className="hidden sm:block">
+              <LanguageSwitcher compact />
+            </div>
             <ThemeToggle />
 
-            <div className="relative" ref={menuRef}>
-              <button
-                type="button"
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
-                aria-label="Account menu"
-                onClick={() => setMenuOpen((o) => !o)}
-                className="flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            {isGuest ? (
+              <a
+                href="/api/auth/google"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 text-xs font-medium text-white shadow-xs transition hover:bg-[var(--accent-hover)] sm:text-sm"
               >
-                <UserIcon className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
-                <span className="hidden max-w-[140px] truncate sm:inline">{user.name}</span>
-              </button>
-
-              {menuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 mt-2 w-56 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-lg"
+                {t("auth.signInGoogle")}
+              </a>
+            ) : (
+              <div className="relative" ref={menuRef}>
+                <button
+                  type="button"
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Account menu"
+                  onClick={() => setMenuOpen((o) => !o)}
+                  className="flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 >
-                  <div className="border-b border-[var(--border-subtle)] px-3 py-2">
-                    <div className="truncate text-sm font-medium">{user.name}</div>
-                    <div className="truncate text-xs text-[var(--text-muted)]">{user.email}</div>
+                  <UserIcon className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
+                  <span className="hidden max-w-[140px] truncate sm:inline">{user.name}</span>
+                </button>
+
+                {menuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-56 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-lg"
+                  >
+                    <div className="border-b border-[var(--border-subtle)] px-3 py-2">
+                      <div className="truncate text-sm font-medium">{user.name}</div>
+                      <div className="truncate text-xs text-[var(--text-muted)]">{user.email}</div>
+                    </div>
+                    <Link
+                      to="/settings"
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                      className="mt-1 flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
+                    >
+                      <Settings className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
+                      {t("nav.settings")}
+                    </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={loggingOut}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onLogout();
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm text-[var(--danger)] hover:bg-[var(--danger-soft)] disabled:opacity-55"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                      {loggingOut ? t("common.loading") : t("nav.signOut")}
+                    </button>
                   </div>
-                  <Link
-                    to="/settings"
-                    role="menuitem"
-                    onClick={() => setMenuOpen(false)}
-                    className="mt-1 flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
-                  >
-                    <Settings className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
-                    Settings
-                  </Link>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={loggingOut}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onLogout();
-                    }}
-                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm text-[var(--danger)] hover:bg-[var(--danger-soft)] disabled:opacity-55"
-                  >
-                    <LogOut className="h-4 w-4" aria-hidden="true" />
-                    {loggingOut ? "Logging out…" : "Log out"}
-                  </button>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -202,7 +226,7 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
         {showNav && (
           <aside
             aria-label="Primary navigation"
-            className="hidden w-60 shrink-0 border-r border-[var(--border-subtle)] px-3.5 py-6 md:block"
+            className="hidden w-60 shrink-0 border-r border-[var(--border-subtle)] px-3.5 py-6 md:block print:hidden"
           >
             <nav className="sticky top-22 space-y-1">
               {NAV_ITEMS.map((item) => {
@@ -220,7 +244,7 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
                     }
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate">{item.labelKey ? t(item.labelKey) : item.label}</span>
                   </NavLink>
                 );
               })}
@@ -229,9 +253,10 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
         )}
 
         {/* Main content */}
-        <main id="main-content" className="w-full min-w-0 flex-1 px-4 py-5 pb-24 md:px-8 md:py-8 md:pb-12">
+        <main id="main-content" className="w-full min-w-0 flex-1 px-4 py-5 pb-24 md:px-8 md:py-8 md:pb-12 print:p-0">
           <div className="mx-auto max-w-5xl">
-            {(!isOnline || totalQueueCount > 0) && (
+            {isGuest && <GuestModeBanner onExit={onLogout} />}
+            {!isGuest && (!isOnline || totalQueueCount > 0) && (
               <div
                 role="status"
                 className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-xs ${
@@ -336,7 +361,7 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
           <>
             <nav
               aria-label="Mobile navigation"
-              className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs md:hidden"
+              className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs md:hidden print:hidden"
             >
               <div
                 className="grid"
@@ -355,7 +380,7 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
                       }
                     >
                       <Icon className="h-5 w-5" aria-hidden="true" />
-                      <span>{item.label}</span>
+                      <span className="truncate max-w-[74px]">{item.labelKey ? t(item.labelKey) : item.label}</span>
                     </NavLink>
                   );
                 })}
@@ -372,14 +397,20 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
                     }`}
                   >
                     <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-                    <span>More</span>
+                    <span>{t("nav.more")}</span>
                   </button>
                 )}
               </div>
             </nav>
 
             {hasOverflow && (
-              <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
+              <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title={t("nav.more")}>
+                <div className="mb-3 flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 px-3 py-2">
+                  <span className="text-xs font-medium text-[var(--text-secondary)]">
+                    {t("common.language")}
+                  </span>
+                  <LanguageSwitcher compact />
+                </div>
                 <div className="space-y-1.5">
                   {overflowItems.map((item) => {
                     const Icon = item.icon;
@@ -397,7 +428,7 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
                         }
                       >
                         <Icon className="h-5 w-5" aria-hidden="true" />
-                        <span>{item.label}</span>
+                        <span>{item.labelKey ? t(item.labelKey) : item.label}</span>
                       </NavLink>
                     );
                   })}

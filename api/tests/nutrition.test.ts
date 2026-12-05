@@ -172,4 +172,86 @@ describe("Nutrition domain calculations", () => {
       expect(["CALCULATED", "STANDARD_REFERENCE"]).toContain(target.origin);
     }
   });
+
+  it("scales protein and hydration realistically for active gym lifters vs sedentary adults", () => {
+    const bmr = calcBmr({ weightKg: 70, heightCm: 175, ageYears: 24, sexForEquations: "MALE" });
+
+    // Sedentary maintenance keeps ICMR-NIN 2024 baseline 0.83 g/kg
+    const sedEnergy = suggestEnergyTarget({
+      tdee: calcTdee(bmr, "SEDENTARY"),
+      goalDirection: "MAINTAIN",
+      ageYears: 24,
+      bmi: calcBmi(70, 175),
+      specialisedNeedsFlag: false,
+    });
+    const sedTargets = suggestStartingTargets({
+      weightKg: 70,
+      heightCm: 175,
+      ageYears: 24,
+      activityLevel: "SEDENTARY",
+      goalDirection: "MAINTAIN",
+      specialisedNeedsFlag: false,
+      energyTarget: sedEnergy,
+    });
+    expect(sedTargets.targets.find((t) => t.key === "PROTEIN_G")?.value).toBe(Math.round(70 * 0.83));
+    expect(sedTargets.targets.find((t) => t.key === "WATER_ML")?.value).toBe(2000);
+
+    // Very active gym lifter gaining muscle gets 1.6 g/kg (112 g) and 3,000 ml water
+    const gymGainEnergy = suggestEnergyTarget({
+      tdee: calcTdee(bmr, "VERY"),
+      goalDirection: "GAIN",
+      ageYears: 24,
+      bmi: calcBmi(70, 175),
+      specialisedNeedsFlag: false,
+    });
+    const gymGainTargets = suggestStartingTargets({
+      weightKg: 70,
+      heightCm: 175,
+      ageYears: 24,
+      activityLevel: "VERY",
+      goalDirection: "GAIN",
+      goals: ["BUILD_MUSCLE"],
+      specialisedNeedsFlag: false,
+      energyTarget: gymGainEnergy,
+    });
+    expect(gymGainTargets.targets.find((t) => t.key === "PROTEIN_G")?.value).toBe(112);
+    expect(gymGainTargets.targets.find((t) => t.key === "WATER_ML")?.value).toBe(3000);
+
+    // Extremely active cutting athlete gets 1.8 g/kg (126 g)
+    const cutEnergy = suggestEnergyTarget({
+      tdee: calcTdee(bmr, "EXTREME"),
+      goalDirection: "LOSE",
+      ageYears: 24,
+      bmi: calcBmi(70, 175),
+      specialisedNeedsFlag: false,
+    });
+    const cutTargets = suggestStartingTargets({
+      weightKg: 70,
+      heightCm: 175,
+      ageYears: 24,
+      activityLevel: "EXTREME",
+      goalDirection: "LOSE",
+      specialisedNeedsFlag: false,
+      energyTarget: cutEnergy,
+    });
+    expect(cutTargets.targets.find((t) => t.key === "PROTEIN_G")?.value).toBe(126);
+
+    // High BMI (>= 30) uses conservative adjusted reference weight instead of raw body weight
+    const highBmi = calcBmi(110, 170);
+    expect(highBmi).toBeGreaterThanOrEqual(30);
+    const highBmiTargets = suggestStartingTargets({
+      weightKg: 110,
+      heightCm: 170,
+      bmi: highBmi,
+      ageYears: 30,
+      activityLevel: "MODERATE",
+      goalDirection: "LOSE",
+      specialisedNeedsFlag: false,
+      energyTarget: cutEnergy,
+    });
+    const highBmiProtein = highBmiTargets.targets.find((t) => t.key === "PROTEIN_G");
+    expect(highBmiProtein?.value).toBeLessThan(Math.round(110 * 1.4));
+    expect(highBmiProtein?.note).toContain("adjusted reference weight");
+  });
 });
+

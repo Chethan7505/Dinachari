@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   EmptyState,
+  HelpGuideButton,
   NumberField,
   SelectField,
   Sheet,
@@ -16,6 +17,7 @@ import {
 import {
   deleteAccount,
   exportAccountData,
+  fetchHealthSummary,
   fetchProfile,
   fetchTargets,
   updateProfile,
@@ -26,6 +28,7 @@ import {
   type UserProfile,
 } from "../lib/api";
 import { formatQuantity, parseDecimalInput, todayIsoLocal } from "../lib/format";
+import { LanguageSwitcher, useI18n } from "../lib/i18n";
 import {
   targetEditValueSchema,
   type ActivityLevel,
@@ -78,11 +81,13 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
+  const { t } = useI18n();
   const [displayNameInput, setDisplayNameInput] = useState(user.name);
   const [heightInput, setHeightInput] = useState("");
   const [dietTypeInput, setDietTypeInput] = useState<DietType>("VEGETARIAN");
   const [activityLevelInput, setActivityLevelInput] = useState<ActivityLevel>("MODERATE");
   const [goalDirectionInput, setGoalDirectionInput] = useState<GoalDirection>("MAINTAIN");
+  const [hasLimitedBudget, setHasLimitedBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState("");
   const [timezoneInput, setTimezoneInput] = useState("Asia/Kolkata");
   const [livesInPg, setLivesInPg] = useState(false);
@@ -95,6 +100,7 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
 
   // Targets
   const [targets, setTargets] = useState<Partial<Record<TargetKey, NutritionTargetRow>>>({});
+  const [latestWeightKg, setLatestWeightKg] = useState<number | null>(null);
   const [loadingTargets, setLoadingTargets] = useState(true);
   const [targetsError, setTargetsError] = useState<string | null>(null);
 
@@ -121,6 +127,7 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
       setDietTypeInput((p.dietType as DietType) ?? "VEGETARIAN");
       setActivityLevelInput((p.activityLevel as ActivityLevel) ?? "MODERATE");
       setGoalDirectionInput((p.goalDirection as GoalDirection) ?? "MAINTAIN");
+      setHasLimitedBudget(p.monthlyFoodBudgetInr != null);
       setBudgetInput(p.monthlyFoodBudgetInr != null ? String(p.monthlyFoodBudgetInr) : "");
       setTimezoneInput(p.timezone || "Asia/Kolkata");
       setLivesInPg(Boolean(p.livesInHostelOrPg));
@@ -152,6 +159,9 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
   useEffect(() => {
     void loadProfile();
     void loadTargets();
+    void fetchHealthSummary()
+      .then((res) => setLatestWeightKg(res.latestWeightKg))
+      .catch(() => {});
   }, [loadProfile, loadTargets]);
 
   async function handleSaveProfile() {
@@ -178,7 +188,7 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
       parsedBudget !== null &&
       (Number.isNaN(parsedBudget) || parsedBudget < 0 || parsedBudget > 1_000_000)
     ) {
-      setProfileError("Monthly food budget must be between ₹0 and ₹10,00,000.");
+      setProfileError("Monthly food budget cannot be negative (max ₹10,00,000).");
       return;
     }
 
@@ -264,13 +274,25 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Settings</h1>
+        <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
           Manage your profile, daily targets, notifications, theme, and account.
         </p>
       </div>
 
       {/* Section 1: Profile & Living Setup */}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold">{t("common.language")}</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              {t("settings.languageDesc")}
+            </p>
+          </div>
+          <LanguageSwitcher />
+        </div>
+      </Card>
+
       <Card>
         <div>
           <h2 className="text-base font-semibold">Profile &amp; Living Setup</h2>
@@ -292,7 +314,7 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
                 label="Display name"
                 value={displayNameInput}
                 onChange={(e) => setDisplayNameInput(e.target.value)}
-                placeholder="Your name"
+                placeholder="e.g. Your name"
               />
               <NumberField
                 id="profile-height"
@@ -300,7 +322,7 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
                 unit="cm"
                 value={heightInput}
                 onValueChange={setHeightInput}
-                placeholder="e.g. 172"
+                placeholder="e.g. 168"
               />
             </div>
 
@@ -343,24 +365,48 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
               </SelectField>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <NumberField
-                id="profile-budget"
-                label="Monthly food budget"
-                unit="₹"
-                optional
-                integerOnly
-                value={budgetInput}
-                onValueChange={setBudgetInput}
-                placeholder="e.g. 6000"
-              />
+            <div className="space-y-3">
               <TextField
                 id="profile-timezone"
                 label="Timezone"
                 value={timezoneInput}
                 onChange={(e) => setTimezoneInput(e.target.value)}
-                placeholder="Asia/Kolkata"
+                placeholder="e.g. Asia/Kolkata"
               />
+
+              <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 p-3 space-y-3">
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[var(--text-primary)]">
+                  <input
+                    type="checkbox"
+                    checked={hasLimitedBudget}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setHasLimitedBudget(checked);
+                      if (!checked) setBudgetInput("");
+                    }}
+                    className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                  />
+                  <span>
+                    <span className="font-medium">{t("onboarding.limitedBudgetToggle")}</span>
+                    <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">
+                      {t("onboarding.limitedBudgetHint")}
+                    </span>
+                  </span>
+                </label>
+
+                {hasLimitedBudget && (
+                  <NumberField
+                    id="profile-budget"
+                    label={t("onboarding.monthlyBudgetLabel")}
+                    unit="₹"
+                    optional
+                    integerOnly
+                    value={budgetInput}
+                    onValueChange={setBudgetInput}
+                    placeholder={t("onboarding.monthlyBudgetPlaceholder")}
+                  />
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -368,10 +414,10 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
                 id="profile-allergies"
                 label="Allergies"
                 optional
-                hint="Comma-separated (e.g. peanuts, lactose)"
+                hint="Comma-separated"
                 value={allergiesInput}
                 onChange={(e) => setAllergiesInput(e.target.value)}
-                placeholder="None"
+                placeholder="e.g. peanuts, lactose"
               />
               <TextField
                 id="profile-avoided"
@@ -380,7 +426,7 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
                 hint="Comma-separated"
                 value={foodsAvoidedInput}
                 onChange={(e) => setFoodsAvoidedInput(e.target.value)}
-                placeholder="None"
+                placeholder="e.g. mushrooms, bitter gourd"
               />
             </div>
 
@@ -467,6 +513,29 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
               Tracking goals and estimates — not medical advice.
             </p>
           </div>
+          <HelpGuideButton
+            ariaLabel="How daily nutrition targets are calculated"
+            title="How your targets work"
+            intro="Your protein, calorie, fibre, and water targets adjust to your activity level and goal direction."
+            sections={[
+              {
+                heading: "Protein targets (0.83–1.8 g/kg/day)",
+                steps: [
+                  "Sedentary baseline uses ICMR-NIN 2024 RDA (0.83 g/kg/day).",
+                  "Light (1.1 g/kg), Moderate (1.4 g/kg), Very active / Gym (1.6–1.7 g/kg), and Extra active (1.8 g/kg) follow ACSM/ISSN sports nutrition consensus ranges.",
+                  "Tap Edit on Protein to pick a quick g/kg preset or enter your own number.",
+                ],
+              },
+              {
+                heading: "Recalculating after profile changes",
+                steps: [
+                  "Change your Activity level or Weight direction in Profile & Living Setup above.",
+                  "Tick 'Also recalculate suggested daily targets' and tap Save profile.",
+                  "Any target you manually edited ('Your setting') stays untouched unless you edit it here.",
+                ],
+              },
+            ]}
+          />
         </div>
 
         {loadingTargets ? (
@@ -514,11 +583,16 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
                           <Badge tone="accent">estimate</Badge>
                         </div>
                       )}
+                      {row?.note && !isEditing && (
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
+                          {row.note}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex shrink-0 items-center gap-2.5">
                       {row && !isEditing && (
-                        <span className="text-sm font-semibold text-[var(--accent-ink)]">
+                        <span className="font-metric text-sm font-semibold text-[var(--accent-ink)]">
                           {formatQuantity(row.value, row.unit)}
                         </span>
                       )}
@@ -536,6 +610,38 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
 
                   {isEditing && (
                     <div className="mt-3 space-y-2.5">
+                      {key === "PROTEIN_G" && (
+                        <div className="space-y-1.5">
+                          <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                            Quick presets
+                            {latestWeightKg ? ` (based on ${latestWeightKg} kg)` : ""}:
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(
+                              [
+                                { label: "Baseline 0.83 g/kg", rate: 0.83, fallback: 55 },
+                                { label: "Active 1.2 g/kg", rate: 1.2, fallback: 80 },
+                                { label: "Gym 1.6 g/kg", rate: 1.6, fallback: 110 },
+                                { label: "High 1.8 g/kg", rate: 1.8, fallback: 125 },
+                              ] as const
+                            ).map((preset) => {
+                              const grams = latestWeightKg
+                                ? Math.round(latestWeightKg * preset.rate)
+                                : preset.fallback;
+                              return (
+                                <button
+                                  key={preset.label}
+                                  type="button"
+                                  onClick={() => setEditValueInput(String(grams))}
+                                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+                                >
+                                  {preset.label} · {grams}g
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                       <NumberField
                         id={`settings-target-${key}`}
                         label={meta.label}

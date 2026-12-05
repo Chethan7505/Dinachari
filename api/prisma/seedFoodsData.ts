@@ -441,7 +441,7 @@ export const SEED_FOODS: readonly SeedFoodItem[] = [
   },
   {
     name: "Ragi Mudde (Finger Millet Ball)",
-    aliases: ["ragi mudde", "ragi ball", "finger millet"],
+    aliases: ["ragi mudde", "ragi ball", "finger millet", "ರಾಗಿ ಮುದ್ದೆ", "रागी मुड्डे"],
     category: "GRAIN",
     dietType: "VEG",
     basis: "G",
@@ -454,7 +454,7 @@ export const SEED_FOODS: readonly SeedFoodItem[] = [
   // --- PROTEIN ---
   {
     name: "Boiled Whole Egg",
-    aliases: ["egg", "boiled egg", "motte", "anda", "hard boiled egg"],
+    aliases: ["egg", "boiled egg", "motte", "anda", "hard boiled egg", "ಮೊಟ್ಟೆ", "अंडा"],
     category: "PROTEIN",
     dietType: "EGG",
     basis: "G",
@@ -532,7 +532,7 @@ export const SEED_FOODS: readonly SeedFoodItem[] = [
   },
   {
     name: "Paneer (Indian Cottage Cheese)",
-    aliases: ["paneer", "cottage cheese"],
+    aliases: ["paneer", "cottage cheese", "ಪನೀರ್", "पनीर"],
     category: "PROTEIN",
     dietType: "VEG",
     basis: "G",
@@ -598,7 +598,7 @@ export const SEED_FOODS: readonly SeedFoodItem[] = [
   },
   {
     name: "Tofu (Firm)",
-    aliases: ["tofu", "soy paneer"],
+    aliases: ["tofu", "soy paneer", "ಟೋಫು", "टोफू"],
     category: "PROTEIN",
     dietType: "VEG",
     basis: "G",
@@ -615,11 +615,32 @@ export const SEED_FOODS: readonly SeedFoodItem[] = [
       iron: 2.7,
     },
   },
+  {
+    name: "Whey Protein Powder (Unflavoured / Concentrate)",
+    aliases: ["whey", "whey protein", "protein shake", "protein powder", "ವ್ಹೇ ಪ್ರೋಟೀನ್", "व्हे प्रोटीन"],
+    category: "PROTEIN",
+    dietType: "VEG",
+    basis: "G",
+    reference: USDA_REF,
+    confidence: "DATABASE",
+    notes: "Typical whey concentrate values (~24 g protein per 30 g scoop); check your tub label.",
+    servings: [
+      { label: "1 scoop (30 g)", amountInBasis: 30, isDefault: true },
+      { label: "100 g", amountInBasis: 100 },
+    ],
+    nutrients: {
+      kcal: 400,
+      protein: 80.0,
+      carbs: 10.0,
+      fat: 5.0,
+      calcium: 420,
+    },
+  },
 
   // --- DAIRY ---
   {
     name: "Toned Milk (Cow / Dairy)",
-    aliases: ["milk", "halu", "doodh", "toned milk"],
+    aliases: ["milk", "halu", "doodh", "toned milk", "ಹಾಲು", "दूध"],
     category: "DAIRY",
     dietType: "VEG",
     basis: "ML",
@@ -642,7 +663,7 @@ export const SEED_FOODS: readonly SeedFoodItem[] = [
   },
   {
     name: "Curd / Plain Yogurt (Dahi)",
-    aliases: ["curd", "mosaru", "dahi", "yogurt", "thayir"],
+    aliases: ["curd", "mosaru", "dahi", "yogurt", "thayir", "ಮೊಸರು", "दही"],
     category: "DAIRY",
     dietType: "VEG",
     basis: "G",
@@ -664,8 +685,30 @@ export const SEED_FOODS: readonly SeedFoodItem[] = [
     },
   },
   {
+    name: "Hung Curd / Greek Yogurt (Plain)",
+    aliases: ["greek yogurt", "hung curd", "chakka dahi", "strained yogurt", "high protein curd", "ಗ್ರೀಕ್ ಯೋಗರ್ಟ್", "हंग कर्ड"],
+    category: "DAIRY",
+    dietType: "VEG",
+    basis: "G",
+    reference: USDA_REF,
+    confidence: "DATABASE",
+    notes: "Strained plain yogurt (~10 g protein per 100 g); brand protein varies.",
+    servings: [
+      { label: "1 cup (150 g)", amountInBasis: 150, isDefault: true },
+      { label: "100 g", amountInBasis: 100 },
+    ],
+    nutrients: {
+      kcal: 97,
+      protein: 10.0,
+      carbs: 3.8,
+      fat: 4.5,
+      calcium: 110,
+      vit_b12: 0.5,
+    },
+  },
+  {
     name: "Buttermilk (Majjige / Chaas)",
-    aliases: ["buttermilk", "majjige", "chaas", "neer mor"],
+    aliases: ["buttermilk", "majjige", "chaas", "neer mor", "ಮಜ್ಜಿಗೆ", "छाछ"],
     category: "DAIRY",
     dietType: "VEG",
     basis: "ML",
@@ -717,7 +760,7 @@ export const SEED_FOODS: readonly SeedFoodItem[] = [
   },
   {
     name: "Roasted Chana (Pottukadalai / Bhuna Chana)",
-    aliases: ["roasted chana", "bhuna chana", "hurigadale", "pottukadalai"],
+    aliases: ["roasted chana", "bhuna chana", "hurigadale", "pottukadalai", "ಹುರಿಗಡಲೆ", "भुना चना"],
     category: "PULSE",
     dietType: "VEG",
     basis: "G",
@@ -734,6 +777,28 @@ export const SEED_FOODS: readonly SeedFoodItem[] = [
       fat: 5.5,
       fibre: 15.0,
       iron: 5.2,
+    },
+  },
+  {
+    name: "Sattu (Roasted Bengal Gram Flour Drink)",
+    aliases: ["sattu", "chana sattu", "sattu sharbat", "सत्तू", "ಸತ್ತು"],
+    category: "PULSE",
+    dietType: "VEG",
+    basis: "G",
+    reference: INDB_REF,
+    confidence: "DATABASE",
+    notes: "Mix 30–40 g roasted chana flour in water or buttermilk; budget-friendly PG protein.",
+    servings: [
+      { label: "1 glass (40 g flour)", amountInBasis: 40, isDefault: true },
+      { label: "100 g", amountInBasis: 100 },
+    ],
+    nutrients: {
+      kcal: 380,
+      protein: 22.0,
+      carbs: 62.0,
+      fat: 5.0,
+      fibre: 12.0,
+      iron: 5.4,
     },
   },
   {

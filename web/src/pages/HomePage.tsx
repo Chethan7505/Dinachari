@@ -140,8 +140,9 @@ function DailyRhythmRing({ done, total }: { done: number; total: number }) {
 }
 
 export function HomePage({ user }: { user: AuthUser }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const highlightChecklist = searchParams.get("highlight") === "checklist";
+  const quickWaterHandledRef = useRef(false);
 
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [data, setData] = useState<DashboardResponse | null>(null);
@@ -215,6 +216,32 @@ export function HomePage({ user }: { user: AuthUser }) {
   useEffect(() => {
     void loadDashboard(selectedDate);
   }, [loadDashboard, selectedDate]);
+
+  useEffect(() => {
+    const raw = searchParams.get("quickWater");
+    if (!raw || quickWaterHandledRef.current) return;
+    const amount = Number(raw);
+    quickWaterHandledRef.current = true;
+    const next = new URLSearchParams(searchParams);
+    next.delete("quickWater");
+    setSearchParams(next, { replace: true });
+    if (!Number.isFinite(amount) || amount < 50 || amount > 2000) return;
+
+    void logHydration({
+      amountMl: Math.round(amount),
+      clientRequestId: crypto.randomUUID(),
+    })
+      .then(async (res) => {
+        await loadDashboard(undefined, { silent: true });
+        showToast(`+${Math.round(amount)} ml water logged`, "neutral", async () => {
+          await deleteHydration(res.entry.id);
+          await loadDashboard(undefined, { silent: true });
+        });
+      })
+      .catch(() => {
+        showToast("Could not quick-log water right now.", "danger");
+      });
+  }, [searchParams, setSearchParams, loadDashboard, showToast]);
 
   async function handleQuickLogMessSlot(slot: MessMenuSlotRecord) {
     if (!data || !data.isEditable) return;

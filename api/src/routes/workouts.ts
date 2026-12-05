@@ -20,11 +20,23 @@ import {
   type WorkoutCategoryKey,
   type WorkoutStatusKey,
 } from "../domain/workouts.js";
+import {
+  generatePersonalizedWorkoutPlan,
+  GUIDED_EXERCISE_BY_SLUG,
+  GUIDED_EXERCISE_CATALOG,
+  normalizeUserWorkoutPlan,
+  TRAINER_WORKOUT_ROUTINES,
+  userWorkoutPlanSchema,
+  workoutPlanPreferencesSchema,
+  type UserWorkoutPlan,
+} from "../domain/workoutPlans.js";
 import type { AppEnv } from "../env.js";
 import { AppError } from "../lib/errors.js";
 import { createRequireAuth } from "../middleware/auth.js";
 import { createCsrfMiddleware } from "../middleware/csrf.js";
 import { ensureDefaultHabits } from "./dashboard.js";
+
+const GUIDED_PLAN_TEMPLATE_NAME = "__DINACHARI_GUIDED_PLAN__";
 
 const uuidSchema = z.string().uuid("Invalid ID");
 const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD");
@@ -293,6 +305,308 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
         db
       );
       res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ── Guided Workout Catalog, Personalized Plan & Auto-Log ────────────────────
+
+  router.get("/public/workouts/guided-catalog", (_req, res) => {
+    res.json({
+      exercises: GUIDED_EXERCISE_CATALOG,
+      routines: TRAINER_WORKOUT_ROUTINES,
+    });
+  });
+
+  router.post("/public/workouts/preview-plan", (req, res, next) => {
+    try {
+      const parsed = workoutPlanPreferencesSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "Invalid workout preferences",
+          parsed.error.flatten()
+        );
+      }
+      const plan = generatePersonalizedWorkoutPlan(parsed.data);
+      res.json({ plan });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  async function saveGuidedPlanRecord(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    plan: UserWorkoutPlan
+  ): Promise<UserWorkoutPlan> {
+    const normalized = normalizeUserWorkoutPlan(plan);
+    const serialized = JSON.stringify(normalized);
+    const existing = await tx.workoutTemplate.findFirst({
+      where: { userId, name: GUIDED_PLAN_TEMPLATE_NAME },
+      select: { id: true },
+    });
+    if (existing) {
+      await tx.workoutTemplate.update({
+        where: { id: existing.id },
+        data: { notes: serialized },
+      });
+    } else {
+      await tx.workoutTemplate.create({
+        data: {
+          userId,
+          name: GUIDED_PLAN_TEMPLATE_NAME,
+          category: "STRENGTH",
+          notes: serialized,
+        },
+      });
+    }
+    return normalized;
+  }
+
+  router.get("/workouts/plan", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const plan = await withUserDb(
+        userId,
+        async (tx) => {
+          const row = await tx.workoutTemplate.findFirst({
+            where: { userId, name: GUIDED_PLAN_TEMPLATE_NAME },
+            select: { notes: true },
+          });
+          if (!row?.notes) return null;
+          try {
+            const parsed = userWorkoutPlanSchema.safeParse(JSON.parse(row.notes));
+            return parsed.success ? normalizeUserWorkoutPlan(parsed.data as UserWorkoutPlan) : null;
+          } catch {
+            return null;
+          }
+        },
+        db
+      );
+      res.json({ plan });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/workouts/plan/generate", requireAuth, requireCsrf, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const parsed = workoutPlanPreferencesSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "Invalid workout preferences",
+          parsed.error.flatten()
+        );
+      }
+
+      const generated = generatePersonalizedWorkoutPlan(parsed.data);
+      const saved = await withUserDb(
+        userId,
+        (tx) => saveGuidedPlanRecord(tx, userId, generated),
+        db
+      );
+      res.status(201).json({ plan: saved });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put("/workouts/plan", requireAuth, requireCsrf, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const parsed = userWorkoutPlanSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "Invalid workout plan payload",
+          parsed.error.flatten()
+        );
+      }
+
+      const saved = await withUserDb(
+        userId,
+        (tx) => saveGuidedPlanRecord(tx, userId, parsed.data as UserWorkoutPlan),
+        db
+      );
+      res.json({ plan: saved });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  const guidedCompleteSchema = z.object({
+    title: z.string().trim().min(1).max(100),
+    category: z.enum(WORKOUT_CATEGORIES).default("STRENGTH"),
+    date: isoDateSchema.optional(),
+    startedAt: z.string().datetime({ offset: true }).optional(),
+    endedAt: z.string().datetime({ offset: true }).optional(),
+    durationMinutes: z.number().int().min(1).max(600),
+    perceivedEffort: z.number().int().min(1).max(10).nullable().optional(),
+    notes: z.string().trim().max(500).nullable().optional(),
+    clientRequestId: z.string().trim().min(1).max(100),
+    exercises: z
+      .array(
+        z.object({
+          exerciseSlug: z.string().trim().max(80).optional(),
+          name: z.string().trim().min(1).max(100),
+          category: z.enum(WORKOUT_CATEGORIES).default("STRENGTH"),
+          muscleGroup: z.string().trim().max(80).nullable().optional(),
+          equipmentLabel: z.string().trim().max(80).nullable().optional(),
+          metricType: z.enum(["REPS", "DURATION", "DISTANCE"]).default("REPS"),
+          sets: z.array(workoutSetSchema).min(1).max(30),
+        })
+      )
+      .max(30)
+      .default([]),
+  });
+
+  router.post("/workouts/guided-complete", requireAuth, requireCsrf, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const body = guidedCompleteSchema.safeParse(req.body);
+      if (!body.success) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "Invalid guided workout completion payload",
+          body.error.flatten()
+        );
+      }
+
+      const result = await withUserDb(
+        userId,
+        async (tx) => {
+          const { timezone, today } = await getTimezoneAndToday(tx, userId);
+
+          const existing = await tx.workoutSession.findUnique({
+            where: {
+              userId_clientRequestId: { userId, clientRequestId: body.data.clientRequestId },
+            },
+            include: SESSION_INCLUDE,
+          });
+          if (existing && !existing.deletedAt) {
+            return {
+              workout: {
+                ...existing,
+                logDate: toIsoDate(existing.logDate),
+                startedAt: existing.startedAt.toISOString(),
+                endedAt: existing.endedAt ? existing.endedAt.toISOString() : null,
+              },
+              idempotentReplay: true,
+            };
+          }
+
+          const startedAt = body.data.startedAt ? new Date(body.data.startedAt) : new Date();
+          const endedAt = body.data.endedAt ? new Date(body.data.endedAt) : new Date();
+          const logDateStr = body.data.date ?? getLocalDateString(startedAt, timezone);
+          const editCheck = validateEditableDate(logDateStr, today);
+          if (!editCheck.ok) throw new AppError(400, editCheck.code, editCheck.message);
+
+          // Resolve or auto-create Exercise records by name so guided workouts never fail with 422
+          const activeExercises = await tx.exercise.findMany({
+            where: { isActive: true },
+            select: { id: true, name: true },
+          });
+          const byLowerName = new Map(
+            activeExercises.map((e) => [e.name.trim().toLowerCase(), e.id])
+          );
+
+          const resolvedExercises: Array<{
+            exerciseId: string;
+            sets: typeof body.data.exercises[number]["sets"];
+          }> = [];
+
+          for (const ex of body.data.exercises) {
+            const key = ex.name.trim().toLowerCase();
+            let exId = byLowerName.get(key);
+            if (!exId) {
+              const spec = ex.exerciseSlug
+                ? GUIDED_EXERCISE_BY_SLUG.get(ex.exerciseSlug)
+                : undefined;
+              const createdEx = await tx.exercise.create({
+                data: {
+                  ownerUserId: userId,
+                  name: ex.name.trim(),
+                  category: spec?.category ?? ex.category,
+                  muscleGroup: spec?.muscleGroup ?? ex.muscleGroup ?? null,
+                  equipment: spec?.equipmentLabel ?? ex.equipmentLabel ?? null,
+                  description: spec?.benefits[0] ?? null,
+                  instructions: spec ? spec.formRules.join(" ") : null,
+                  metricType: spec?.metricType ?? ex.metricType,
+                  isCustom: false,
+                  isActive: true,
+                },
+                select: { id: true },
+              });
+              exId = createdEx.id;
+              byLowerName.set(key, exId);
+            }
+            resolvedExercises.push({ exerciseId: exId, sets: ex.sets });
+          }
+
+          const created = await tx.workoutSession.create({
+            data: {
+              userId,
+              title: body.data.title,
+              category: body.data.category,
+              logDate: parseDateStringToUtcDate(logDateStr),
+              startedAt,
+              endedAt,
+              durationMinutes: body.data.durationMinutes,
+              perceivedEffort: body.data.perceivedEffort ?? null,
+              status: "COMPLETED",
+              notes: body.data.notes ?? "Auto-logged via Dinachari Guided Workout Coach",
+              source: "SYSTEM",
+              clientRequestId: body.data.clientRequestId,
+              exercises: {
+                create: resolvedExercises.map((ex, idx) => ({
+                  exerciseId: ex.exerciseId,
+                  sortOrder: idx,
+                  sets: {
+                    create: ex.sets.map((st, sIdx) => ({
+                      setNumber: st.setNumber ?? sIdx + 1,
+                      reps: st.reps ?? null,
+                      weightKg: st.weightKg ?? null,
+                      durationSeconds: st.durationSeconds ?? null,
+                      distanceMeters: st.distanceMeters ?? null,
+                      isWarmup: st.isWarmup ?? false,
+                      notes: st.notes ?? null,
+                    })),
+                  },
+                })),
+              },
+            },
+            include: SESSION_INCLUDE,
+          });
+
+          await syncWorkoutHabitLog(tx, userId, {
+            id: created.id,
+            category: created.category,
+            status: created.status,
+            logDate: created.logDate,
+          });
+
+          return {
+            workout: {
+              ...created,
+              logDate: toIsoDate(created.logDate),
+              startedAt: created.startedAt.toISOString(),
+              endedAt: created.endedAt ? created.endedAt.toISOString() : null,
+            },
+            idempotentReplay: false,
+          };
+        },
+        db
+      );
+
+      res.status(result.idempotentReplay ? 200 : 201).json(result);
     } catch (err) {
       next(err);
     }
@@ -885,7 +1199,7 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
         userId,
         (tx) =>
           tx.workoutTemplate.findMany({
-            where: { userId },
+            where: { userId, name: { not: GUIDED_PLAN_TEMPLATE_NAME } },
             include: {
               exercises: {
                 include: { exercise: { select: { name: true, category: true, metricType: true } } },

@@ -10,8 +10,14 @@ import {
 import { CalendarClock, CheckCircle2, Lock, Sparkles } from "lucide-react";
 import { AppShell } from "./components/AppShell";
 import { BrandMark } from "./components/BrandMark";
+import {
+  GuestHomeView,
+  GuestPreviewSection,
+  GuestWorkoutsView,
+} from "./components/GuestModeComponents";
 import { ThemeToggle, useThemePreference } from "./components/ThemeToggle";
 import { Button, Card, Skeleton } from "./components/ui";
+import { LanguageProvider, LanguageSwitcher, useI18n } from "./lib/i18n";
 import {
   ApiError,
   fetchMe,
@@ -20,6 +26,12 @@ import {
   type AuthUser,
   type UserProfile,
 } from "./lib/api";
+import {
+  enterGuestMode,
+  exitGuestMode,
+  GUEST_AUTH_USER,
+  isGuestMode,
+} from "./lib/guestMode";
 
 const LazyHomePage = lazy(() => import("./pages/HomePage"));
 const LazyMealsPage = lazy(() => import("./pages/MealsPage"));
@@ -45,6 +57,8 @@ function PageFallback() {
 
 function LandingPage() {
   useThemePreference();
+  const { t } = useI18n();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const errorParam = searchParams.get("error");
   const [checkingSession, setCheckingSession] = useState(true);
@@ -56,6 +70,7 @@ function LandingPage() {
     fetchMe()
       .then((data) => {
         if (active) {
+          exitGuestMode();
           setSignedInUser(data.user);
           setNeedsOnboarding(!data.profile?.onboardingCompletedAt);
         }
@@ -77,12 +92,17 @@ function LandingPage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-5 py-4 sm:px-8">
         <div className="flex items-center gap-2.5">
           <BrandMark size="sm" />
-          <span className="font-display text-lg font-semibold tracking-tight">Dinachari</span>
+          <span className="font-display text-lg font-semibold tracking-tight">
+            {t("brand.name")}
+          </span>
         </div>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <LanguageSwitcher compact />
+          <ThemeToggle />
+        </div>
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-5 py-8 sm:px-8 lg:py-12">
@@ -97,8 +117,7 @@ function LandingPage() {
                 A quieter way to keep your daily rhythm.
               </h1>
               <p className="max-w-lg text-base leading-relaxed text-[var(--text-secondary)]">
-                Track Indian home and PG meals, pantry stock, hydration, habits, workouts, and
-                health trends in one calm, private workspace built for everyday routines.
+                {t("brand.tagline")}
               </p>
             </div>
 
@@ -136,8 +155,23 @@ function LandingPage() {
                     />
                   </svg>
                 </span>
-                Continue with Google
+                {t("auth.signInGoogle")}
               </a>
+              <Button
+                variant="secondary"
+                size="lg"
+                className="w-full"
+                onClick={() => {
+                  enterGuestMode();
+                  navigate("/app");
+                }}
+              >
+                {t("auth.exploreGuest")}
+              </Button>
+              <p className="text-xs text-[var(--text-muted)]">
+                Try the target calculator &amp; Indian food library as a guest. Sign in with Google
+                when you&apos;re ready to save meal &amp; health logs.
+              </p>
               {checkingSession && (
                 <p className="text-xs text-[var(--text-muted)]">Checking existing session…</p>
               )}
@@ -272,7 +306,9 @@ function LandingPage() {
 }
 
 function OnboardingRoute() {
-  const [status, setStatus] = useState<"loading" | "ready" | "unauthenticated" | "error">("loading");
+  const [status, setStatus] = useState<
+    "loading" | "ready" | "guest" | "unauthenticated" | "error"
+  >("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -282,6 +318,7 @@ function OnboardingRoute() {
     setErrorMessage(null);
     try {
       const me = await fetchMe();
+      exitGuestMode();
       setUser(me.user);
       try {
         const full = await fetchProfile();
@@ -292,6 +329,10 @@ function OnboardingRoute() {
       setStatus("ready");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
+        if (isGuestMode()) {
+          setStatus("guest");
+          return;
+        }
         setStatus("unauthenticated");
         return;
       }
@@ -310,6 +351,19 @@ function OnboardingRoute() {
 
   if (status === "loading") {
     return <PageFallback />;
+  }
+
+  if (status === "guest") {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <LazyOnboardingWizard
+          user={GUEST_AUTH_USER}
+          existingProfile={null}
+          guestMode
+          onCompleted={() => {}}
+        />
+      </Suspense>
+    );
   }
 
   if (status === "error" || !user) {
@@ -347,7 +401,9 @@ function OnboardingRoute() {
 
 function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" | "workouts" | "supplements" | "pantry" | "foods" | "insights" | "settings" }) {
   const navigate = useNavigate();
-  const [status, setStatus] = useState<"loading" | "ready" | "unauthenticated" | "error">("loading");
+  const [status, setStatus] = useState<
+    "loading" | "ready" | "guest" | "unauthenticated" | "error"
+  >("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -358,11 +414,16 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" |
     setErrorMessage(null);
     try {
       const data = await fetchMe();
+      exitGuestMode();
       setUser(data.user);
       setProfile(data.profile);
       setStatus("ready");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
+        if (isGuestMode()) {
+          setStatus("guest");
+          return;
+        }
         setStatus("unauthenticated");
         return;
       }
@@ -376,6 +437,11 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" |
   }, [loadSession]);
 
   async function handleLogout() {
+    if (status === "guest") {
+      exitGuestMode();
+      navigate("/", { replace: true });
+      return;
+    }
     setLoggingOut(true);
     setErrorMessage(null);
     try {
@@ -393,6 +459,24 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" |
 
   if (status === "loading") {
     return <PageFallback />;
+  }
+
+  if (status === "guest") {
+    return (
+      <AppShell user={GUEST_AUTH_USER} isGuest onLogout={() => void handleLogout()}>
+        {view === "home" ? (
+          <GuestHomeView />
+        ) : view === "foods" ? (
+          <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+            <LazyFoodsPage guestMode />
+          </Suspense>
+        ) : view === "workouts" ? (
+          <GuestWorkoutsView />
+        ) : (
+          <GuestPreviewSection view={view} />
+        )}
+      </AppShell>
+    );
   }
 
   if (status === "error" || !user) {
@@ -468,22 +552,24 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" |
 
 export function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/onboarding" element={<OnboardingRoute />} />
-        <Route path="/app" element={<AuthenticatedShellRoute view="home" />} />
-        <Route path="/meals" element={<AuthenticatedShellRoute view="meals" />} />
-        <Route path="/health" element={<AuthenticatedShellRoute view="health" />} />
-        <Route path="/workouts" element={<AuthenticatedShellRoute view="workouts" />} />
-        <Route path="/supplements" element={<AuthenticatedShellRoute view="supplements" />} />
-        <Route path="/pantry" element={<AuthenticatedShellRoute view="pantry" />} />
-        <Route path="/foods" element={<AuthenticatedShellRoute view="foods" />} />
-        <Route path="/insights" element={<AuthenticatedShellRoute view="insights" />} />
-        <Route path="/settings" element={<AuthenticatedShellRoute view="settings" />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <LanguageProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/onboarding" element={<OnboardingRoute />} />
+          <Route path="/app" element={<AuthenticatedShellRoute view="home" />} />
+          <Route path="/meals" element={<AuthenticatedShellRoute view="meals" />} />
+          <Route path="/health" element={<AuthenticatedShellRoute view="health" />} />
+          <Route path="/workouts" element={<AuthenticatedShellRoute view="workouts" />} />
+          <Route path="/supplements" element={<AuthenticatedShellRoute view="supplements" />} />
+          <Route path="/pantry" element={<AuthenticatedShellRoute view="pantry" />} />
+          <Route path="/foods" element={<AuthenticatedShellRoute view="foods" />} />
+          <Route path="/insights" element={<AuthenticatedShellRoute view="insights" />} />
+          <Route path="/settings" element={<AuthenticatedShellRoute view="settings" />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </LanguageProvider>
   );
 }
 

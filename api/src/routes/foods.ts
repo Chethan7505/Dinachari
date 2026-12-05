@@ -124,6 +124,91 @@ export function createFoodsRouter(deps: {
   const requireAuth = createRequireAuth(db);
   const requireCsrf = createCsrfMiddleware(env);
 
+  /**
+   * Read-only public food catalog for Guest Mode.
+   * Strictly returns system-seeded shared foods (ownerUserId: null) — never user-owned custom foods.
+   */
+  router.get("/foods/public", async (req, res, next) => {
+    try {
+      const parsed = listQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Invalid food search parameters");
+      }
+      const { q, category, prepType, limit } = parsed.data;
+
+      const rows = await db.food.findMany({
+        where: {
+          ownerUserId: null,
+          isActive: true,
+          ...(category ? { category } : {}),
+        },
+        include: {
+          servings: true,
+          nutrients: true,
+          nutrition: true,
+        },
+      });
+
+      let filtered = rows;
+      if (prepType) {
+        filtered = filtered.filter((f) => inferFoodPrepType(f) === prepType);
+      }
+
+      const ranked = rankFoodSearch(filtered, q ?? "").slice(0, limit);
+      const items = ranked.map((food) => {
+        const defaultServing =
+          food.servings.find((s) => s.isDefault) ?? food.servings[0] ?? null;
+        const kcalPer100 =
+          food.nutrients.find((n) => n.nutrientKey === "kcal")?.amountPer100 ?? null;
+        const proteinPer100 =
+          food.nutrients.find((n) => n.nutrientKey === "protein")?.amountPer100 ?? null;
+
+        let defaultServingNutrients: { kcal: number | null; protein: number | null } = {
+          kcal: null,
+          protein: null,
+        };
+        if (defaultServing) {
+          const computed = computeNutrients(
+            {
+              basis: food.basis,
+              servings: food.servings,
+              nutrients: food.nutrients,
+            },
+            1,
+            defaultServing.label,
+            ["kcal", "protein"]
+          );
+          defaultServingNutrients = {
+            kcal: computed.nutrients.kcal ?? null,
+            protein: computed.nutrients.protein ?? null,
+          };
+        }
+
+        return {
+          id: food.id,
+          ownerUserId: null,
+          name: food.name,
+          aliases: food.aliases,
+          category: food.category,
+          dietType: food.dietType,
+          basis: food.basis,
+          requiresCooking: food.requiresCooking,
+          prepType: inferFoodPrepType(food),
+          isFavorite: false,
+          confidence: food.nutrition?.confidence ?? null,
+          defaultServing,
+          kcalPer100,
+          proteinPer100,
+          defaultServingNutrients,
+        };
+      });
+
+      res.json({ items, total: ranked.length, guestPreview: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/foods", requireAuth, async (req, res, next) => {
     try {
       const parsed = listQuerySchema.safeParse(req.query);

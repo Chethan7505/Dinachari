@@ -16,7 +16,9 @@ import {
 import {
   classifyStockAlerts,
   computeCurrentStock,
+  convertCompatibleUnit,
   extractActiveExpiryDates,
+  normalizeUnitKey,
   predictDepletion,
 } from "../domain/inventory.js";
 import type { AppEnv } from "../env.js";
@@ -293,9 +295,32 @@ export function createInventoryRouter(deps: { env: AppEnv; db: PrismaClient }): 
           });
           if (!existing) throw new AppError(404, "NOT_FOUND", "Inventory item not found");
 
+          const nextUnit = body.data.unit ? normalizeUnitKey(body.data.unit) : existing.unit;
+          if (body.data.unit && nextUnit !== existing.unit) {
+            const factor = convertCompatibleUnit(1, existing.unit, nextUnit);
+            if (factor !== null && factor !== 1) {
+              const existingEntries = await tx.inventoryLedgerEntry.findMany({
+                where: { userId, inventoryItemId: id.data },
+                select: { id: true, quantityDelta: true },
+              });
+              for (const entry of existingEntries) {
+                const converted = convertCompatibleUnit(entry.quantityDelta, existing.unit, nextUnit);
+                if (converted !== null) {
+                  await tx.inventoryLedgerEntry.update({
+                    where: { id: entry.id },
+                    data: { quantityDelta: converted, unit: nextUnit },
+                  });
+                }
+              }
+            }
+          }
+
           return tx.inventoryItem.update({
             where: { id: id.data },
-            data: body.data,
+            data: {
+              ...body.data,
+              unit: body.data.unit ? nextUnit : undefined,
+            },
           });
         },
         db
@@ -885,6 +910,7 @@ export function createInventoryRouter(deps: { env: AppEnv; db: PrismaClient }): 
 
           // 2. Ensure InventoryItem exists (create if grocery item wasn't linked)
           let inventoryItemId = grocery.inventoryItemId;
+          let targetUnit = normalizeUnitKey(grocery.unit);
           if (!inventoryItemId) {
             const newInv = await tx.inventoryItem.create({
               data: {
@@ -892,20 +918,31 @@ export function createInventoryRouter(deps: { env: AppEnv; db: PrismaClient }): 
                 foodId: grocery.foodId,
                 name: grocery.name,
                 category: grocery.category,
-                unit: grocery.unit,
+                unit: targetUnit,
               },
             });
             inventoryItemId = newInv.id;
+          } else {
+            const linkedInv = await tx.inventoryItem.findFirst({
+              where: { id: inventoryItemId, userId },
+              select: { unit: true },
+            });
+            if (linkedInv?.unit) {
+              targetUnit = normalizeUnitKey(linkedInv.unit);
+            }
           }
 
-          // 3. Append PURCHASE ledger entry
+          const convertedQty =
+            convertCompatibleUnit(purchaseQty, grocery.unit, targetUnit) ?? purchaseQty;
+
+          // 3. Append PURCHASE ledger entry in the inventory item's unit
           const ledgerEntry = await tx.inventoryLedgerEntry.create({
             data: {
               userId,
               inventoryItemId,
               entryType: "PURCHASE",
-              quantityDelta: purchaseQty,
-              unit: grocery.unit,
+              quantityDelta: convertedQty,
+              unit: targetUnit,
               logDate: logDateObj,
               expiryDate: body.data.expiryDate
                 ? parseDateStringToUtcDate(body.data.expiryDate)

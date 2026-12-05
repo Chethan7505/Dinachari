@@ -60,7 +60,7 @@ export function LogWorkoutSheet({
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<WorkoutCategoryType>("STRENGTH");
-  const [durationRaw, setDurationRaw] = useState("35");
+  const [durationRaw, setDurationRaw] = useState("");
   const [effortRaw, setEffortRaw] = useState("");
   const [status, setStatus] = useState<WorkoutStatusType>("COMPLETED");
   const [notes, setNotes] = useState("");
@@ -134,7 +134,7 @@ export function LogWorkoutSheet({
     } else {
       setTitle("");
       setCategory("STRENGTH");
-      setDurationRaw("35");
+      setDurationRaw("");
       setEffortRaw("");
       setStatus("COMPLETED");
       setNotes("");
@@ -512,7 +512,7 @@ export function LogWorkoutSheet({
               integerOnly
               value={durationRaw}
               onValueChange={setDurationRaw}
-              placeholder="35"
+              placeholder="e.g. 45"
             />
           </div>
 

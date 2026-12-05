@@ -265,6 +265,11 @@ export function createProfileRouter(deps: { db: PrismaClient; env?: AppEnv }): R
                 ageYears,
                 specialisedNeedsFlag: profile.specialisedNeedsFlag,
                 energyTarget,
+                activityLevel: profile.activityLevel as ActivityLevel,
+                goalDirection: profile.goalDirection as GoalDirection,
+                goals: profile.goals ?? [],
+                heightCm: profile.heightCm,
+                bmi,
               });
 
               const latestOriginByKey = new Map<string, string>();

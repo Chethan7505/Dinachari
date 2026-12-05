@@ -142,6 +142,56 @@ function prepLabel(prep: FoodPrepType): string {
   }
 }
 
+const RAW_OR_DRY_INGREDIENT_RE = /\b(dry|raw|uncooked|cooking oil)\b/i;
+
+function isUnreadyIngredient(food: { name: string; category: string }): boolean {
+  if (food.category === "OTHER") return true;
+  if (food.category === "VEGETABLE" || food.category === "FRUIT") {
+    // Raw carrots, cucumber, tomatoes are ready-to-eat snacks!
+    return false;
+  }
+  return RAW_OR_DRY_INGREDIENT_RE.test(food.name);
+}
+
+function normalizeFoodFamilyKey(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.includes("soya") || lower.includes("soy chunk")) return "soya-chunks";
+  if (lower.includes("egg")) return "egg";
+  if (lower.includes("chicken")) return "chicken";
+  if (lower.includes("paneer")) return "paneer";
+  if (lower.includes("whey")) return "whey";
+  if (lower.includes("curd") || lower.includes("yogurt") || lower.includes("dahi")) return "curd";
+  if (lower.includes("chana") || lower.includes("chickpea")) return "chana";
+  if (lower.includes("peanut")) return "peanut";
+  if (lower.includes("tofu")) return "tofu";
+  if (lower.includes("milk")) return "milk";
+  if (lower.includes("sprout")) return "sprouts";
+  return lower.replace(/\s*\([^)]*\)/g, "").trim();
+}
+
+function chooseServingMultiplier(params: {
+  baseProteinG: number | null;
+  baseKcal: number | null;
+  proteinRemainingG: number;
+  hasDefaultLabel: boolean;
+  category: string;
+}): number {
+  const { baseProteinG, baseKcal, proteinRemainingG, hasDefaultLabel, category } = params;
+  if (!hasDefaultLabel) return 1;
+  if (proteinRemainingG < 20 || baseProteinG == null || baseProteinG < 5) return 1;
+  // Scale discrete protein-rich items (e.g., 1 egg -> 2 eggs, 50 g paneer -> 2 × 50 g)
+  // while keeping portions realistic (max 2× and <= 550 kcal per suggestion).
+  if (
+    (category === "PROTEIN" || category === "DAIRY" || category === "PULSE") &&
+    baseProteinG <= 18 &&
+    baseProteinG * 2 <= Math.max(42, proteinRemainingG + 6) &&
+    (baseKcal == null || baseKcal * 2 <= 550)
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
 /**
  * Pure, deterministic, zero-AI "What Should I Eat Next?" recommender.
  * Never treats unknown nutrient values as 0 (keeps null as null) and always
@@ -162,7 +212,7 @@ export function buildEatNextRecommendations(params: {
       ? Math.max(0, Math.round(user.monthlyFoodBudgetInr - user.monthSpentInr))
       : null;
 
-  const scored: Array<{ score: number; suggestion: EatNextSuggestion }> = [];
+  const scored: Array<{ score: number; familyKey: string; suggestion: EatNextSuggestion }> = [];
 
   // 1. Upcoming unlogged PG Mess Menu slots for today
   for (const slot of upcomingMessSlots) {
@@ -194,7 +244,8 @@ export function buildEatNextRecommendations(params: {
       .replace(/^\w/, (c) => c.toUpperCase());
 
     scored.push({
-      score: 120 + (hasP && gaps.proteinRemainingG > 10 ? Math.min(25, totalP) : 0),
+      score: 120 + (hasP && gaps.proteinRemainingG > 10 ? Math.min(30, totalP) : 0),
+      familyKey: `mess:${slot.slotId}`,
       suggestion: {
         id: `mess:${slot.slotId}`,
         kind: "MESS_MENU",
@@ -218,7 +269,7 @@ export function buildEatNextRecommendations(params: {
     });
   }
 
-  // Index pantry items by linked foodId and lowercase name for matching
+  // Index pantry items by linked foodId
   const pantryByFoodId = new Map<string, EatNextPantryCandidate>();
   for (const p of pantryItems) {
     if (p.currentStock > 0 && p.foodId) {
@@ -229,6 +280,14 @@ export function buildEatNextRecommendations(params: {
   // 2. Score foods from catalog, prioritising expiring pantry stock, favorites, living setup, and remaining gaps
   for (const food of foods) {
     if (!respectsUserDietAndAvoids(food, user)) continue;
+    const pantryHit = pantryByFoodId.get(food.id) ?? null;
+
+    // Never recommend dry/raw standalone ingredients (e.g., Soya Chunks Dry, Raw Oats, Oil)
+    // unless the user specifically has an expiring pantry item linked to it.
+    if (isUnreadyIngredient(food) && !(pantryHit && pantryHit.expiringSoon)) {
+      continue;
+    }
+
     const prep = inferFoodPrepType(food);
     if (!fitsLivingSetup(prep, user)) continue;
 
@@ -237,17 +296,33 @@ export function buildEatNextRecommendations(params: {
       continue;
     }
 
-    const servingBasis = food.defaultServingBasisAmount ?? 100;
-    const servingLabel = food.defaultServingLabel ?? (food.basis === "ML" ? "100 ml" : "100 g");
-    const quantity = food.defaultServingLabel ? 1 : servingBasis;
-    const unitLabel = food.defaultServingLabel ? servingLabel : food.basis === "ML" ? "ml" : "g";
+    const baseServingBasis = food.defaultServingBasisAmount ?? 100;
+    const baseServingLabel = food.defaultServingLabel ?? (food.basis === "ML" ? "100 ml" : "100 g");
+    const baseFactor = baseServingBasis / 100;
+    const baseP = food.proteinPer100 != null ? food.proteinPer100 * baseFactor : null;
+    const baseK = food.kcalPer100 != null ? food.kcalPer100 * baseFactor : null;
 
-    const factor = servingBasis / 100;
+    const multiplier = chooseServingMultiplier({
+      baseProteinG: baseP,
+      baseKcal: baseK,
+      proteinRemainingG: gaps.proteinRemainingG,
+      hasDefaultLabel: Boolean(food.defaultServingLabel),
+      category: String(food.category),
+    });
+
+    const effectiveBasis = baseServingBasis * multiplier;
+    const quantity = food.defaultServingLabel ? multiplier : effectiveBasis;
+    const unitLabel = food.defaultServingLabel
+      ? baseServingLabel
+      : food.basis === "ML"
+        ? "ml"
+        : "g";
+
+    const factor = effectiveBasis / 100;
     const approxP = food.proteinPer100 != null ? Math.round(food.proteinPer100 * factor) : null;
     const approxK = food.kcalPer100 != null ? Math.round(food.kcalPer100 * factor) : null;
     const approxF = food.fibrePer100 != null ? Math.round(food.fibrePer100 * factor) : null;
 
-    const pantryHit = pantryByFoodId.get(food.id) ?? null;
     const reasons: string[] = [];
     let score = 10;
 
@@ -266,13 +341,23 @@ export function buildEatNextRecommendations(params: {
     }
 
     if (food.isFavorite) {
-      score += 20;
+      score += 18;
       reasons.push("Saved favourite");
     }
 
     if (gaps.proteinRemainingG >= 10 && approxP != null && approxP >= 6) {
-      score += Math.min(35, approxP * 1.8);
-      reasons.push(`Helps with protein (~${approxP} g)`);
+      // Scale smoothly up to higher protein servings (e.g. chicken breast, whey, paneer, eggs)
+      score += Math.min(55, approxP * 1.6);
+      // Reward protein density (>= 8 g protein per 100 kcal) when bridging a meaningful protein gap
+      if (approxK != null && approxK > 0) {
+        const proteinPer100Kcal = (approxP / approxK) * 100;
+        if (proteinPer100Kcal >= 10) {
+          score += 14;
+        } else if (proteinPer100Kcal >= 7) {
+          score += 7;
+        }
+      }
+      reasons.push(`High protein (~${approxP} g)`);
     } else if (gaps.fibreRemainingG >= 5 && approxF != null && approxF >= 3) {
       score += Math.min(25, approxF * 4);
       reasons.push(`Adds fibre (~${approxF} g)`);
@@ -300,13 +385,18 @@ export function buildEatNextRecommendations(params: {
       reasons.push(prepLabel(prep));
     }
 
+    const subtitle = food.defaultServingLabel
+      ? `${multiplier} × ${food.defaultServingLabel}`
+      : `${effectiveBasis} ${food.basis.toLowerCase()}`;
+
     scored.push({
       score,
+      familyKey: normalizeFoodFamilyKey(food.name),
       suggestion: {
         id: `${pantryHit ? "pantry" : "food"}:${food.id}`,
         kind: pantryHit ? "PANTRY_ITEM" : "QUICK_FOOD",
         title: food.name,
-        subtitle: food.defaultServingLabel ? `1 × ${food.defaultServingLabel}` : `${servingBasis} ${food.basis.toLowerCase()}`,
+        subtitle,
         reasons: reasons.slice(0, 2),
         prepType: prep,
         approxProteinG: approxP,
@@ -325,15 +415,20 @@ export function buildEatNextRecommendations(params: {
     });
   }
 
-  // Deduplicate by title and take top 4 diverse suggestions
+  // Deduplicate by food family & title and take top 4 genuinely diverse suggestions
   scored.sort((a, b) => b.score - a.score);
   const chosen: EatNextSuggestion[] = [];
   const seenTitles = new Set<string>();
+  const seenFamilies = new Set<string>();
   for (const entry of scored) {
     if (chosen.length >= 4) break;
-    const key = entry.suggestion.title.toLowerCase();
-    if (seenTitles.has(key)) continue;
-    seenTitles.add(key);
+    const titleKey = entry.suggestion.title.toLowerCase();
+    if (seenTitles.has(titleKey)) continue;
+    if (entry.suggestion.kind !== "MESS_MENU" && seenFamilies.has(entry.familyKey)) {
+      continue;
+    }
+    seenTitles.add(titleKey);
+    seenFamilies.add(entry.familyKey);
     chosen.push(entry.suggestion);
   }
 

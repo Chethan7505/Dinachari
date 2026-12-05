@@ -9,7 +9,7 @@ import {
   type WearableSyncTokenRecord,
 } from "../lib/api";
 import { todayIsoLocal } from "../lib/format";
-import { Button, SelectField, Sheet, Skeleton, TextField } from "./ui";
+import { Button, HelpGuideButton, SelectField, Sheet, Skeleton, TextField } from "./ui";
 
 interface LiveSyncSheetProps {
   open: boolean;
@@ -23,9 +23,9 @@ export function LiveSyncSheet({ open, onClose, onSynced }: LiveSyncSheetProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [label, setLabel] = useState("NoiseFit + Health Connect");
+  const [label, setLabel] = useState("");
   const [provider, setProvider] = useState<WearableProviderType>("HEALTH_CONNECT");
-  const [deviceName, setDeviceName] = useState("Noise Watch");
+  const [deviceName, setDeviceName] = useState("");
   const [creating, setCreating] = useState(false);
 
   const [freshToken, setFreshToken] = useState<string | null>(null);
@@ -141,7 +141,7 @@ export function LiveSyncSheet({ open, onClose, onSynced }: LiveSyncSheetProps) {
   const samplePayload = JSON.stringify(
     {
       provider,
-      deviceName: deviceName.trim() || "Noise Watch",
+      deviceName: deviceName.trim() || "Smart watch",
       activitySummaries: [
         {
           date: todayIsoLocal(),
@@ -157,19 +157,52 @@ export function LiveSyncSheet({ open, onClose, onSynced }: LiveSyncSheetProps) {
   );
 
   return (
-    <Sheet open={open} onClose={onClose} title="Live Watch Auto-Sync (₹0)">
+    <Sheet open={open} onClose={onClose} title="Live Watch Auto-Sync">
       <div className="max-h-[75dvh] space-y-4 overflow-y-auto pr-1 text-sm">
         <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3.5 text-xs text-[var(--text-secondary)]">
-          <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-            <Radio className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-            How automatic NoiseFit &amp; Health Connect sync works
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+              <Radio className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+              Automatic watch sync via Health Connect
+            </div>
+            <HelpGuideButton
+              ariaLabel="How to set up live watch auto-sync"
+              title="How to connect Live Watch Auto-Sync"
+              label="Guide"
+              intro="Follow these steps once on your Android phone to automatically sync steps, heart rate, and sleep to Dinachari."
+              sections={[
+                {
+                  heading: "Step 1 — Connect your watch to Android Health Connect",
+                  steps: [
+                    "Open your watch companion app (e.g., NoiseFit, Google Fit, Mi Fitness, or Samsung Health).",
+                    "Go to Settings → Connected Apps / Third-Party Access → enable Android Health Connect.",
+                    "Allow read/write permissions for Steps, Distance, Heart Rate, and Sleep.",
+                  ],
+                },
+                {
+                  heading: "Step 2 — Generate a personal sync token here",
+                  steps: [
+                    "Type a connection name below (e.g., My Android Phone) and tap Generate sync token.",
+                    "Copy the token immediately — it is shown once for privacy.",
+                    "Copy the Webhook URL (POST) shown below.",
+                  ],
+                },
+                {
+                  heading: "Step 3 — Link an Android automation app",
+                  steps: [
+                    "Install an Android automation app (such as MacroDroid, Tasker, or HTTP Shortcuts).",
+                    "Create a daily or hourly HTTP POST action to your Dinachari Webhook URL.",
+                    "Add the header: Authorization: Bearer <your-token> and Content-Type: application/json.",
+                    "Send the sample JSON body format shown below (duplicates are automatically skipped and manual edits are never overwritten).",
+                  ],
+                  note: "You can tap 'Send test live sync' right after generating a token to confirm everything works.",
+                },
+              ]}
+            />
           </div>
           <p className="mt-1.5 leading-relaxed">
-            Android Health Connect stays strictly on-device (no browser cloud API), and Google Fit
-            APIs are being retired. To sync automatically without manual exports, generate a
-            personal sync token below and point a free Android Health Connect sync bridge or
-            automation app (like MacroDroid, Tasker, or HTTP Shortcuts) at your Dinachari live-sync
-            URL. Manual logs are always preserved and duplicates are skipped automatically.
+            Generate a personal sync token below and point your Android Health Connect bridge or
+            automation app at your Dinachari live-sync URL. Manual logs are always preserved.
           </p>
         </div>
 
@@ -256,7 +289,7 @@ export function LiveSyncSheet({ open, onClose, onSynced }: LiveSyncSheetProps) {
               optional
               value={deviceName}
               onChange={(e) => setDeviceName(e.target.value)}
-              placeholder="Noise ColorFit"
+              placeholder="e.g. Smart watch"
             />
           </div>
           <Button size="sm" onClick={() => void handleCreateToken()} disabled={creating}>

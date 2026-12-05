@@ -2,12 +2,14 @@ import { Plus, ScanBarcode, Search, Star, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BarcodeScanSheet } from "../components/BarcodeScanSheet";
 import { RecipesSection } from "../components/RecipesSection";
+import { GuestSignInSheet } from "../components/GuestModeComponents";
 import {
   Button,
   Card,
   Chip,
   ConfirmSheet,
   EmptyState,
+  HelpGuideButton,
   NumberField,
   SelectField,
   Sheet,
@@ -19,6 +21,7 @@ import {
   deleteCustomFood,
   fetchFoodDetail,
   fetchFoods,
+  fetchPublicFoods,
   FOOD_PREP_LABELS,
   toggleFoodFavorite,
   updateCustomFood,
@@ -59,9 +62,10 @@ function dietLabel(diet: FoodDietType): string {
   return "Non-veg";
 }
 
-export function FoodsPage() {
+export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
   const [activeTab, setActiveTab] = useState<"library" | "recipes">("library");
   const [barcodeOpen, setBarcodeOpen] = useState(false);
+  const [guestGateAction, setGuestGateAction] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<FoodCategory | "ALL">("ALL");
@@ -99,20 +103,27 @@ export function FoodsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchFoods({
-        q: query.trim() || undefined,
-        category: category === "ALL" ? undefined : category,
-        prepType: prepFilter === "ALL" ? undefined : prepFilter,
-        favoritesOnly: favoritesOnly || undefined,
-        limit: 60,
-      });
+      const res = guestMode
+        ? await fetchPublicFoods({
+            q: query.trim() || undefined,
+            category: category === "ALL" ? undefined : category,
+            prepType: prepFilter === "ALL" ? undefined : prepFilter,
+            limit: 60,
+          })
+        : await fetchFoods({
+            q: query.trim() || undefined,
+            category: category === "ALL" ? undefined : category,
+            prepType: prepFilter === "ALL" ? undefined : prepFilter,
+            favoritesOnly: favoritesOnly || undefined,
+            limit: 60,
+          });
       setFoods(res.foods);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load foods");
     } finally {
       setLoading(false);
     }
-  }, [query, category, prepFilter, favoritesOnly]);
+  }, [guestMode, query, category, prepFilter, favoritesOnly]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -122,6 +133,10 @@ export function FoodsPage() {
   }, [loadFoods]);
 
   async function handleToggleFavorite(food: FoodListItem) {
+    if (guestMode) {
+      setGuestGateAction("pin favourite foods");
+      return;
+    }
     const nextFav = !food.isFavorite;
     setFoods((prev) => {
       const updated = prev.map((f) => (f.id === food.id ? { ...f, isFavorite: nextFav } : f));
@@ -135,6 +150,10 @@ export function FoodsPage() {
   }
 
   async function openDetail(id: string) {
+    if (guestMode) {
+      setGuestGateAction("view full micronutrient details and log meals");
+      return;
+    }
     setDetailLoading(true);
     try {
       const res = await fetchFoodDetail(id);
@@ -277,17 +296,55 @@ export function FoodsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Foods &amp; Recipes</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-2xl font-semibold tracking-tight">Foods &amp; Recipes</h1>
+            <HelpGuideButton
+              ariaLabel="How to search foods and add custom labels"
+              title="Using the Food Library"
+              intro="Search everyday Indian dishes, protein staples, and PG-friendly foods in English, Kannada, or Hindi."
+              sections={[
+                {
+                  heading: "Finding foods fast",
+                  steps: [
+                    "Type English, Kannada (e.g. ಮೊಟ್ಟೆ, ರಾಗಿ ಮುದ್ದೆ), or Hindi (e.g. पनीर, सत्तू) names in the search box.",
+                    "Filter by No-cook or Kettle to find PG/hostel-friendly snacks and protein options.",
+                    "Star foods you eat regularly so they appear at the top of the meal logger.",
+                  ],
+                },
+                {
+                  heading: "Adding packaged foods & recipes",
+                  steps: [
+                    "Tap 'Scan barcode' to look up packaged foods via Open Food Facts.",
+                    "Tap 'Add custom food' to save any package nutrition label per 100 g/ml.",
+                    "Switch to 'My Recipes' to combine ingredients (like a protein shake or kettle oats) into a 1-tap dish.",
+                  ],
+                },
+              ]}
+            />
+          </div>
           <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-            Pin favourites, scan packaged food barcodes, or build PG-room kettle recipes.
+            {guestMode
+              ? "Browse the Indian & PG food library. Sign in with Google to star favourites, scan barcodes, or save recipes."
+              : "Pin favourites, scan packaged food barcodes, or build PG-room kettle recipes."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setBarcodeOpen(true)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              guestMode ? setGuestGateAction("scan packaged food barcodes") : setBarcodeOpen(true)
+            }
+          >
             <ScanBarcode className="h-4 w-4" aria-hidden="true" />
             Scan barcode
           </Button>
-          <Button size="sm" onClick={openCreateForm}>
+          <Button
+            size="sm"
+            onClick={() =>
+              guestMode ? setGuestGateAction("add a custom food") : openCreateForm()
+            }
+          >
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add custom food
           </Button>
@@ -295,38 +352,40 @@ export function FoodsPage() {
       </div>
 
       {/* Segmented switcher: Food Library | My Recipes */}
-      <div
-        role="tablist"
-        aria-label="Food library sections"
-        className="inline-flex rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1"
-      >
-        {(
-          [
-            { id: "library", label: "Food Library" },
-            { id: "recipes", label: "My Recipes" },
-          ] as const
-        ).map((tab) => {
-          const selected = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[38px] rounded-[calc(var(--radius-control)-4px)] px-4 text-sm font-medium transition ${
-                selected
-                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {!guestMode && (
+        <div
+          role="tablist"
+          aria-label="Food library sections"
+          className="inline-flex rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1"
+        >
+          {(
+            [
+              { id: "library", label: "Food Library" },
+              { id: "recipes", label: "My Recipes" },
+            ] as const
+          ).map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-[38px] rounded-[calc(var(--radius-control)-4px)] px-4 text-sm font-medium transition ${
+                  selected
+                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {activeTab === "recipes" ? (
+      {!guestMode && activeTab === "recipes" ? (
         <RecipesSection onRecipeSaved={loadFoods} />
       ) : (
         <>
@@ -626,7 +685,7 @@ export function FoodsPage() {
           <TextField
             id="custom-food-name"
             label="Food name"
-            placeholder="e.g. Nandini Paneer"
+            placeholder="e.g. Homemade Paneer"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
           />
@@ -769,6 +828,12 @@ export function FoodsPage() {
         busy={deletingFood}
         error={deleteFoodError}
         onConfirm={() => void handleConfirmDeleteFood()}
+      />
+
+      <GuestSignInSheet
+        open={Boolean(guestGateAction)}
+        onClose={() => setGuestGateAction(null)}
+        actionLabel={guestGateAction ?? "save changes"}
       />
     </div>
   );

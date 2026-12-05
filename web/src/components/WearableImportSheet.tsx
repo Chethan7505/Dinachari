@@ -6,7 +6,7 @@ import {
   type WearableImportPreviewResponse,
   type WearableProviderType,
 } from "../lib/api";
-import { Badge, Button, SelectField, Sheet, TextField } from "./ui";
+import { Badge, Button, HelpGuideButton, SelectField, Sheet, TextField } from "./ui";
 
 export interface WearableImportSheetProps {
   open: boolean;
@@ -137,6 +137,44 @@ export function WearableImportSheet({
 
         {!preview ? (
           <>
+            <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 px-3 py-2.5 text-xs text-[var(--text-secondary)]">
+              <span>Not sure how to download your watch JSON or CSV file?</span>
+              <HelpGuideButton
+                ariaLabel="How to download watch JSON or CSV files"
+                title="How to export watch JSON / CSV data"
+                label="How to export"
+                intro="Export your daily activity, steps, sleep, or weight file from your watch app or Google Fit, then upload or paste it here."
+                sections={[
+                  {
+                    heading: "Google Fit (Google Takeout CSV)",
+                    steps: [
+                      "Visit takeout.google.com and sign in with your Google account.",
+                      "Click 'Deselect all', scroll down, and tick only 'Fit'.",
+                      "Click 'Next step' → 'Create export' and download the ZIP file when ready.",
+                      "Unzip and open Fit → Daily activity metrics → upload the CSV file here (Source: Generic CSV).",
+                    ],
+                  },
+                  {
+                    heading: "Android Health Connect",
+                    steps: [
+                      "On Android, open Settings → Security & privacy → Health Connect (or the Health Connect app).",
+                      "Make sure your watch app (NoiseFit, Samsung Health, Google Fit, etc.) is syncing to Health Connect.",
+                      "Use a Health Connect exporter (or Google Takeout if backed up) to save your JSON/CSV file, then upload it here.",
+                    ],
+                  },
+                  {
+                    heading: "NoiseFit / Smart Watch Apps",
+                    steps: [
+                      "Open the NoiseFit app → Profile / Settings → Data & Privacy → Export data (or sync NoiseFit to Google Fit / Health Connect first).",
+                      "Save the exported JSON or CSV file to your phone Downloads folder.",
+                      "Tap 'Choose File' below to preview records before importing — duplicates are skipped automatically.",
+                    ],
+                    note: "You can also tap 'Live Auto-Sync' on the Activity page to push daily metrics automatically without downloading files.",
+                  },
+                ]}
+              />
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <SelectField
                 id="w-provider"
@@ -166,7 +204,7 @@ export function WearableImportSheet({
               optional
               value={deviceName}
               onChange={(e) => setDeviceName(e.target.value)}
-              placeholder="e.g. NoiseFit Force Plus"
+              placeholder="e.g. Smart watch"
             />
 
             <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[var(--radius-card)] border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-muted)] p-4 text-center">

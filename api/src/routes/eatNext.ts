@@ -74,7 +74,7 @@ export function createEatNextRouter(deps: { db: PrismaClient }): Router {
               tx.food.findMany({
                 where: { isActive: true },
                 include: { servings: true, nutrients: true },
-                take: 100,
+                take: 250,
               }),
               typeof tx.userFavoriteFood?.findMany === "function"
                 ? tx.userFavoriteFood.findMany({

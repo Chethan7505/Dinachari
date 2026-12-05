@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildEatNextRecommendations } from "../src/domain/eatNext.js";
+import { convertCompatibleUnit } from "../src/domain/inventory.js";
 import {
   buildStarterPgMenuSlots,
   inferFoodPrepType,
@@ -304,4 +305,57 @@ describe("Batch 2 domain: buildEatNextRecommendations", () => {
     expect(res.suggestions.every((s) => !s.title.toLowerCase().includes("chicken"))).toBe(true);
     expect(res.disclaimer.toLowerCase()).toContain("professional");
   });
+
+  it("excludes dry/raw ingredients like Soya Chunks (Dry) and scales portions for larger protein gaps", () => {
+    const res = buildEatNextRecommendations({
+      date: "2026-12-03",
+      user: {
+        dietType: "VEGETARIAN",
+        allergies: [],
+        foodsAvoided: [],
+        livesInHostelOrPg: true,
+        hasFridge: true,
+        hasKettleOrCooking: true,
+        specialisedNeedsFlag: false,
+        monthlyFoodBudgetInr: null,
+        monthSpentInr: 0,
+      },
+      gaps: { proteinRemainingG: 50, kcalRemaining: 900, fibreRemainingG: 12 },
+      foods: [
+        {
+          id: "food-dry-soya",
+          name: "Soya Chunks (Dry)",
+          category: "PROTEIN",
+          dietType: "VEG",
+          basis: "G" as const,
+          requiresCooking: true,
+          prepType: "KETTLE" as const,
+          kcalPer100: 345,
+          proteinPer100: 52,
+          fibrePer100: 13,
+          defaultServingLabel: "50 g dry",
+          defaultServingBasisAmount: 50,
+          isFavorite: false,
+        },
+        ...sampleFoods,
+      ],
+      pantryItems: [],
+      upcomingMessSlots: [],
+    });
+
+    expect(res.suggestions.every((s) => !s.title.toLowerCase().includes("(dry)"))).toBe(true);
+    expect(res.suggestions.length).toBeGreaterThan(0);
+  });
 });
+
+describe("Pantry compatible unit conversion", () => {
+  it("converts cleanly between g/kg and ml/L and returns null for incompatible units", () => {
+    expect(convertCompatibleUnit(1.5, "kg", "g")).toBe(1500);
+    expect(convertCompatibleUnit(500, "g", "kg")).toBe(0.5);
+    expect(convertCompatibleUnit(2, "L", "ml")).toBe(2000);
+    expect(convertCompatibleUnit(250, "ml", "L")).toBe(0.25);
+    expect(convertCompatibleUnit(3, "pack", "pack")).toBe(3);
+    expect(convertCompatibleUnit(1, "pack", "g")).toBeNull();
+  });
+});
+

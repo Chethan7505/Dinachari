@@ -235,5 +235,25 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
   - Supplement `TAKEN` intakes auto-decrement `servingsRemaining`, edits reconcile deltas, deletions restore servings, and `POST /api/supplements/:id/add-to-grocery` creates duplicate-safe `SUPPLEMENT` grocery items in one tap.
   - `PATCH /api/profile` persists 2–4 custom ascending water presets (`waterPresetsMl`, 50–2000 ml) editable inline on Home's Water card.
 
+## Batch 5, Nutrition Accuracy, Guest Mode, Guided Workout Coach & Multi-Language (EN / KN / HI)
+
+- **Zero paid dependencies or cloud services (₹0 forever):** All upgrades use native Web APIs (Web Speech API, Web Audio API, CSS `@media print`, SVG animations) and existing Express/Prisma/PostgreSQL primitives with zero added npm packages.
+- **Activity- & Goal-Aware Protein & Diet Suggestions:**
+  - Replaced hardcoded sedentary `0.83 g/kg` protein with activity- and goal-aware rates (`0.83–1.8 g/kg/day`) combining **ICMR-NIN 2024** baseline and **ACSM/ISSN** active adult ranges, with conservative adjusted reference weight when `BMI >= 30`, activity-scaled hydration (`2000 / 2500 / 3000 ml`), and quick g/kg presets in Settings.
+  - Upgraded `buildEatNextRecommendations` to exclude dry/raw ingredients (e.g. `Soya Chunks (Dry)`), deduplicate food families, and scale practical portions (`2 ×` servings) when protein gaps are large. Seeded Whey Protein, Hung Curd, and Roasted Sattu plus Kannada & Hindi aliases.
+- **Guest Mode, Neutral Watermarks, Conditional Budget & Contextual `?` Guides:**
+  - Added "Explore as Guest" mode backed by stateless read-only public endpoints (`POST /api/public/estimate-targets`, `GET /api/foods/public`, `GET /api/public/workouts/guided-catalog`, `POST /api/public/workouts/preview-plan`); all personal logging and saving strictly requires Google Sign-In.
+  - Removed all prefilled personal defaults across inputs in favor of neutral demo placeholders, removed `(₹0)` UI labels, hid the optional Monthly Food Budget input behind an explicit `"I have a limited monthly food budget"` toggle in Onboarding and Settings, and added `?` `HelpGuideButton` overlays (including step-by-step Google Fit, Health Connect, and NoiseFit live sync & JSON/CSV export instructions).
+- **Personalized Guided Workout Planner & Live Animated Audio Coach:**
+  - `api/src/domain/workoutPlans.ts` provides 30 coached exercises (with benefits, form rules, Inhale/Exhale breathing cues, and safety notes), 12 curated Trainer Library routines across **Strength, HIIT, Yoga, and Mobility**, equipment-aware weekly plan generation (**Home — No equipment**, **Home — Dumbbells/Bands**, **Full Gym**), and accurate estimated duration calculation (`estimateRoutineDurationMinutes`).
+  - Plans are persisted per user inside an RLS-protected `WorkoutTemplate` row (`__DINACHARI_GUIDED_PLAN__`) without requiring new database tables. Users can freely reorder, swap, add, or remove exercises and edit sets/reps/rest with live completion time updates.
+  - `GuidedWorkoutPlayer` pairs 17 `prefers-reduced-motion`-safe biomechanical SVG animations, circular timers, and a Web Speech + Web Audio live coach (countdowns, benefits, form rules, breathing cues in EN/KN/HI), and auto-logs finished sessions (`POST /api/workouts/guided-complete`) directly into `WorkoutSession` + `strength_training` habit tracking.
+- **Multi-Language Support (`English`, `ಕನ್ನಡ`, `हिन्दी`) & Pantry Unit Normalization:**
+  - Added `LanguageProvider`, `useI18n`, and `LanguageSwitcher` (`web/src/lib/i18n.tsx`) with `Noto Sans Kannada` and `Noto Sans Devanagari` font support and localized Web Speech API voice matching (`en-IN`, `kn-IN`, `hi-IN`).
+  - Standardized Pantry stock/grocery units (`g`, `kg`, `ml`, `L`, `pcs`, `pack`, `scoops`, `bottle`, `dozen`), auto-synced units to linked food basis (`G`/`ML`), added human-readable unit formatting, and added compatible metric unit conversion (`g <-> kg`, `ml <-> L`) on inventory edits and grocery purchases (`convertCompatibleUnit`).
+- **PWA Shortcuts, Body Measurement Trends & Printable PDF Reports:**
+  - Added PWA launcher shortcuts in `vite.config.ts`, an optional Body Measurement Trends chart in `HealthCharts.tsx`, and a clean `@media print` / Print-to-PDF button in `InsightsPage.tsx`.
+
+
 
 

@@ -386,17 +386,141 @@ export function suggestEnergyTarget(input: {
   };
 }
 
+const ACSM_ISSN_REF_URL =
+  "https://jissn.biomedcentral.com/articles/10.1186/s12970-017-0177-8";
+
+export type ProteinGoalTag =
+  | "BUILD_MUSCLE"
+  | "IMPROVE_ENERGY"
+  | "BETTER_DIGESTION"
+  | "CONSISTENT_ROUTINE"
+  | "WEIGHT_MANAGEMENT"
+  | "HYDRATION"
+  | "FITNESS_STRENGTH";
+
+export interface ProteinRateResult {
+  gramsPerKg: number;
+  rangeMinGPerKg: number;
+  rangeMaxGPerKg: number;
+  citationLabel: string;
+  sourceUrl: string;
+}
+
 /**
- * Generates starting daily targets from ICMR-NIN Dietary Guidelines for Indians (2024)
- * and the calculated energy target. Returns no automatic targets if specialisedNeedsFlag is true.
+ * Computes an evidence-based daily protein rate (g/kg/day) based on activity level,
+ * weight direction, strength/muscle goals, and age.
+ *
+ * - Sedentary adults: ICMR-NIN 2024 baseline RDA (0.83 g/kg/day)
+ * - Active & resistance-training adults: ACSM/AND/DC (2016) & ISSN (2017) sports
+ *   nutrition position stands (1.2–2.0 g/kg/day; automatic starting estimates stay
+ *   within 0.83–1.8 g/kg/day and can always be adjusted by the user).
+ * - Under-18 users: conservative 0.83–1.0 g/kg/day with clinician orientation note.
+ */
+export function calcProteinTargetRate(input: {
+  activityLevel?: ActivityLevel;
+  goalDirection?: GoalDirection;
+  goals?: ReadonlyArray<ProteinGoalTag | string>;
+  ageYears: number;
+}): ProteinRateResult {
+  const {
+    activityLevel = "SEDENTARY",
+    goalDirection = "MAINTAIN",
+    goals = [],
+    ageYears,
+  } = input;
+
+  if (ageYears < 18) {
+    const isActiveYouth =
+      activityLevel === "MODERATE" || activityLevel === "VERY" || activityLevel === "EXTREME";
+    return {
+      gramsPerKg: isActiveYouth ? 1.0 : 0.83,
+      rangeMinGPerKg: 0.83,
+      rangeMaxGPerKg: 1.0,
+      citationLabel: "ICMR-NIN 2024 conservative reference",
+      sourceUrl: ICMR_NIN_2024_URL,
+    };
+  }
+
+  const strengthFocus =
+    goals.includes("BUILD_MUSCLE") || goals.includes("FITNESS_STRENGTH");
+
+  let rate: number;
+  let rangeMin: number;
+  let rangeMax: number;
+
+  switch (activityLevel) {
+    case "SEDENTARY":
+      rate = goalDirection === "MAINTAIN" ? 0.83 : 1.0;
+      rangeMin = 0.83;
+      rangeMax = 1.1;
+      break;
+    case "LIGHT":
+      rate = goalDirection === "MAINTAIN" ? 1.0 : 1.2;
+      rangeMin = 1.0;
+      rangeMax = 1.4;
+      break;
+    case "MODERATE":
+      rate = goalDirection === "MAINTAIN" ? 1.2 : 1.4;
+      rangeMin = 1.2;
+      rangeMax = 1.6;
+      break;
+    case "VERY":
+      rate = goalDirection === "LOSE" ? 1.7 : goalDirection === "GAIN" ? 1.6 : 1.5;
+      rangeMin = 1.4;
+      rangeMax = 2.0;
+      break;
+    case "EXTREME":
+      rate = goalDirection === "MAINTAIN" ? 1.6 : 1.8;
+      rangeMin = 1.6;
+      rangeMax = 2.0;
+      break;
+  }
+
+  if (strengthFocus && (activityLevel === "LIGHT" || activityLevel === "MODERATE")) {
+    rate = Math.min(1.6, Number((rate + 0.2).toFixed(2)));
+  } else if (strengthFocus && activityLevel === "SEDENTARY") {
+    rate = Math.max(rate, 1.0);
+  }
+
+  const usesSportsStand = rate > 1.0;
+  return {
+    gramsPerKg: rate,
+    rangeMinGPerKg: rangeMin,
+    rangeMaxGPerKg: rangeMax,
+    citationLabel: usesSportsStand
+      ? "ICMR-NIN 2024 baseline + ACSM/ISSN active adult range"
+      : "ICMR-NIN 2024 adult reference",
+    sourceUrl: usesSportsStand ? ACSM_ISSN_REF_URL : ICMR_NIN_2024_URL,
+  };
+}
+
+/**
+ * Generates starting daily targets from ICMR-NIN Dietary Guidelines for Indians (2024),
+ * ACSM/ISSN activity-adjusted protein guidance, and the calculated energy target.
+ * Returns no automatic targets if specialisedNeedsFlag is true.
  */
 export function suggestStartingTargets(input: {
   weightKg: number;
   ageYears: number;
   specialisedNeedsFlag: boolean;
   energyTarget: EnergyTargetSuggestion;
+  activityLevel?: ActivityLevel;
+  goalDirection?: GoalDirection;
+  goals?: ReadonlyArray<ProteinGoalTag | string>;
+  heightCm?: number;
+  bmi?: number;
 }): StartingTargetsResult {
-  const { weightKg, ageYears, specialisedNeedsFlag, energyTarget } = input;
+  const {
+    weightKg,
+    ageYears,
+    specialisedNeedsFlag,
+    energyTarget,
+    activityLevel = "SEDENTARY",
+    goalDirection = "MAINTAIN",
+    goals = [],
+    heightCm,
+    bmi,
+  } = input;
 
   if (specialisedNeedsFlag) {
     return {
@@ -413,8 +537,9 @@ export function suggestStartingTargets(input: {
       ? " (Adult reference guideline shown for general orientation only; consult a clinician for under-18 needs.)"
       : "";
 
+  let resolvedKcalValue: number | null = null;
   if (!energyTarget.suppressed) {
-    const kcalValue =
+    resolvedKcalValue =
       energyTarget.kind === "single"
         ? energyTarget.value
         : Math.round((energyTarget.min + energyTarget.max) / 2);
@@ -424,7 +549,7 @@ export function suggestStartingTargets(input: {
         : "";
     targets.push({
       key: "KCAL",
-      value: kcalValue,
+      value: resolvedKcalValue,
       unit: "kcal",
       origin: "CALCULATED",
       isEstimate: true,
@@ -433,35 +558,72 @@ export function suggestStartingTargets(input: {
     });
   }
 
+  // Activity- & goal-aware protein calculation with conservative high-BMI adjustment
+  const proteinRate = calcProteinTargetRate({
+    activityLevel,
+    goalDirection,
+    goals,
+    ageYears,
+  });
+
+  const computedBmi = bmi ?? (heightCm ? calcBmi(weightKg, heightCm) : null);
+  let effectiveProteinWeightKg = weightKg;
+  let adjustedWeightNote = "";
+  if (computedBmi != null && computedBmi >= 30 && heightCm && heightCm > 0) {
+    const heightM = heightCm / 100;
+    const refWeightAtBmi25 = 25 * heightM * heightM;
+    effectiveProteinWeightKg = Math.round((refWeightAtBmi25 + 0.25 * (weightKg - refWeightAtBmi25)) * 10) / 10;
+    adjustedWeightNote = ` (using adjusted reference weight ${effectiveProteinWeightKg} kg for BMI ≥ 30)`;
+  }
+
+  const proteinValueG = Math.round(effectiveProteinWeightKg * proteinRate.gramsPerKg);
+  const proteinMinG = Math.round(effectiveProteinWeightKg * proteinRate.rangeMinGPerKg);
+  const proteinMaxG = Math.round(effectiveProteinWeightKg * proteinRate.rangeMaxGPerKg);
+  const proteinNote =
+    `Estimated at ${proteinRate.gramsPerKg} g/kg/day × ${effectiveProteinWeightKg} kg${adjustedWeightNote} ` +
+    `(${proteinRate.citationLabel}; typical range ${proteinMinG}–${proteinMaxG} g/day).${ageGuidanceSuffix}`;
+
+  // Activity-aware hydration (ICMR-NIN 2024: 8–12 glasses depending on climate & activity)
+  const waterMl =
+    activityLevel === "VERY" || activityLevel === "EXTREME"
+      ? 3000
+      : activityLevel === "MODERATE"
+        ? 2500
+        : 2000;
+  const waterGlasses = Math.round(waterMl / 250);
+
+  // Energy-aware fibre (ICMR-NIN 2024: 25–30 g/day)
+  const fibreG = resolvedKcalValue != null && resolvedKcalValue >= 2400 ? 30 : 25;
+
   targets.push(
     {
       key: "PROTEIN_G",
-      value: Math.round(weightKg * 0.83),
+      value: proteinValueG,
       unit: "g",
       origin: "CALCULATED",
       isEstimate: true,
       label: "Estimated daily protein target",
-      note: `Estimated from ICMR-NIN 2024 adult RDA (0.83 g/kg/day × ${weightKg} kg).${ageGuidanceSuffix}`,
-      sourceUrl: ICMR_NIN_2024_URL,
+      note: proteinNote,
+      sourceUrl: proteinRate.sourceUrl,
     },
     {
       key: "FIBRE_G",
-      value: 25,
+      value: fibreG,
       unit: "g",
       origin: "STANDARD_REFERENCE",
       isEstimate: true,
       label: "Estimated daily dietary fibre target",
-      note: `ICMR-NIN 2024 reference recommends 25–30 g/day dietary fibre (conservative 25 g starting estimate).${ageGuidanceSuffix}`,
+      note: `ICMR-NIN 2024 reference recommends 25–30 g/day dietary fibre (${fibreG} g starting estimate).${ageGuidanceSuffix}`,
       sourceUrl: ICMR_NIN_2024_URL,
     },
     {
       key: "WATER_ML",
-      value: 2000,
+      value: waterMl,
       unit: "ml",
       origin: "STANDARD_REFERENCE",
       isEstimate: true,
       label: "Estimated daily water target",
-      note: `General default estimate (2,000 ml ≈ 8 × 250 ml glasses/day; ICMR-NIN 2024 advises 8–12 glasses/day depending on climate and activity).${ageGuidanceSuffix}`,
+      note: `Activity-adjusted starting estimate (${waterMl.toLocaleString("en-IN")} ml ≈ ${waterGlasses} × 250 ml glasses/day; ICMR-NIN 2024 advises 8–12 glasses/day depending on climate and activity).${ageGuidanceSuffix}`,
       sourceUrl: ICMR_NIN_2024_URL,
     },
     {

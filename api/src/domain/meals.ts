@@ -337,8 +337,11 @@ export function computeProteinGap(
 
   const options: ProteinGapOption[] = [];
 
+  const DRY_OR_RAW_PATTERN = /\b(dry|raw|uncooked)\b/i;
+
   for (const food of candidateFoods) {
     if (options.length >= 3) break;
+    if (DRY_OR_RAW_PATTERN.test(food.name)) continue;
     if (!isFoodAllowedForDiet(food, dietPrefs)) continue;
     if (!food.proteinPer100g || food.proteinPer100g <= 0) continue;
 

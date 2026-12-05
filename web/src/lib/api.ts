@@ -4102,5 +4102,301 @@ export async function addSupplementToGrocery(id: string): Promise<{
   return parseJsonOrThrow(res, "Could not add supplement to grocery list");
 }
 
+// ─── Public Guest Preview Helpers (Read-only / Stateless) ────────────────────
+
+export interface PublicEstimateResponse {
+  guestPreview: true;
+  assessment: OnboardingResponse["assessment"];
+  startingTargets: OnboardingResponse["startingTargets"];
+}
+
+export async function estimatePublicTargets(payload: {
+  dateOfBirth: string;
+  timezone?: string;
+  sexForEquations?: SexForEquations | null;
+  heightCm: number;
+  weightKg: number;
+  activityLevel: ActivityLevel;
+  goalDirection: GoalDirection;
+  goals?: GoalTag[];
+  specialisedNeedsFlag?: boolean;
+}): Promise<PublicEstimateResponse> {
+  const res = await fetch("/api/public/estimate-targets", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<PublicEstimateResponse>(res, "Could not calculate target estimates");
+}
+
+export async function fetchPublicFoods(params?: {
+  q?: string;
+  category?: FoodCategory;
+  prepType?: FoodPrepType;
+  limit?: number;
+}): Promise<{ foods: FoodListItem[] }> {
+  const qs = new URLSearchParams();
+  if (params?.q) qs.set("q", params.q);
+  if (params?.category) qs.set("category", params.category);
+  if (params?.prepType) qs.set("prepType", params.prepType);
+  if (params?.limit) qs.set("limit", String(params.limit));
+  const query = qs.toString();
+  const res = await fetch(`/api/foods/public${query ? `?${query}` : ""}`, {
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ foods: FoodListItem[] }>(res, "Failed to load food library");
+}
+
+// ─── Full-Stack Guided Workout Planner & Live Audio Coach ────────────────────
+
+export type EquipmentAccess = "HOME_NO_EQUIPMENT" | "HOME_DUMBBELLS" | "GYM";
+export type WorkoutGoalFocus =
+  | "STRENGTH_MUSCLE"
+  | "FAT_LOSS_HIIT"
+  | "YOGA_MOBILITY"
+  | "BALANCED";
+export type WorkoutStyle = "STRENGTH" | "HIIT" | "YOGA" | "MOBILITY";
+export type ExperienceLevel = "BEGINNER" | "INTERMEDIATE" | "ADVANCED";
+
+export type ExerciseAnimationKey =
+  | "pushup"
+  | "squat"
+  | "lunge"
+  | "plank"
+  | "row"
+  | "curl"
+  | "press"
+  | "hinge"
+  | "bridge"
+  | "jumping_jack"
+  | "mountain_climber"
+  | "burpee"
+  | "yoga_down_dog"
+  | "yoga_cobra"
+  | "yoga_warrior"
+  | "mobility_cat_cow"
+  | "mobility_stretch";
+
+export type WorkoutCategory = WorkoutCategoryType;
+
+export interface GuidedExerciseSpec {
+  slug: string;
+  name: string;
+  category: WorkoutCategory;
+  style: WorkoutStyle;
+  muscleGroup: string;
+  equipmentTier: EquipmentAccess;
+  equipmentLabel: string;
+  metricType: ExerciseMetricType;
+  defaultSets: number;
+  defaultReps: number | null;
+  defaultDurationSeconds: number | null;
+  defaultRestSeconds: number;
+  secondsPerRep: number;
+  animationKey: ExerciseAnimationKey;
+  benefits: string[];
+  formRules: string[];
+  breathingCue: string;
+  inhalePhase: string;
+  exhalePhase: string;
+  safetyNote: string;
+}
+
+export interface PlannedExerciseItem {
+  id: string;
+  exerciseSlug: string;
+  name: string;
+  category: WorkoutCategory;
+  style: WorkoutStyle;
+  muscleGroup: string;
+  equipmentTier: EquipmentAccess;
+  equipmentLabel: string;
+  metricType: ExerciseMetricType;
+  sets: number;
+  reps: number | null;
+  weightKg: number | null;
+  durationSeconds: number | null;
+  restSeconds: number;
+  animationKey: ExerciseAnimationKey;
+  benefits: string[];
+  formRules: string[];
+  breathingCue: string;
+  inhalePhase: string;
+  exhalePhase: string;
+  safetyNote: string;
+}
+
+export interface WorkoutPlanDay {
+  dayIndex: number;
+  dayLabel: string;
+  isRestDay: boolean;
+  title: string;
+  focusMuscles: string;
+  style: WorkoutStyle;
+  category: WorkoutCategory;
+  estimatedMinutes: number;
+  exercises: PlannedExerciseItem[];
+}
+
+export interface WorkoutPlanPreferences {
+  equipmentAccess: EquipmentAccess;
+  goalFocus: WorkoutGoalFocus;
+  daysPerWeek: number;
+  preferredMinutes: number;
+  experienceLevel: ExperienceLevel;
+}
+
+export interface UserWorkoutPlan {
+  version: 1;
+  updatedAt: string;
+  preferences: WorkoutPlanPreferences;
+  days: WorkoutPlanDay[];
+}
+
+export interface TrainerWorkoutRoutine {
+  id: string;
+  title: string;
+  subtitle: string;
+  style: WorkoutStyle;
+  category: WorkoutCategory;
+  equipmentTier: EquipmentAccess;
+  equipmentLabel: string;
+  focusMuscles: string;
+  level: ExperienceLevel;
+  estimatedMinutes: number;
+  coachIntro: string;
+  exercises: PlannedExerciseItem[];
+}
+
+export function estimateClientRoutineMinutes(
+  exercises: ReadonlyArray<{
+    metricType: ExerciseMetricType;
+    sets: number;
+    reps: number | null;
+    durationSeconds: number | null;
+    restSeconds: number;
+  }>
+): number {
+  if (exercises.length === 0) return 0;
+  let totalSec = 90;
+  for (const ex of exercises) {
+    const active =
+      ex.metricType === "DURATION"
+        ? Math.max(10, ex.durationSeconds ?? 35)
+        : Math.max(15, Math.round((ex.reps ?? 10) * 3.5));
+    const sets = Math.max(1, ex.sets);
+    totalSec += sets * active + Math.max(0, sets - 1) * Math.max(10, ex.restSeconds) + 25;
+  }
+  return Math.max(5, Math.round(totalSec / 60));
+}
+
+export async function fetchGuidedWorkoutCatalog(): Promise<{
+  exercises: GuidedExerciseSpec[];
+  routines: TrainerWorkoutRoutine[];
+}> {
+  const res = await fetch("/api/public/workouts/guided-catalog", {
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow(res, "Failed to load guided workout library");
+}
+
+export async function previewPublicWorkoutPlan(
+  prefs: WorkoutPlanPreferences
+): Promise<{ plan: UserWorkoutPlan }> {
+  const res = await fetch("/api/public/workouts/preview-plan", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(prefs),
+  });
+  return parseJsonOrThrow(res, "Could not preview workout plan");
+}
+
+export async function fetchUserWorkoutPlan(): Promise<{ plan: UserWorkoutPlan | null }> {
+  const res = await fetch("/api/workouts/plan", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow(res, "Failed to load your workout plan");
+}
+
+export async function generateUserWorkoutPlan(
+  prefs: WorkoutPlanPreferences
+): Promise<{ plan: UserWorkoutPlan }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/workouts/plan/generate", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(prefs),
+  });
+  return parseJsonOrThrow(res, "Could not generate workout plan");
+}
+
+export async function saveUserWorkoutPlan(
+  plan: UserWorkoutPlan
+): Promise<{ plan: UserWorkoutPlan }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/workouts/plan", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(plan),
+  });
+  return parseJsonOrThrow(res, "Could not save workout plan changes");
+}
+
+export async function completeGuidedWorkout(payload: {
+  title: string;
+  category: WorkoutCategory;
+  date?: string;
+  startedAt?: string;
+  endedAt?: string;
+  durationMinutes: number;
+  perceivedEffort?: number | null;
+  notes?: string | null;
+  clientRequestId: string;
+  exercises: Array<{
+    exerciseSlug?: string;
+    name: string;
+    category: WorkoutCategory;
+    muscleGroup?: string | null;
+    equipmentLabel?: string | null;
+    metricType: ExerciseMetricType;
+    sets: Array<{
+      setNumber?: number;
+      reps?: number | null;
+      weightKg?: number | null;
+      durationSeconds?: number | null;
+      isWarmup?: boolean;
+    }>;
+  }>;
+}): Promise<{ workout: WorkoutSessionRecord; idempotentReplay: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/workouts/guided-complete", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not auto-log guided workout");
+}
+
+
+
 
 
