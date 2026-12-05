@@ -16,6 +16,7 @@ import {
   TextField,
 } from "../components/ui";
 import {
+  cleanupAccountData,
   deleteAccount,
   exportAccountData,
   fetchHealthSummary,
@@ -24,6 +25,7 @@ import {
   restoreAccountBackup,
   updateProfile,
   updateTarget,
+  type AccountCleanupTarget,
   type AuthUser,
   type BackupRestorePreviewResponse,
   type BackupRestoreResultResponse,
@@ -126,6 +128,8 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [cleaningTarget, setCleaningTarget] = useState<AccountCleanupTarget | null>(null);
+  const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
 
   const loadProfile = useCallback(async () => {
     setLoadingProfile(true);
@@ -1037,6 +1041,73 @@ export function SettingsPage({ user, onUserUpdated, onLogout, loggingOut }: Sett
             )}
           </div>
         )}
+
+        {/* P20 Granular Data Retention & Log Cleanup Controls */}
+        <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
+          <div className="text-xs font-semibold text-[var(--text-primary)]">
+            {tr("Granular log cleanup", "ಆಯ್ದ ಲಾಗ್ ಸ್ವಚ್ಛತೆ", "चयनात्मक लॉग सफ़ाई")}
+          </div>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            {tr(
+              "Clear auxiliary history logs without affecting your meals, workouts, weight, or profile.",
+              "ನಿಮ್ಮ ಊಟ, ವ್ಯಾಯಾಮ, ತೂಕ ಅಥವಾ ಪ್ರೊಫೈಲ್‌ಗೆ ತೊಂದರೆಯಾಗದಂತೆ ಹೆಚ್ಚುವರಿ ಲಾಗ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ.",
+              "अपने भोजन, वर्कआउट, वज़न या प्रोफ़ाइल को प्रभावित किए बिना अतिरिक्त इतिहास लॉग साफ़ करें।"
+            )}
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {(
+              [
+                {
+                  target: "wearable_imports" as const,
+                  label: tr("Clear wearable import history", "ವಾಚ್ ಆಮದು ಇತಿಹಾಸ ತೆರವುಗೊಳಿಸಿ", "वॉच इम्पोर्ट इतिहास साफ़ करें"),
+                },
+                {
+                  target: "notification_logs" as const,
+                  label: tr("Clear old notification logs", "ಹಳೆಯ ಸೂಚನೆ ಲಾಗ್ ತೆರವುಗೊಳಿಸಿ", "पुराने नोटिफ़िकेशन लॉग साफ़ करें"),
+                },
+                {
+                  target: "ai_usage_logs" as const,
+                  label: tr("Clear AI estimate logs", "AI ಅಂದಾಜು ಲಾಗ್ ತೆರವುಗೊಳಿಸಿ", "AI अनुमान लॉग साफ़ करें"),
+                },
+              ]
+            ).map((btn) => (
+              <Button
+                key={btn.target}
+                size="sm"
+                variant="secondary"
+                disabled={cleaningTarget !== null}
+                onClick={async () => {
+                  setPrivacyError(null);
+                  setCleanupNotice(null);
+                  setCleaningTarget(btn.target);
+                  try {
+                    const res = await cleanupAccountData(btn.target);
+                    setCleanupNotice(
+                      tr(
+                        `Cleared ${res.deletedCount} log record(s).`,
+                        `${res.deletedCount} ಲಾಗ್ ದಾಖಲೆ(ಗಳನ್ನು) ತೆರವುಗೊಳಿಸಲಾಗಿದೆ.`,
+                        `${res.deletedCount} लॉग रिकॉर्ड साफ़ किए गए।`
+                      )
+                    );
+                  } catch (err) {
+                    setPrivacyError(err instanceof Error ? err.message : "Could not clear logs");
+                  } finally {
+                    setCleaningTarget(null);
+                  }
+                }}
+              >
+                {cleaningTarget === btn.target
+                  ? tr("Clearing...", "ತೆರವುಗೊಳಿಸಲಾಗುತ್ತಿದೆ...", "साफ़ हो रहा है...")
+                  : btn.label}
+              </Button>
+            ))}
+          </div>
+          {cleanupNotice && (
+            <p role="status" className="mt-2 text-xs text-[var(--accent-ink)]">
+              {cleanupNotice}
+            </p>
+          )}
+        </div>
       </Card>
 
       <Sheet

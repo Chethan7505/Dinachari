@@ -2,6 +2,7 @@ import { Activity, Moon, Play, Plus, Scale, Smile, Square, Sun, Trash2 } from "l
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ActivityTabPanel } from "../components/ActivityTabPanel";
+import { MilestonesCard } from "../components/MilestonesCard";
 import {
   Badge,
   Button,
@@ -948,6 +949,7 @@ export function HealthPage() {
                   )}
                 </>
               )}
+              <MilestonesCard defaultKind="WEIGHT" filterKind="WEIGHT" />
             </>
           )}
         </div>

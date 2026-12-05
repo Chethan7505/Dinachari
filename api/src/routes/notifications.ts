@@ -603,5 +603,120 @@ export function createNotificationsRouter(deps: {
   router.post("/internal/cron/dispatch-reminders", handleCronDispatch);
   router.get("/internal/cron/dispatch-reminders", handleCronDispatch);
 
+  // ── Per-Weekday Routine Schedules (P11) ─────────────────────────────────────
+  const hhmmOptSchema = z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)")
+    .nullable()
+    .optional();
+
+  const weekdaySchedulesPutSchema = z.object({
+    schedules: z
+      .array(
+        z.object({
+          dayOfWeek: z.number().int().min(0).max(6),
+          wakeTime: hhmmOptSchema,
+          sleepTime: hhmmOptSchema,
+          quietStart: hhmmOptSchema,
+          quietEnd: hhmmOptSchema,
+          isWorkoutDay: z.boolean().optional(),
+        })
+      )
+      .min(1)
+      .max(7),
+  });
+
+  router.get("/notifications/weekday-schedules", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const rows = await withUserDb(
+        userId,
+        async (tx) =>
+          typeof tx.weekdaySchedule?.findMany === "function"
+            ? tx.weekdaySchedule.findMany({
+                where: { userId },
+                orderBy: { dayOfWeek: "asc" },
+              })
+            : [],
+        db
+      );
+
+      const byDay = new Map(rows.map((r) => [r.dayOfWeek, r]));
+      const schedules = Array.from({ length: 7 }, (_, dayOfWeek) => {
+        const hit = byDay.get(dayOfWeek);
+        return {
+          dayOfWeek,
+          wakeTime: hit?.wakeTime ?? (dayOfWeek >= 5 ? "08:00" : "06:45"),
+          sleepTime: hit?.sleepTime ?? (dayOfWeek >= 5 ? "23:30" : "22:45"),
+          quietStart: hit?.quietStart ?? null,
+          quietEnd: hit?.quietEnd ?? null,
+          isWorkoutDay: hit?.isWorkoutDay ?? dayOfWeek < 5,
+        };
+      });
+
+      res.json({ schedules });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put("/notifications/weekday-schedules", requireAuth, requireCsrf, async (req, res, next) => {
+    try {
+      const parsed = weekdaySchedulesPutSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Invalid weekday schedule data", parsed.error.flatten());
+      }
+      const userId = req.auth!.user.id;
+      const updated = await withUserDb(
+        userId,
+        async (tx) => {
+          for (const item of parsed.data.schedules) {
+            await tx.weekdaySchedule.upsert({
+              where: { userId_dayOfWeek: { userId, dayOfWeek: item.dayOfWeek } },
+              create: {
+                userId,
+                dayOfWeek: item.dayOfWeek,
+                wakeTime: item.wakeTime ?? null,
+                sleepTime: item.sleepTime ?? null,
+                quietStart: item.quietStart ?? null,
+                quietEnd: item.quietEnd ?? null,
+                isWorkoutDay: item.isWorkoutDay ?? false,
+              },
+              update: {
+                ...(item.wakeTime !== undefined ? { wakeTime: item.wakeTime } : {}),
+                ...(item.sleepTime !== undefined ? { sleepTime: item.sleepTime } : {}),
+                ...(item.quietStart !== undefined ? { quietStart: item.quietStart } : {}),
+                ...(item.quietEnd !== undefined ? { quietEnd: item.quietEnd } : {}),
+                ...(item.isWorkoutDay !== undefined ? { isWorkoutDay: item.isWorkoutDay } : {}),
+              },
+            });
+          }
+          return tx.weekdaySchedule.findMany({
+            where: { userId },
+            orderBy: { dayOfWeek: "asc" },
+          });
+        },
+        db
+      );
+
+      const byDay = new Map(updated.map((r) => [r.dayOfWeek, r]));
+      const schedules = Array.from({ length: 7 }, (_, dayOfWeek) => {
+        const hit = byDay.get(dayOfWeek);
+        return {
+          dayOfWeek,
+          wakeTime: hit?.wakeTime ?? (dayOfWeek >= 5 ? "08:00" : "06:45"),
+          sleepTime: hit?.sleepTime ?? (dayOfWeek >= 5 ? "23:30" : "22:45"),
+          quietStart: hit?.quietStart ?? null,
+          quietEnd: hit?.quietEnd ?? null,
+          isWorkoutDay: hit?.isWorkoutDay ?? dayOfWeek < 5,
+        };
+      });
+
+      res.json({ schedules });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }

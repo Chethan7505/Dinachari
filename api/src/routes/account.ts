@@ -601,6 +601,43 @@ export function createAccountRouter(deps: { env: AppEnv; db: PrismaClient }): Ro
     }
   });
 
+  // POST /api/account/cleanup — Granular data retention controls (P20)
+  const cleanupSchema = z.object({
+    target: z.enum(["wearable_imports", "notification_logs", "ai_usage_logs"]),
+  });
+
+  router.post("/account/cleanup", requireAuth, requireCsrf, async (req, res, next) => {
+    try {
+      const parsed = cleanupSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Select a valid cleanup target");
+      }
+
+      const userId = req.auth!.user.id;
+      const target = parsed.data.target;
+      const deletedCount = await withUserDb(
+        userId,
+        async (tx) => {
+          if (target === "wearable_imports") {
+            const resDel = await tx.wearableImportBatch.deleteMany({ where: { userId } });
+            return resDel.count;
+          }
+          if (target === "notification_logs") {
+            const resDel = await tx.notificationDelivery.deleteMany({ where: { userId } });
+            return resDel.count;
+          }
+          const resDel = await tx.aiUsageLog.deleteMany({ where: { userId } });
+          return resDel.count;
+        },
+        db
+      );
+
+      res.json({ ok: true, target, deletedCount });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // DELETE /api/account — Explicit confirmation required; cascades all user data cleanly
   router.delete("/account", requireAuth, requireCsrf, async (req, res, next) => {
     try {

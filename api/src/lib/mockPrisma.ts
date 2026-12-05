@@ -195,6 +195,13 @@ const RELATIONS: Record<string, Record<string, RelationDef>> = {
     recipe: { target: "recipe", localField: "recipeId", foreignField: "id", many: false },
     food: { target: "food", localField: "foodId", foreignField: "id", many: false },
   },
+  milestone: {
+    exercise: { target: "exercise", localField: "exerciseId", foreignField: "id", many: false },
+  },
+  mealPlanEntry: {
+    food: { target: "food", localField: "foodId", foreignField: "id", many: false },
+    recipe: { target: "recipe", localField: "recipeId", foreignField: "id", many: false },
+  },
 };
 
 const MODEL_DEFAULTS: Record<string, () => Row> = {
@@ -453,6 +460,28 @@ const MODEL_DEFAULTS: Record<string, () => Row> = {
     deviceName: null,
     notes: null,
     deletedAt: null,
+  }),
+  milestone: () => ({
+    exerciseId: null,
+    startValue: null,
+    achievedAt: null,
+    notes: null,
+    deletedAt: null,
+  }),
+  weekdaySchedule: () => ({
+    wakeTime: null,
+    sleepTime: null,
+    quietStart: null,
+    quietEnd: null,
+    isWorkoutDay: false,
+  }),
+  mealPlanEntry: () => ({
+    foodId: null,
+    recipeId: null,
+    quantity: 1,
+    unitLabel: "1 serving",
+    notes: null,
+    status: "PLANNED",
   }),
 };
 

@@ -140,7 +140,7 @@ export function createReminderScheduler(deps: {
             const localTimeHHMM = getLocalTimeHHMM(now, tz);
             const logDateObj = parseDateStringToUtcDate(localDateStr);
 
-            const [reminders, subscriptions, dailyReview, existingDeliveries, lifeModes] =
+            const [reminders, subscriptions, dailyReview, existingDeliveries, lifeModes, weekdaySchedules] =
               await Promise.all([
                 tx.reminderSchedule.findMany({
                   where: { userId: u.id, deletedAt: null, enabled: true },
@@ -161,7 +161,19 @@ export function createReminderScheduler(deps: {
                       take: 5,
                     })
                   : Promise.resolve([]),
+                typeof tx.weekdaySchedule?.findMany === "function"
+                  ? tx.weekdaySchedule.findMany({
+                      where: { userId: u.id },
+                    })
+                  : Promise.resolve([]),
               ]);
+
+            // Convert JS getUTCDay (0=Sun..6=Sat) to Mon=0..Sun=6
+            const jsDow = logDateObj.getUTCDay();
+            const mondayBasedDow = jsDow === 0 ? 6 : jsDow - 1;
+            const todayWeekdaySchedule = weekdaySchedules.find((s) => s.dayOfWeek === mondayBasedDow);
+            const effectiveQuietStart = todayWeekdaySchedule?.quietStart ?? pref.quietHoursStart;
+            const effectiveQuietEnd = todayWeekdaySchedule?.quietEnd ?? pref.quietHoursEnd;
 
             const activeMode = resolveActiveLifeMode(
               lifeModes.map((m) => ({
@@ -209,8 +221,8 @@ export function createReminderScheduler(deps: {
                 preference: {
                   pushEnabled: pref.pushEnabled,
                   dailyReviewEnabled: pref.dailyReviewEnabled,
-                  quietHoursStart: pref.quietHoursStart,
-                  quietHoursEnd: pref.quietHoursEnd,
+                  quietHoursStart: effectiveQuietStart,
+                  quietHoursEnd: effectiveQuietEnd,
                 },
                 dailyReviewCompleted: Boolean(dailyReview),
                 alreadyDispatchedToday: false,

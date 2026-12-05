@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { GuidedWorkoutsSection } from "../components/GuidedWorkoutsSection";
 import { LogWorkoutSheet } from "../components/LogWorkoutSheet";
+import { MilestonesCard } from "../components/MilestonesCard";
 import { useI18n } from "../lib/i18n";
 import {
   Badge,
@@ -612,6 +613,8 @@ export function WorkoutsPage() {
           </div>
         )}
       </section>
+
+      <MilestonesCard defaultKind="STRENGTH" filterKind="STRENGTH" />
         </>
       )}
 

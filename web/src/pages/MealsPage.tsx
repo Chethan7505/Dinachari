@@ -1,10 +1,11 @@
-import { Bookmark, CalendarClock, Edit2, Plus, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
+import { Bookmark, CalendarClock, CalendarDays, Edit2, Plus, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AiFoodEstimateSheet } from "../components/AiFoodEstimateSheet";
 import { EatNextCard } from "../components/EatNextCard";
 import { LogMealSheet, type MealDraftPrefill } from "../components/LogMealSheet";
 import { MessMenuSection } from "../components/MessMenuSection";
+import { WeeklyMealPlannerSection } from "../components/WeeklyMealPlannerSection";
 import {
   Button,
   Card,
@@ -31,7 +32,7 @@ import {
 import { formatMealItemQuantity } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 
-type MealsTab = "today" | "menu" | "templates";
+type MealsTab = "today" | "menu" | "planner" | "templates";
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
@@ -45,11 +46,13 @@ function formatTime(iso: string): string {
 export function MealsPage() {
   const { tr, localizeMealType } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get("tab") === "menu"
+  const initialTab: MealsTab = searchParams.get("tab") === "menu"
     ? "menu"
-    : searchParams.get("tab") === "templates"
-      ? "templates"
-      : "today";
+    : searchParams.get("tab") === "planner"
+      ? "planner"
+      : searchParams.get("tab") === "templates"
+        ? "templates"
+        : "today";
 
   const [activeTab, setActiveTab] = useState<MealsTab>(initialTab);
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
@@ -86,6 +89,7 @@ export function MealsPage() {
   useEffect(() => {
     const param = searchParams.get("tab");
     if (param === "menu") setActiveTab("menu");
+    else if (param === "planner") setActiveTab("planner");
     else if (param === "templates") setActiveTab("templates");
     if (searchParams.get("action") === "log") {
       setEditingMeal(null);
@@ -289,7 +293,7 @@ export function MealsPage() {
 
       {/* Segmented View Switcher */}
       <div
-        className="inline-grid w-full grid-cols-3 gap-1 rounded-2xl bg-[var(--bg-surface-muted)] p-1 sm:w-auto"
+        className="inline-grid w-full grid-cols-2 gap-1 rounded-2xl bg-[var(--bg-surface-muted)] p-1 sm:w-auto sm:grid-cols-4"
         role="tablist"
         aria-label={tr("Meals workspace view", "ಊಟದ ವಿಭಾಗಗಳು", "भोजन अनुभाग")}
       >
@@ -297,6 +301,7 @@ export function MealsPage() {
           [
             { id: "today", label: tr("Today's meals", "ಇಂದಿನ ಊಟಗಳು", "आज का भोजन"), icon: UtensilsCrossed },
             { id: "menu", label: tr("PG Mess Menu", "ಪಿಜಿ ಮೆನು", "पीजी मेस मेनू"), icon: CalendarClock },
+            { id: "planner", label: tr("Weekly Plan", "ವಾರದ ಯೋಜನೆ", "साप्ताहिक योजना"), icon: CalendarDays },
             {
               id: "templates",
               label: `${tr("Templates", "ಟೆಂಪ್ಲೇಟ್‌ಗಳು", "टेम्पलेट")} (${templates.length})`,
@@ -353,6 +358,8 @@ export function MealsPage() {
           onEditBeforeSaving={(draft) => openNewMealSheet(draft)}
           onNotify={showToast}
         />
+      ) : activeTab === "planner" ? (
+        <WeeklyMealPlannerSection />
       ) : activeTab === "templates" ? (
         <section className="space-y-3">
           {templates.length === 0 ? (

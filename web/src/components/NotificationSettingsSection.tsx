@@ -24,6 +24,7 @@ import {
 import { useI18n } from "../lib/i18n";
 import { getBrowserPermissionState, subscribeCurrentBrowser } from "../lib/notifications";
 import { Badge, Button, Card, Chip, ConfirmSheet, SelectField, Sheet, Skeleton, TextField } from "./ui";
+import { WeekdayScheduleEditor } from "./WeekdayScheduleEditor";
 
 const WEEKDAYS = [
   { value: 1, label: "Mon" },
@@ -464,6 +465,8 @@ export function NotificationSettingsSection() {
             </Button>
           </div>
         </div>
+
+        <WeekdayScheduleEditor />
       </Card>
 
       {/* Reminder schedules */}

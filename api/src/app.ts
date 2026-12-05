@@ -18,8 +18,10 @@ import { createFoodsRouter } from "./routes/foods.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createInventoryRouter } from "./routes/inventory.js";
 import { createLifeModesRouter } from "./routes/lifeModes.js";
+import { createMealPlansRouter } from "./routes/mealPlans.js";
 import { createMealsRouter } from "./routes/meals.js";
 import { createMessMenuRouter } from "./routes/messMenu.js";
+import { createMilestonesRouter } from "./routes/milestones.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
 import { createOnboardingRouter } from "./routes/onboarding.js";
 import { createProfileRouter } from "./routes/profile.js";
@@ -119,6 +121,8 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createAiFoodRouter({ env, db, aiProvider: deps.aiProvider }));
   app.use("/api", createWearablesRouter({ env, db }));
   app.use("/api", createLifeModesRouter({ env, db }));
+  app.use("/api", createMilestonesRouter({ env, db }));
+  app.use("/api", createMealPlansRouter({ env, db }));
   app.use("/api", createAccountRouter({ env, db }));
 
   app.use("/api", (_req, res) => {

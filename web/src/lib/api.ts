@@ -4490,6 +4490,295 @@ export async function completeGuidedWorkout(payload: {
   return parseJsonOrThrow(res, "Could not auto-log guided workout");
 }
 
+// ─── Batch 6: Gentle Milestones (P10), Weekday Schedules (P11), Weekly Meal Planner (P07), Cleanup (P20) ──
+
+export type MilestoneKind = "WEIGHT" | "STRENGTH";
+
+export interface EvaluatedMilestone {
+  id: string;
+  kind: MilestoneKind;
+  title: string;
+  exerciseId: string | null;
+  exerciseName: string | null;
+  targetValue: number;
+  unit: string;
+  startValue: number | null;
+  achievedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  currentValue: number | null;
+  progressPct: number | null;
+  isReachedByData: boolean;
+  statusLabel: string;
+}
+
+export interface WeightCheckpointSuggestion {
+  title: string;
+  targetValue: number;
+  unit: "kg";
+  startValue: number;
+  notes: string;
+}
+
+export interface MilestonesResponse {
+  milestones: EvaluatedMilestone[];
+  rolling7DayWeightKg: number | null;
+  suggestions: WeightCheckpointSuggestion[];
+}
+
+export async function fetchMilestones(): Promise<MilestonesResponse> {
+  const res = await fetch("/api/milestones", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<MilestonesResponse>(res, "Could not load milestones");
+}
+
+export async function createMilestone(payload: {
+  kind: MilestoneKind;
+  title: string;
+  exerciseId?: string | null;
+  targetValue: number;
+  unit: string;
+  startValue?: number | null;
+  notes?: string | null;
+}): Promise<{ milestone: EvaluatedMilestone }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/milestones", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not create milestone");
+}
+
+export async function updateMilestone(
+  id: string,
+  payload: { title?: string; targetValue?: number; unit?: string; achieved?: boolean; notes?: string | null }
+): Promise<{ milestone: EvaluatedMilestone }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/milestones/${id}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not update milestone");
+}
+
+export async function deleteMilestone(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/milestones/${id}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow(res, "Could not delete milestone");
+}
+
+export interface WeekdayScheduleRecord {
+  dayOfWeek: number; // 0=Mon..6=Sun
+  wakeTime: string | null;
+  sleepTime: string | null;
+  quietStart: string | null;
+  quietEnd: string | null;
+  isWorkoutDay: boolean;
+}
+
+export async function fetchWeekdaySchedules(): Promise<{ schedules: WeekdayScheduleRecord[] }> {
+  const res = await fetch("/api/notifications/weekday-schedules", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow(res, "Could not load weekday schedules");
+}
+
+export async function saveWeekdaySchedules(
+  schedules: WeekdayScheduleRecord[]
+): Promise<{ schedules: WeekdayScheduleRecord[] }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/notifications/weekday-schedules", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify({ schedules }),
+  });
+  return parseJsonOrThrow(res, "Could not save weekday schedules");
+}
+
+export type MealPlanStatus = "PLANNED" | "LOGGED" | "SKIPPED";
+
+export interface MealPlanEntryRecord {
+  id: string;
+  planDate: string;
+  mealType: MealType;
+  foodId: string | null;
+  foodName: string | null;
+  recipeId: string | null;
+  recipeName: string | null;
+  quantity: number;
+  unitLabel: string;
+  notes: string | null;
+  status: MealPlanStatus;
+}
+
+export interface WeeklyMealPlanResponse {
+  weekStart: string;
+  weekEnd: string;
+  entries: MealPlanEntryRecord[];
+}
+
+export interface GeneratedGroceryItem {
+  foodId: string | null;
+  inventoryItemId: string | null;
+  name: string;
+  category: FoodCategory;
+  neededQuantity: number;
+  inStockQuantity: number;
+  toBuyQuantity: number;
+  unit: "g" | "ml";
+  estimatedCostInr: number | null;
+}
+
+export interface GenerateGroceriesResponse {
+  mode: "preview" | "confirm";
+  weekStart: string;
+  weekEnd: string;
+  items: GeneratedGroceryItem[];
+  totalEstimatedCostInr: number;
+  createdCount: number;
+  skippedExistingCount: number;
+}
+
+export async function fetchMealPlans(weekStart?: string): Promise<WeeklyMealPlanResponse> {
+  const qs = weekStart ? `?weekStart=${encodeURIComponent(weekStart)}` : "";
+  const res = await fetch(`/api/meal-plans${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow(res, "Could not load weekly meal plan");
+}
+
+export async function createMealPlanEntry(payload: {
+  planDate: string;
+  mealType: MealType;
+  foodId?: string | null;
+  recipeId?: string | null;
+  quantity?: number;
+  unitLabel?: string;
+  notes?: string | null;
+}): Promise<{ entry: MealPlanEntryRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/meal-plans", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not add planned meal");
+}
+
+export async function updateMealPlanEntry(
+  id: string,
+  payload: { status?: MealPlanStatus; quantity?: number; unitLabel?: string }
+): Promise<{ entry: MealPlanEntryRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/meal-plans/${id}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not update planned meal");
+}
+
+export async function deleteMealPlanEntry(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/meal-plans/${id}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow(res, "Could not delete planned meal");
+}
+
+export async function copyMealPlanWeek(
+  sourceWeekStart: string,
+  targetWeekStart: string
+): Promise<{ ok: boolean; copiedCount: number; targetWeekStart: string }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/meal-plans/copy-week", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify({ sourceWeekStart, targetWeekStart }),
+  });
+  return parseJsonOrThrow(res, "Could not copy previous week");
+}
+
+export async function generateMealPlanGroceries(
+  weekStart: string,
+  mode: "preview" | "confirm"
+): Promise<GenerateGroceriesResponse> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/meal-plans/generate-groceries", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify({ weekStart, mode }),
+  });
+  return parseJsonOrThrow(res, "Could not generate grocery list");
+}
+
+export type AccountCleanupTarget = "wearable_imports" | "notification_logs" | "ai_usage_logs";
+
+export async function cleanupAccountData(
+  target: AccountCleanupTarget
+): Promise<{ ok: boolean; target: AccountCleanupTarget; deletedCount: number }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/account/cleanup", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify({ target }),
+  });
+  return parseJsonOrThrow(res, "Could not clean up selected logs");
+}
+
+
 
 
 
