@@ -4,7 +4,7 @@
     "api": {
       "root": "api",
       "framework": "express",
-      "entrypoint": "index.mts"
+      "entrypoint": "index.ts"
     },
     "web": {
       "root": "web",
