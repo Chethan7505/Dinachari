@@ -110,6 +110,16 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
       let aiUsageBId = "";
       let activityBId = "";
       let batchBId = "";
+      let favFoodBId = "";
+      let messMenuBId = "";
+      let messSlotBId = "";
+      let messSlotItemBId = "";
+      let syncTokenBId = "";
+      let recipeBId = "";
+      let recipeIngBId = "";
+      let lifeModeBId = "";
+      let skipCtxBId = "";
+      let reflectionBId = "";
       const logDate = new Date("2026-11-27T00:00:00.000Z");
 
       const sessionB = await withUserDb(
@@ -457,6 +467,104 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
             },
           });
           batchBId = batchB.id;
+          const favB = await tx.userFavoriteFood.create({
+            data: { userId: userB.id, foodId: foodB.id },
+          });
+          favFoodBId = favB.id;
+          const mmB = await tx.messMenu.create({
+            data: {
+              userId: userB.id,
+              name: `Bob PG Menu ${runId}`,
+              cycleWeeks: 1,
+              cycleStartDate: logDate,
+              slots: {
+                create: [
+                  {
+                    userId: userB.id,
+                    weekIndex: 0,
+                    dayOfWeek: 0,
+                    mealType: "BREAKFAST",
+                    items: {
+                      create: [
+                        {
+                          userId: userB.id,
+                          foodId: foodB.id,
+                          quantity: 1,
+                          unitLabel: "100 g",
+                          sortOrder: 0,
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+            include: { slots: { include: { items: true } } },
+          });
+          messMenuBId = mmB.id;
+          messSlotBId = mmB.slots[0]!.id;
+          messSlotItemBId = mmB.slots[0]!.items[0]!.id;
+          const stB = await tx.wearableSyncToken.create({
+            data: {
+              userId: userB.id,
+              label: `Bob Watch ${runId}`,
+              tokenHash: `sync-hash-b-${runId}`,
+              tokenPrefix: "dnc_live_bob",
+            },
+          });
+          syncTokenBId = stB.id;
+          const recB = await tx.recipe.create({
+            data: {
+              userId: userB.id,
+              name: `Bob Kettle Bowl ${runId}`,
+              prepType: "KETTLE",
+              servingsCount: 1,
+              servingLabel: "1 bowl",
+              ingredients: {
+                create: [
+                  {
+                    userId: userB.id,
+                    foodId: foodB.id,
+                    quantity: 1,
+                    unitLabel: "100 g",
+                    sortOrder: 0,
+                  },
+                ],
+              },
+            },
+            include: { ingredients: true },
+          });
+          recipeBId = recB.id;
+          recipeIngBId = recB.ingredients[0]!.id;
+          const lmB = await tx.lifeModePeriod.create({
+            data: {
+              userId: userB.id,
+              mode: "EXAM_WEEK",
+              startDate: logDate,
+              pauseReminders: true,
+              softenTargets: true,
+              note: `Bob exams ${runId}`,
+            },
+          });
+          lifeModeBId = lmB.id;
+          const scB = await tx.habitSkipContext.create({
+            data: {
+              userId: userB.id,
+              habitKey: "protein",
+              logDate,
+              reasonTag: "BUSY_EXAMS",
+              note: "Late lab",
+            },
+          });
+          skipCtxBId = scB.id;
+          const wrB = await tx.weeklyReflection.create({
+            data: {
+              userId: userB.id,
+              weekStartDate: logDate,
+              highlight: "Bob highlight",
+            },
+          });
+          reflectionBId = wrB.id;
           return tx.session.create({
             data: {
               userId: userB.id,
@@ -527,6 +635,22 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           expect(await tx.aiUsageLog.findUnique({ where: { id: aiUsageBId } })).toBeNull();
           expect(await tx.dailyActivitySummary.findUnique({ where: { id: activityBId } })).toBeNull();
           expect(await tx.wearableImportBatch.findUnique({ where: { id: batchBId } })).toBeNull();
+          expect(await tx.userFavoriteFood.findUnique({ where: { id: favFoodBId } })).toBeNull();
+          expect(await tx.messMenu.findUnique({ where: { id: messMenuBId } })).toBeNull();
+          expect(await tx.messMenuSlot.findUnique({ where: { id: messSlotBId } })).toBeNull();
+          expect(
+            await tx.messMenuSlotItem.findUnique({ where: { id: messSlotItemBId } })
+          ).toBeNull();
+          expect(
+            await tx.wearableSyncToken.findUnique({ where: { id: syncTokenBId } })
+          ).toBeNull();
+          expect(await tx.recipe.findUnique({ where: { id: recipeBId } })).toBeNull();
+          expect(
+            await tx.recipeIngredient.findUnique({ where: { id: recipeIngBId } })
+          ).toBeNull();
+          expect(await tx.lifeModePeriod.findUnique({ where: { id: lifeModeBId } })).toBeNull();
+          expect(await tx.habitSkipContext.findUnique({ where: { id: skipCtxBId } })).toBeNull();
+          expect(await tx.weeklyReflection.findUnique({ where: { id: reflectionBId } })).toBeNull();
 
           const updateProfileB = await tx.userProfile.updateMany({
             where: { userId: userB.id },
@@ -575,6 +699,30 @@ describe.skipIf(!testDatabaseUrl)("Live PostgreSQL RLS isolation (app_user)", ()
           ).toBe(0);
           expect((await tx.meal.deleteMany({ where: { id: mealBId } })).count).toBe(0);
           expect((await tx.mealTemplate.deleteMany({ where: { id: mealTemplateBId } })).count).toBe(0);
+          expect(
+            (await tx.userFavoriteFood.deleteMany({ where: { id: favFoodBId } })).count
+          ).toBe(0);
+          expect((await tx.messMenu.deleteMany({ where: { id: messMenuBId } })).count).toBe(0);
+          expect((await tx.messMenuSlot.deleteMany({ where: { id: messSlotBId } })).count).toBe(0);
+          expect(
+            (await tx.messMenuSlotItem.deleteMany({ where: { id: messSlotItemBId } })).count
+          ).toBe(0);
+          expect(
+            (await tx.wearableSyncToken.deleteMany({ where: { id: syncTokenBId } })).count
+          ).toBe(0);
+          expect((await tx.recipe.deleteMany({ where: { id: recipeBId } })).count).toBe(0);
+          expect(
+            (await tx.recipeIngredient.deleteMany({ where: { id: recipeIngBId } })).count
+          ).toBe(0);
+          expect(
+            (await tx.lifeModePeriod.deleteMany({ where: { id: lifeModeBId } })).count
+          ).toBe(0);
+          expect(
+            (await tx.habitSkipContext.deleteMany({ where: { id: skipCtxBId } })).count
+          ).toBe(0);
+          expect(
+            (await tx.weeklyReflection.deleteMany({ where: { id: reflectionBId } })).count
+          ).toBe(0);
         },
         prisma
       );

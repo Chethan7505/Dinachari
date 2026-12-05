@@ -168,6 +168,158 @@ export function computeWeightStats(
   };
 }
 
+export interface GentleWeightCheckpoint {
+  kg: number;
+  label: string;
+  reached: boolean;
+  isNext: boolean;
+}
+
+export interface GentleWeightCheckpointsResult {
+  mode: "GAIN_STEPS" | "LOSE_STEPS" | "MAINTAIN_BAND" | "GENTLE_HIDDEN" | "NO_TARGET";
+  referenceAvgKg: number | null;
+  targetWeightKg: number | null;
+  nextCheckpointKg: number | null;
+  progressPct: number | null;
+  note: string;
+  checkpoints: GentleWeightCheckpoint[];
+}
+
+/**
+ * Computes calm, rolling-average weight checkpoints (never punishing daily fluctuations).
+ * Respects goalDirection and hides loss checkpoints when specialisedNeedsFlag is set.
+ */
+export function computeGentleWeightCheckpoints(input: {
+  startWeightKg: number | null;
+  currentAvgWeightKg: number | null;
+  targetWeightKg: number | null;
+  goalDirection: "GAIN" | "LOSE" | "MAINTAIN" | null;
+  specialisedNeedsFlag?: boolean;
+}): GentleWeightCheckpointsResult {
+  const { startWeightKg, currentAvgWeightKg, targetWeightKg, goalDirection, specialisedNeedsFlag } =
+    input;
+
+  if (goalDirection === "LOSE" && specialisedNeedsFlag) {
+    return {
+      mode: "GENTLE_HIDDEN",
+      referenceAvgKg: currentAvgWeightKg,
+      targetWeightKg,
+      nextCheckpointKg: null,
+      progressPct: null,
+      note: "Weight checkpoints are paused to keep tracking gentle and non-restrictive.",
+      checkpoints: [],
+    };
+  }
+
+  if (currentAvgWeightKg === null || startWeightKg === null) {
+    return {
+      mode: "NO_TARGET",
+      referenceAvgKg: currentAvgWeightKg,
+      targetWeightKg,
+      nextCheckpointKg: null,
+      progressPct: null,
+      note: "Log a few weigh-ins so Dinachari can show your gentle weekly-average trend.",
+      checkpoints: [],
+    };
+  }
+
+  if (goalDirection === "MAINTAIN" || targetWeightKg === null) {
+    const anchor = targetWeightKg ?? startWeightKg;
+    const withinBand = Math.abs(currentAvgWeightKg - anchor) <= 1.2;
+    return {
+      mode: targetWeightKg === null ? "NO_TARGET" : "MAINTAIN_BAND",
+      referenceAvgKg: currentAvgWeightKg,
+      targetWeightKg,
+      nextCheckpointKg: null,
+      progressPct: withinBand ? 100 : null,
+      note:
+        targetWeightKg === null
+          ? "Set an optional target weight in Settings whenever you'd like gentle stepping stones."
+          : withinBand
+            ? `Your weekly average (${currentAvgWeightKg.toFixed(1)} kg) sits comfortably within ±1.2 kg of ${anchor.toFixed(1)} kg.`
+            : `Weekly averages smooth out normal day-to-day water shifts around ${anchor.toFixed(1)} kg.`,
+      checkpoints: [],
+    };
+  }
+
+  const direction: "GAIN" | "LOSE" =
+    goalDirection ?? (targetWeightKg >= startWeightKg ? "GAIN" : "LOSE");
+  const totalSpan = Math.abs(targetWeightKg - startWeightKg);
+
+  if (totalSpan < 0.5) {
+    return {
+      mode: "MAINTAIN_BAND",
+      referenceAvgKg: currentAvgWeightKg,
+      targetWeightKg,
+      nextCheckpointKg: null,
+      progressPct: 100,
+      note: "Your weekly average is already right near your target range — steady as you go.",
+      checkpoints: [
+        {
+          kg: Number(targetWeightKg.toFixed(1)),
+          label: `${targetWeightKg.toFixed(1)} kg`,
+          reached: true,
+          isNext: false,
+        },
+      ],
+    };
+  }
+
+  const stepKg = totalSpan <= 6 ? 1 : totalSpan <= 15 ? 2 : 2.5;
+  const rawSteps: number[] = [];
+  const sign = direction === "GAIN" ? 1 : -1;
+
+  for (let i = 1; i <= 5; i++) {
+    const candidate = Number((startWeightKg + sign * stepKg * i).toFixed(1));
+    if (direction === "GAIN" && candidate < targetWeightKg - 0.35) {
+      rawSteps.push(candidate);
+    } else if (direction === "LOSE" && candidate > targetWeightKg + 0.35) {
+      rawSteps.push(candidate);
+    } else {
+      break;
+    }
+  }
+  rawSteps.push(Number(targetWeightKg.toFixed(1)));
+
+  let foundNext = false;
+  let nextCheckpointKg: number | null = null;
+  const checkpoints: GentleWeightCheckpoint[] = rawSteps.map((kg) => {
+    const reached =
+      direction === "GAIN" ? currentAvgWeightKg >= kg - 0.05 : currentAvgWeightKg <= kg + 0.05;
+    const isNext = !reached && !foundNext;
+    if (isNext) {
+      foundNext = true;
+      nextCheckpointKg = kg;
+    }
+    return {
+      kg,
+      label: `${kg.toFixed(1)} kg`,
+      reached,
+      isNext,
+    };
+  });
+
+  const deltaAchieved =
+    direction === "GAIN"
+      ? currentAvgWeightKg - startWeightKg
+      : startWeightKg - currentAvgWeightKg;
+  const progressPct = Math.max(0, Math.min(100, Math.round((deltaAchieved / totalSpan) * 100)));
+
+  return {
+    mode: direction === "GAIN" ? "GAIN_STEPS" : "LOSE_STEPS",
+    referenceAvgKg: currentAvgWeightKg,
+    targetWeightKg,
+    nextCheckpointKg,
+    progressPct,
+    note:
+      nextCheckpointKg !== null
+        ? `Measured against your weekly average (${currentAvgWeightKg.toFixed(1)} kg) so normal daily water shifts don't add noise.`
+        : `Weekly average (${currentAvgWeightKg.toFixed(1)} kg) has reached your ${targetWeightKg.toFixed(1)} kg target — nice steady rhythm.`,
+    checkpoints,
+  };
+}
+
+
 // ─── Sleep & Circular Mean ───────────────────────────────────────────────────
 
 /**

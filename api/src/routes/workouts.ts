@@ -13,6 +13,7 @@ import {
 } from "../domain/habits.js";
 import {
   computeExerciseProgression,
+  computeExercisePrsAndLastSession,
   computeWeeklyWorkoutSummary,
   DEFAULT_EXERCISES,
   qualifiesForStrengthHabit,
@@ -347,6 +348,28 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
 
           const todayWorkouts = sessions.filter((s) => toIsoDate(s.logDate) === date);
 
+          const allCompletedForPrs = await tx.workoutSession.findMany({
+            where: { userId, deletedAt: null, status: "COMPLETED" },
+            include: SESSION_INCLUDE,
+            orderBy: { startedAt: "desc" },
+            take: 150,
+          });
+
+          const exercisePrs = computeExercisePrsAndLastSession(
+            allCompletedForPrs.map((s) => ({
+              id: s.id,
+              logDate: toIsoDate(s.logDate),
+              startedAt: s.startedAt,
+              status: s.status,
+              exercises: s.exercises.map((e) => ({
+                exerciseId: e.exerciseId,
+                exerciseName: e.exercise?.name ?? "Exercise",
+                metricType: e.exercise?.metricType ?? "REPS",
+                sets: e.sets,
+              })),
+            }))
+          ).slice(0, 10);
+
           return {
             date,
             today,
@@ -358,6 +381,7 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
               endedAt: s.endedAt ? s.endedAt.toISOString() : null,
             })),
             weeklySummary,
+            exercisePrs,
             recentWorkouts: sessions.slice(0, 20).map((s) => ({
               ...s,
               logDate: toIsoDate(s.logDate),
@@ -442,6 +466,45 @@ export function createWorkoutsRouter(deps: { env: AppEnv; db: PrismaClient }): R
       );
 
       res.json({ exerciseId: exerciseId.data, points });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ── Per-exercise PRs & last-session hints ───────────────────────────────────
+
+  router.get("/workouts/exercise-hints", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const hints = await withUserDb(
+        userId,
+        async (tx) => {
+          const sessions = await tx.workoutSession.findMany({
+            where: { userId, deletedAt: null, status: "COMPLETED" },
+            include: SESSION_INCLUDE,
+            orderBy: { startedAt: "desc" },
+            take: 200,
+          });
+          return computeExercisePrsAndLastSession(
+            sessions.map((s) => ({
+              id: s.id,
+              logDate: toIsoDate(s.logDate),
+              startedAt: s.startedAt,
+              status: s.status,
+              exercises: s.exercises.map((e) => ({
+                exerciseId: e.exerciseId,
+                exerciseName: e.exercise?.name ?? "Exercise",
+                metricType: e.exercise?.metricType ?? "REPS",
+                sets: e.sets,
+              })),
+            }))
+          );
+        },
+        db
+      );
+
+      const byExerciseId = Object.fromEntries(hints.map((h) => [h.exerciseId, h]));
+      res.json({ hints, byExerciseId });
     } catch (err) {
       next(err);
     }

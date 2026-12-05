@@ -3,10 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6f8f7" />
+    <meta name="theme-color" content="#f4f5f2" />
     <meta name="description" content="Dinachari — Personal routine and nutrition tracker" />
     <meta property="og:title" content="Dinachari" />
-    <meta property="og:description" content="Personal daily routine, nutrition, habit, health, workout, supplement, and pantry tracker." />
+    <meta
+      property="og:description"
+      content="Personal daily routine, nutrition, habit, health, workout, supplement, and pantry tracker."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>Dinachari</title>
@@ -23,7 +32,7 @@
           if (isDark) root.classList.add("dark");
           else root.classList.remove("dark");
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", isDark ? "#0b1210" : "#f6f8f7");
+          if (meta) meta.setAttribute("content", isDark ? "#09100e" : "#f4f5f2");
         } catch (e) {}
       })();
     </script>

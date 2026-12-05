@@ -1,4 +1,4 @@
-import { Bookmark, Dumbbell, Edit2, Plus, Trash2 } from "lucide-react";
+import { Award, Bookmark, Dumbbell, Edit2, Plus, Trash2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { LogWorkoutSheet } from "../components/LogWorkoutSheet";
 import {
@@ -314,6 +314,51 @@ export function WorkoutsPage() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Personal Records & Last-Session Highlights */}
+      {dash.exercisePrs && dash.exercisePrs.length > 0 && (
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Award className="h-4.5 w-4.5 text-[var(--accent-ink)]" aria-hidden="true" />
+              <h2 className="font-display text-base font-semibold">Personal records</h2>
+            </div>
+            <span className="text-xs text-[var(--text-muted)]">Tap to view progression</span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {dash.exercisePrs.slice(0, 6).map((pr) => (
+              <button
+                key={pr.exerciseId}
+                type="button"
+                onClick={() => setSelectedExerciseId(pr.exerciseId)}
+                className={`rounded-[var(--radius-control)] border p-3 text-left transition ${
+                  selectedExerciseId === pr.exerciseId
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)]/60"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                    {pr.exerciseName}
+                  </span>
+                  {pr.prSummary && (
+                    <Badge tone="accent">{pr.prSummary}</Badge>
+                  )}
+                </div>
+                <div className="mt-1 font-metric text-xs text-[var(--text-secondary)]">
+                  {pr.lastSessionSummary ? `Last: ${pr.lastSessionSummary}` : `${pr.sessionsLogged} sessions`}
+                </div>
+                {pr.lastSessionDate && (
+                  <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    {pr.sessionsLogged} {pr.sessionsLogged === 1 ? "session" : "sessions"} ·{" "}
+                    {pr.lastSessionDate}
+                  </div>
+                )}
+              </button>
+            ))}
+          </div>
+        </Card>
       )}
 
       {/* Exercise Progression */}

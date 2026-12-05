@@ -12,6 +12,7 @@ import {
   validateViewDate,
 } from "../domain/habits.js";
 import {
+  computeGentleWeightCheckpoints,
   computeOutdoorWeeklyTotal,
   computeSleepStats,
   computeWeightStats,
@@ -83,7 +84,13 @@ function toIsoDate(d: Date): string {
 async function getProfileContext(tx: Prisma.TransactionClient, userId: string) {
   const profile = await tx.userProfile.findUnique({
     where: { userId },
-    select: { timezone: true, heightCm: true, dateOfBirth: true },
+    select: {
+      timezone: true,
+      heightCm: true,
+      dateOfBirth: true,
+      goalDirection: true,
+      specialisedNeedsFlag: true,
+    },
   });
   const timezone = profile?.timezone || DEFAULT_TIMEZONE;
   const today = getLocalDateString(new Date(), timezone);
@@ -92,6 +99,8 @@ async function getProfileContext(tx: Prisma.TransactionClient, userId: string) {
     today,
     heightCm: profile?.heightCm ?? null,
     dateOfBirth: profile?.dateOfBirth ?? null,
+    goalDirection: (profile?.goalDirection as "GAIN" | "LOSE" | "MAINTAIN" | null) ?? null,
+    specialisedNeedsFlag: profile?.specialisedNeedsFlag ?? false,
   };
 }
 
@@ -157,6 +166,14 @@ export function createHealthRouter(deps: { env: AppEnv; db: PrismaClient }): Rou
             }
           );
 
+          const weightCheckpoints = computeGentleWeightCheckpoints({
+            startWeightKg: stats.earliestWeightKg,
+            currentAvgWeightKg: stats.currentWeekAvgKg ?? stats.latestWeightKg,
+            targetWeightKg,
+            goalDirection: ctx.goalDirection,
+            specialisedNeedsFlag: ctx.specialisedNeedsFlag,
+          });
+
           return {
             today: ctx.today,
             targetWeightKg,
@@ -169,6 +186,7 @@ export function createHealthRouter(deps: { env: AppEnv; db: PrismaClient }): Rou
               source: e.source,
             })),
             stats,
+            weightCheckpoints,
           };
         },
         db

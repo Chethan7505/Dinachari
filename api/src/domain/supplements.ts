@@ -245,3 +245,57 @@ export function summarizeSupplementIngredients(
 
   return { totals, overlaps };
 }
+
+export interface SupplementRefillStatus {
+  servingsRemaining: number | null;
+  lowStockThreshold: number | null;
+  estimatedDaysLeft: number | null;
+  isLowStock: boolean;
+}
+
+/**
+ * Estimates days of supplement bottle remaining based on active schedules & current servings count.
+ */
+export function computeSupplementRefillStatus(input: {
+  servingsRemaining: number | null;
+  lowStockThreshold: number | null;
+  activeSchedules: ReadonlyArray<
+    Pick<ScheduleInput, "doseQuantity" | "frequency" | "weekdays" | "isPaused">
+  >;
+}): SupplementRefillStatus {
+  const { servingsRemaining, lowStockThreshold, activeSchedules } = input;
+  if (servingsRemaining === null || servingsRemaining === undefined) {
+    return {
+      servingsRemaining: null,
+      lowStockThreshold: lowStockThreshold ?? null,
+      estimatedDaysLeft: null,
+      isLowStock: false,
+    };
+  }
+
+  const safeRemaining = Math.max(0, Number(servingsRemaining.toFixed(2)));
+  let dailyServings = 0;
+  for (const sc of activeSchedules) {
+    if (sc.isPaused || sc.frequency === "AS_NEEDED") continue;
+    if (sc.frequency === "WEEKDAYS" || sc.frequency === "CUSTOM") {
+      const daysPerWeek = Math.max(0, Math.min(7, sc.weekdays.length));
+      dailyServings += (sc.doseQuantity * daysPerWeek) / 7;
+    } else {
+      dailyServings += sc.doseQuantity;
+    }
+  }
+
+  const estimatedDaysLeft =
+    dailyServings > 0 ? Math.max(0, Math.floor(safeRemaining / dailyServings)) : null;
+
+  const threshold = lowStockThreshold ?? 7;
+  const isLowStock = safeRemaining <= threshold;
+
+  return {
+    servingsRemaining: safeRemaining,
+    lowStockThreshold: lowStockThreshold ?? null,
+    estimatedDaysLeft,
+    isLowStock,
+  };
+}
+

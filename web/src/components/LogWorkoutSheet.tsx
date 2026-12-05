@@ -1,15 +1,17 @@
-import { ArrowLeft, BookmarkPlus, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Award, BookmarkPlus, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   createCustomExercise,
   createWorkout,
   createWorkoutTemplate,
   fetchExercises,
+  fetchWorkoutExerciseHints,
   fetchWorkoutTemplates,
   updateWorkout,
   WORKOUT_CATEGORY_LABELS,
   WORKOUT_STATUS_LABELS,
   type ExerciseMetricType,
+  type ExercisePrHintRecord,
   type ExerciseRecord,
   type WorkoutCategoryType,
   type WorkoutSessionRecord,
@@ -18,6 +20,7 @@ import {
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
 import { enqueueOfflineAction } from "../lib/offlineQueue";
+import { RestTimerBar } from "./RestTimerBar";
 import { Button, NumberField, SelectField, Sheet, TextField } from "./ui";
 
 interface SetDraft {
@@ -63,9 +66,10 @@ export function LogWorkoutSheet({
   const [notes, setNotes] = useState("");
   const [exercises, setExercises] = useState<ExerciseDraft[]>([]);
 
-  // Library & templates
+  // Library, templates & PR hints
   const [library, setLibrary] = useState<ExerciseRecord[]>([]);
   const [templates, setTemplates] = useState<WorkoutTemplateRecord[]>([]);
+  const [hintsByExId, setHintsByExId] = useState<Record<string, ExercisePrHintRecord>>({});
   const [exQuery, setExQuery] = useState("");
 
   // Custom exercise form
@@ -90,6 +94,9 @@ export function LogWorkoutSheet({
 
     void fetchExercises().then((res) => setLibrary(res.exercises)).catch(() => {});
     void fetchWorkoutTemplates().then((res) => setTemplates(res.templates)).catch(() => {});
+    void fetchWorkoutExerciseHints()
+      .then((res) => setHintsByExId(res.byExerciseId))
+      .catch(() => {});
 
     if (initialWorkout) {
       setTitle(initialWorkout.title ?? "");
@@ -401,24 +408,33 @@ export function LogWorkoutSheet({
           </div>
 
           <div className="space-y-1.5">
-            {filteredLibrary.map((ex) => (
-              <div
-                key={ex.id}
-                className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm"
-              >
-                <div>
-                  <div className="font-medium">{ex.name}</div>
-                  <div className="text-xs text-[var(--text-secondary)]">
-                    {WORKOUT_CATEGORY_LABELS[ex.category]}
-                    {ex.equipment ? ` · ${ex.equipment}` : ""}
+            {filteredLibrary.map((ex) => {
+              const hint = hintsByExId[ex.id];
+              return (
+                <div
+                  key={ex.id}
+                  className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium">{ex.name}</div>
+                    <div className="text-xs text-[var(--text-secondary)]">
+                      {WORKOUT_CATEGORY_LABELS[ex.category]}
+                      {ex.equipment ? ` · ${ex.equipment}` : ""}
+                      {hint?.prSummary ? ` · PR ${hint.prSummary}` : ""}
+                    </div>
                   </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label={`Add ${ex.name}`}
+                    onClick={() => addExerciseToWorkout(ex)}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Add
+                  </Button>
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => addExerciseToWorkout(ex)}>
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  Add
-                </Button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       ) : step === "newExercise" ? (
@@ -523,6 +539,9 @@ export function LogWorkoutSheet({
             </SelectField>
           </div>
 
+          {/* Built-in Rest Timer */}
+          <RestTimerBar />
+
           {/* Detailed exercises (optional — quick log works without adding any) */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -538,22 +557,41 @@ export function LogWorkoutSheet({
               </Button>
             </div>
 
-            {exercises.map((ex) => (
-              <div
-                key={ex.localId}
-                className="space-y-2.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold">{ex.exercise.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeExercise(ex.localId)}
-                    aria-label={`Remove ${ex.exercise.name}`}
-                    className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)]"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
+            {exercises.map((ex) => {
+              const hint = hintsByExId[ex.exercise.id];
+              return (
+                <div
+                  key={ex.localId}
+                  className="space-y-2.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-sm font-semibold">{ex.exercise.name}</span>
+                      {hint && (hint.lastSessionSummary || hint.prSummary) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          {hint.lastSessionSummary && (
+                            <span className="rounded-md bg-[var(--bg-surface-muted)] px-2 py-0.5 font-metric text-[var(--text-secondary)]">
+                              Last: {hint.lastSessionSummary}
+                            </span>
+                          )}
+                          {hint.prSummary && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-metric font-medium text-[var(--accent-ink)]">
+                              <Award className="h-3 w-3" aria-hidden="true" />
+                              PR: {hint.prSummary}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeExercise(ex.localId)}
+                      aria-label={`Remove ${ex.exercise.name}`}
+                      className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
 
                 <div className="space-y-2">
                   {ex.sets.map((st, idx) => (
@@ -634,7 +672,8 @@ export function LogWorkoutSheet({
                   Add set
                 </Button>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

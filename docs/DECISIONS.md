@@ -186,3 +186,54 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
   - Added `ConfirmSheet` across destructive actions, `todayIsoLocal()` to prevent UTC date-shift bugs, `aria-describedby` / `aria-labelledby` accessibility wiring, skip-to-main navigation, and full edit sheets for stock, grocery, and expense items in Pantry.
   - Expanded live PostgreSQL RLS tests (`api/tests/rls.live.test.ts`) to cover every user-owned parent and child table.
 
+## Batch 2 — Everyday PG & Student Nutrition Superpowers & Modern UI Redesign
+
+- **Zero new paid dependencies or services (₹0 forever):** All Batch 2 features (**P03** PG Mess Menu Calendar, **P04** Rule-Based "What Should I Eat Next?", **P16** Multi-Add Food Picker & Copy Recent Meal, **P23** Food Favourites & PG Prep-Type Filtering) run entirely on the existing React/Vite/Tailwind + Express/Prisma/PostgreSQL stack with zero added npm packages and zero AI billing requirements.
+- **Additive schema & strict RLS (`20261203000012_batch2_nutrition_superpowers`):**
+  - Added `FoodPrepType` enum (`NO_COOK`, `KETTLE`, `STOVE`, `READY_TO_EAT`) and nullable `foods.prep_type` column (inferred transparently in `api/src/domain/messMenu.ts` for existing seeded foods).
+  - Added 4 user-owned tables: `user_favorite_foods`, `mess_menus`, `mess_menu_slots`, and `mess_menu_slot_items` — each with `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, strict `current_setting('app.current_user_id', true)::uuid` isolation policies, `GRANT SELECT, INSERT, UPDATE, DELETE` to `app_user`, and coverage in `api/tests/rls.live.test.ts`.
+- **PG / Hostel Mess Menu (`P03`):**
+  - `GET/PUT /api/mess-menu`, `PUT/DELETE /api/mess-menu/slots`, `POST /api/mess-menu/seed-pg-starter`, and `POST /api/mess-menu/slots/:id/log` support 1–4 week rotating schedules, diet-aware South Indian PG starter generation, one-tap `"I ate this"` logging with frozen nutrient snapshots and idempotency, plus `"Edit before saving"` into `LogMealSheet`.
+- **Rule-Based "What Should I Eat Next?" (`P04`):**
+  - `GET /api/eat-next?date=YYYY-MM-DD` evaluates remaining daily protein/calorie/fibre gaps, `dietType`, `allergies`, `foodsAvoided`, PG living constraints (`livesInHostelOrPg`, `hasFridge`, `hasKettleOrCooking`), FIFO pantry stock + expiry urgency, today's unlogged mess menu slots, favourites, and remaining monthly ₹ budget entirely deterministically (`api/src/domain/eatNext.ts`). Never gives medical advice; clearly labels approximate values and softens copy when `specialisedNeedsFlag` is enabled.
+- **Faster Meal Logging & Food Library Upgrades (`P16`, `P23`):**
+  - Added `GET /api/foods/quick-picks`, `POST/DELETE /api/foods/:id/favorite`, `prepType` & `favoritesOnly` filters on `GET /api/foods`, and `GET /api/meals/recent-by-type`.
+  - `LogMealSheet` now supports multi-selecting multiple foods in one pass (across `Search`, `Faves`, `Recent`, and `PG Easy` tabs), inline star pinning, one-tap `"Copy a recent meal"`, and prefilled drafts from Mess Menu / Eat Next.
+- **Modern Mineral-Botanical UI & Responsive Redesign:**
+  - Introduced `Bricolage Grotesque` display typography, `Plus Jakarta Sans` UI copy, `JetBrains Mono` tabular metrics (`.font-metric`), custom SVG `BrandMark`, custom SVG Daily Rhythm Ring, frosted compact mobile chrome (`≤15%` viewport height), spacious 2-column desktop workspace (`max-w-5xl` inside `max-w-7xl`), split editorial landing screen, and unboxed inline metadata discipline across light and dark themes.
+
+## Live Watch Auto-Sync & Batch 3 — Packaged Foods, PG Recipes & Pantry Value
+
+- **Zero paid dependencies or cloud relays (₹0 forever):** All Live Sync, Barcode Lookup, Recipe Builder, Auto-Grocery Planner, and Protein Value analytics run with zero new npm packages and zero paid services.
+- **Automatic Live Watch Sync (`POST /api/wearables/live-sync`):**
+  - Because Google Fit REST APIs are being retired, Android Health Connect is strictly on-device, and NoiseFit has no public consumer cloud API, Dinachari provides per-user hashed Bearer sync tokens (`wearable_sync_tokens` table with `ENABLE` + `FORCE ROW LEVEL SECURITY` and `app.current_sync_token_hash` lookup policy matching `sessions`).
+  - Raw tokens (`dnc_live_...`) are shown once at creation, stored strictly as SHA-256 hashes, revocable anytime, and verified with timing-safe equality. Live pushes reuse the exact `classifyWearableImport` deduplication, manual-record-protection, and habit-reconciliation pipeline.
+- **Packaged Food Barcode Scanner (`P05`):**
+  - Uses native browser `window.BarcodeDetector` + camera stream on Android Chrome with automatic fallback to manual 8–14 digit barcode input.
+  - Server-side `GET /api/foods/barcode/:code` validates `/^\d{8,14}$/`, queries the fixed Open Food Facts v2 endpoint (`https://world.openfoodfacts.org/api/v2/product/<code>.json`) with a 6s timeout, preserves missing nutrients as `null`, displays ODbL attribution (`Open Food Facts (ODbL)`), and requires explicit user review/confirmation before saving as a custom food.
+- **PG-Room Kettle & Recipe Builder (`P06`):**
+  - Added `recipes` and `recipe_ingredients` user-owned tables with strict RLS and `app_user` grants (`20261204000013_live_sync_and_batch3`).
+  - `computeRecipeNutrition` rolls up total, per-serving, and per-100g macros while strictly honoring unknown-never-zero rules. Creating a recipe automatically creates a linked custom `Food` (`confidence: ESTIMATED_RECIPE`) so it is immediately loggable in `LogMealSheet` and discoverable by `EatNext`.
+- **Smart Auto-Grocery Planner & Protein Value / Price History (`P07`):**
+  - `POST /api/grocery-list/generate-from-plan` adds both low-stock/expiring pantry items and out-of-stock ingredients from saved recipes without duplicating pending grocery items.
+  - `GET /api/inventory/value-insights` computes recurring item price history (`% vs prev`) and approximate `₹ per 10g protein` / `g protein per ₹100` rankings from linked grocery purchases (never fabricating protein numbers when food linkage is absent).
+
+## Batch 4 — Flexible Life Modes, Custom Habits, Reflections, Workout PRs/Timer & Supplement Refills
+
+- **Zero new dependencies or paid services (₹0 forever):** All Batch 4 features (**P08** Flexible Life Modes, **P09** Missed-Habit Context Tags & Gentle Weekly Review, **P10** Workout PRs/Last-Session Hints/Rest Timer & Gentle Weight Checkpoints, **P17** Custom Habit Builder & Diet-Aware Packs, **P18** Multi-Dose Supplement Schedule Editor & Bottle Refill Countdown, **P22** Custom Water Bottle Presets) run strictly on existing React/Tailwind/Express/Prisma/PostgreSQL primitives with zero added npm packages.
+- **Additive schema & strict RLS (`20261204000014_batch4_modes_habits_refills`):**
+  - Added `LifeModeType` enum (`SICK_REST`, `EXAM_WEEK`, `TRAVEL`, `FESTIVAL_HOME`), `user_profiles.water_presets_ml`, `habit_definitions.is_custom` + `archived_at`, and optional bottle tracking columns (`servings_remaining`, `low_stock_threshold`, `linked_grocery_name`) on `supplements`.
+  - Added 3 user-owned tables: `life_mode_periods`, `habit_skip_contexts`, and `weekly_reflections` — each with `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, strict `current_setting('app.current_user_id', true)::uuid` isolation policies, `GRANT SELECT, INSERT, UPDATE, DELETE` to `app_user`, and coverage in `api/tests/rls.live.test.ts`.
+- **Gentle Life Modes & Reminder Suppression (`P08`):**
+  - `GET/POST /api/life-modes` and `DELETE /api/life-modes/:id` let users activate calm life modes that soften Home Daily Rhythm messaging and optionally pause scheduled push reminders in `api/src/lib/scheduler.ts` (`pauseReminders = true`). `SICK_REST` mode explicitly reminds users to consult a qualified doctor if feeling unwell.
+- **Neutral Skip Contexts & Weekly Reflection (`P09`):**
+  - `POST/DELETE /api/habits/:key/skip-context` stores optional neutral tags (`Busy / Exams`, `Not served in PG`, `Out of stock`, `Low appetite`, `Travelling`, `Resting`) without guilt or streak pressure. `GET/PUT /api/reflections/weekly` summarizes most-steady habits and recurring context bottlenecks descriptively alongside personal weekly reflection notes.
+- **Workout PRs, Rest Timer & Gentle Weight Checkpoints (`P10`):**
+  - `computeExercisePrsAndLastSession` detects warmup-excluded PRs and last-session sets (`GET /api/workouts/exercise-hints` and `GET /api/workouts/dashboard`). `LogWorkoutSheet` embeds a timestamp-accurate docked SVG `RestTimerBar` (`60s / 90s / 120s / +15s`, optional `navigator.vibrate`). `computeGentleWeightCheckpoints` uses weekly rolling averages (never punishing daily water shifts) and hides loss checkpoints when `specialisedNeedsFlag` is enabled.
+- **Custom Habits, Supplement Refills & Water Bottle Presets (`P17`, `P18`, `P22`):**
+  - `POST /api/habits`, `PATCH /api/habits/:key`, and `POST /api/habits/apply-diet-pack` allow adding custom daily/weekly habits, pausing/restoring habits while preserving historical logs, and tailoring default habits to profile diet type.
+  - Supplement `TAKEN` intakes auto-decrement `servingsRemaining`, edits reconcile deltas, deletions restore servings, and `POST /api/supplements/:id/add-to-grocery` creates duplicate-safe `SUPPLEMENT` grocery items in one tap.
+  - `PATCH /api/profile` persists 2–4 custom ascending water presets (`waterPresetsMl`, 50–2000 ml) editable inline on Home's Water card.
+
+
+

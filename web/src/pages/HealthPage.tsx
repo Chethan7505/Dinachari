@@ -1,6 +1,6 @@
 import { Activity, Moon, Play, Plus, Scale, Smile, Square, Sun, Trash2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ActivityTabPanel } from "../components/ActivityTabPanel";
 import {
   Badge,
@@ -659,6 +659,51 @@ export function HealthPage() {
                       )}
                     </Card>
                   </div>
+
+                  {weightData.weightCheckpoints && (
+                    <Card padding="sm" className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-display text-sm font-semibold">
+                          Gentle stepping stones
+                        </h3>
+                        {weightData.weightCheckpoints.nextCheckpointKg !== null ? (
+                          <Badge tone="accent">
+                            Next: {weightData.weightCheckpoints.nextCheckpointKg.toFixed(1)} kg
+                          </Badge>
+                        ) : weightData.weightCheckpoints.mode === "NO_TARGET" &&
+                          weightData.targetWeightKg === null ? (
+                          <Link
+                            to="/settings"
+                            className="text-xs font-medium text-[var(--accent-ink)] hover:underline"
+                          >
+                            Set target →
+                          </Link>
+                        ) : null}
+                      </div>
+                      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {weightData.weightCheckpoints.note}
+                      </p>
+                      {weightData.weightCheckpoints.checkpoints.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-0.5">
+                          {weightData.weightCheckpoints.checkpoints.map((cp) => (
+                            <span
+                              key={cp.kg}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-metric text-xs font-medium ${
+                                cp.reached
+                                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                                  : cp.isNext
+                                    ? "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                                    : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 text-[var(--text-muted)]"
+                              }`}
+                            >
+                              {cp.reached ? "✓ " : ""}
+                              {cp.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </Card>
+                  )}
 
                   {weightData.stats.bmi?.limitationNote && (
                     <p className="text-xs text-[var(--text-muted)]">

@@ -2,7 +2,11 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { withUserDb } from "../db.js";
-import { summarizeMonthlyExpenses, type ExpenseCategoryKey } from "../domain/expenses.js";
+import {
+  computeProteinValueAndPriceHistory,
+  summarizeMonthlyExpenses,
+  type ExpenseCategoryKey,
+} from "../domain/expenses.js";
 import {
   DEFAULT_TIMEZONE,
   getLocalDateString,
@@ -630,6 +634,203 @@ export function createInventoryRouter(deps: { env: AppEnv; db: PrismaClient }): 
       );
 
       res.status(201).json({ addedCount: added.length, items: added });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ── Smart Auto-Grocery Planner (Low Stock + PG Mess Menu / Recipes) ────────
+  router.post(
+    "/grocery-list/generate-from-plan",
+    requireAuth,
+    requireCsrf,
+    async (req, res, next) => {
+      try {
+        const userId = req.auth!.user.id;
+        const result = await withUserDb(
+          userId,
+          async (tx) => {
+            const { today } = await getContext(tx, userId);
+            const [invItems, pendingGroceries, recipes] = await Promise.all([
+              tx.inventoryItem.findMany({
+                where: { userId, isActive: true, deletedAt: null },
+                include: { ledgerEntries: true },
+              }),
+              tx.groceryListItem.findMany({
+                where: { userId, status: "PENDING" },
+                select: { inventoryItemId: true, foodId: true, name: true },
+              }),
+              typeof tx.recipe?.findMany === "function"
+                ? tx.recipe.findMany({
+                    where: { userId },
+                    include: {
+                      ingredients: {
+                        include: {
+                          food: { select: { id: true, name: true, category: true, basis: true } },
+                        },
+                      },
+                    },
+                  })
+                : Promise.resolve([]),
+            ]);
+
+            const pendingInvIds = new Set(
+              pendingGroceries.map((g) => g.inventoryItemId).filter(Boolean)
+            );
+            const pendingFoodIds = new Set(
+              pendingGroceries.map((g) => g.foodId).filter(Boolean)
+            );
+            const pendingNames = new Set(
+              pendingGroceries.map((g) => g.name.trim().toLowerCase())
+            );
+
+            const stockByFoodId = new Map<string, number>();
+            const createdItems = [];
+            const sources: Array<{ name: string; reason: string }> = [];
+
+            // 1. Low stock or expiring pantry items
+            for (const inv of invItems) {
+              const { clampedStock } = computeCurrentStock(inv.ledgerEntries);
+              if (inv.foodId) {
+                stockByFoodId.set(inv.foodId, (stockByFoodId.get(inv.foodId) ?? 0) + clampedStock);
+              }
+              if (pendingInvIds.has(inv.id) || pendingNames.has(inv.name.trim().toLowerCase())) {
+                continue;
+              }
+              const expiryDates = extractActiveExpiryDates(
+                inv.ledgerEntries.map((e) => ({
+                  entryType: e.entryType,
+                  quantityDelta: e.quantityDelta,
+                  logDate: toIsoDate(e.logDate),
+                  occurredAt: e.occurredAt,
+                  expiryDate: e.expiryDate ? toIsoDate(e.expiryDate) : null,
+                }))
+              );
+              const alerts = classifyStockAlerts(
+                { lowStockThreshold: inv.lowStockThreshold },
+                clampedStock,
+                expiryDates,
+                today
+              );
+
+              if (alerts.lowStock || alerts.expiringSoon || alerts.expired) {
+                const gItem = await tx.groceryListItem.create({
+                  data: {
+                    userId,
+                    inventoryItemId: inv.id,
+                    foodId: inv.foodId,
+                    name: inv.name,
+                    category: inv.category,
+                    quantity: Math.max(1, inv.lowStockThreshold ?? 1),
+                    unit: inv.unit,
+                    status: "PENDING",
+                    notes: alerts.lowStock ? "Low pantry stock" : "Replacing expiring stock",
+                    clientRequestId: `plan-inv:${inv.id}:${today}:${Date.now()}`,
+                  },
+                });
+                createdItems.push(gItem);
+                pendingInvIds.add(inv.id);
+                if (inv.foodId) pendingFoodIds.add(inv.foodId);
+                pendingNames.add(inv.name.trim().toLowerCase());
+                sources.push({ name: inv.name, reason: "Low / expiring stock" });
+              }
+            }
+
+            // 2. Ingredients from user's saved PG-room recipes that are currently out of stock
+            for (const recipe of recipes) {
+              for (const ing of recipe.ingredients) {
+                if (!ing.food) continue;
+                const keyName = ing.food.name.trim().toLowerCase();
+                const inStock = stockByFoodId.get(ing.food.id) ?? 0;
+                if (inStock > 0 || pendingFoodIds.has(ing.food.id) || pendingNames.has(keyName)) {
+                  continue;
+                }
+                const gItem = await tx.groceryListItem.create({
+                  data: {
+                    userId,
+                    foodId: ing.food.id,
+                    name: ing.food.name,
+                    category: ing.food.category,
+                    quantity: Math.max(100, Math.round(ing.quantity * 3)),
+                    unit: ing.food.basis === "ML" ? "ml" : "g",
+                    status: "PENDING",
+                    notes: `Needed for recipe: ${recipe.name}`,
+                    clientRequestId: `plan-recipe:${ing.food.id}:${today}:${Date.now()}`,
+                  },
+                });
+                createdItems.push(gItem);
+                pendingFoodIds.add(ing.food.id);
+                pendingNames.add(keyName);
+                sources.push({ name: ing.food.name, reason: `Recipe: ${recipe.name}` });
+              }
+            }
+
+            return { addedCount: createdItems.length, items: createdItems, sources };
+          },
+          db
+        );
+
+        res.status(201).json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // ── Protein Value (₹ / protein) & Item Price History ───────────────────────
+  router.get("/inventory/value-insights", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const insights = await withUserDb(
+        userId,
+        async (tx) => {
+          const expenses = await tx.expenseEntry.findMany({
+            where: { userId, deletedAt: null },
+            orderBy: [{ logDate: "desc" }, { purchasedAt: "desc" }],
+            take: 150,
+            include: {
+              ledgerEntries: {
+                include: {
+                  inventoryItem: {
+                    include: {
+                      food: {
+                        include: {
+                          nutrients: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          });
+
+          const mapped = expenses.map((exp) => {
+            const purchaseLedger = exp.ledgerEntries.find((l) => l.quantityDelta > 0) ?? null;
+            const food = purchaseLedger?.inventoryItem?.food ?? null;
+            const proteinVal =
+              food?.nutrients.find((n) => n.nutrientKey === "protein")?.amountPer100 ?? null;
+
+            return {
+              id: exp.id,
+              logDate: toIsoDate(exp.logDate),
+              itemName: exp.itemName,
+              amountInr: exp.amountInr,
+              category: exp.category as ExpenseCategoryKey,
+              vendor: exp.vendor,
+              linkedQuantity: purchaseLedger ? purchaseLedger.quantityDelta : null,
+              linkedUnit: purchaseLedger ? purchaseLedger.unit : null,
+              proteinPer100: proteinVal,
+              foodBasis: food ? (food.basis as "G" | "ML") : null,
+            };
+          });
+
+          return computeProteinValueAndPriceHistory(mapped);
+        },
+        db
+      );
+
+      res.json(insights);
     } catch (err) {
       next(err);
     }

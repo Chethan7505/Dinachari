@@ -1,7 +1,8 @@
-import { Plus, Search, Trash2 } from "lucide-react";
+import { Plus, ScanBarcode, Search, Star, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { BarcodeScanSheet } from "../components/BarcodeScanSheet";
+import { RecipesSection } from "../components/RecipesSection";
 import {
-  Badge,
   Button,
   Card,
   Chip,
@@ -18,6 +19,8 @@ import {
   deleteCustomFood,
   fetchFoodDetail,
   fetchFoods,
+  FOOD_PREP_LABELS,
+  toggleFoodFavorite,
   updateCustomFood,
   type CustomFoodPayload,
   type FoodBasis,
@@ -25,6 +28,7 @@ import {
   type FoodDetail,
   type FoodDietType,
   type FoodListItem,
+  type FoodPrepType,
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
 
@@ -41,6 +45,14 @@ const CATEGORY_OPTIONS: Array<{ value: FoodCategory | "ALL"; label: string }> = 
   { value: "OTHER", label: "Other" },
 ];
 
+const PREP_OPTIONS: Array<{ value: FoodPrepType | "ALL"; label: string }> = [
+  { value: "ALL", label: "Any prep" },
+  { value: "NO_COOK", label: "No-cook" },
+  { value: "KETTLE", label: "Kettle" },
+  { value: "READY_TO_EAT", label: "Ready to eat" },
+  { value: "STOVE", label: "Stove" },
+];
+
 function dietLabel(diet: FoodDietType): string {
   if (diet === "VEG") return "Veg";
   if (diet === "EGG") return "Egg";
@@ -48,8 +60,14 @@ function dietLabel(diet: FoodDietType): string {
 }
 
 export function FoodsPage() {
+  const [activeTab, setActiveTab] = useState<"library" | "recipes">("library");
+  const [barcodeOpen, setBarcodeOpen] = useState(false);
+
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<FoodCategory | "ALL">("ALL");
+  const [prepFilter, setPrepFilter] = useState<FoodPrepType | "ALL">("ALL");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+
   const [foods, setFoods] = useState<FoodListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +80,7 @@ export function FoodsPage() {
   const [nameInput, setNameInput] = useState("");
   const [categoryInput, setCategoryInput] = useState<FoodCategory>("OTHER");
   const [dietInput, setDietInput] = useState<FoodDietType>("VEG");
+  const [prepInput, setPrepInput] = useState<FoodPrepType>("NO_COOK");
   const [basisInput, setBasisInput] = useState<FoodBasis>("G");
   const [kcalInput, setKcalInput] = useState("");
   const [proteinInput, setProteinInput] = useState("");
@@ -83,6 +102,8 @@ export function FoodsPage() {
       const res = await fetchFoods({
         q: query.trim() || undefined,
         category: category === "ALL" ? undefined : category,
+        prepType: prepFilter === "ALL" ? undefined : prepFilter,
+        favoritesOnly: favoritesOnly || undefined,
         limit: 60,
       });
       setFoods(res.foods);
@@ -91,7 +112,7 @@ export function FoodsPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, category]);
+  }, [query, category, prepFilter, favoritesOnly]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -99,6 +120,19 @@ export function FoodsPage() {
     }, 150);
     return () => window.clearTimeout(timer);
   }, [loadFoods]);
+
+  async function handleToggleFavorite(food: FoodListItem) {
+    const nextFav = !food.isFavorite;
+    setFoods((prev) => {
+      const updated = prev.map((f) => (f.id === food.id ? { ...f, isFavorite: nextFav } : f));
+      return favoritesOnly && !nextFav ? updated.filter((f) => f.id !== food.id) : updated;
+    });
+    try {
+      await toggleFoodFavorite(food.id, nextFav);
+    } catch {
+      void loadFoods();
+    }
+  }
 
   async function openDetail(id: string) {
     setDetailLoading(true);
@@ -117,6 +151,7 @@ export function FoodsPage() {
     setNameInput("");
     setCategoryInput("OTHER");
     setDietInput("VEG");
+    setPrepInput("NO_COOK");
     setBasisInput("G");
     setKcalInput("");
     setProteinInput("");
@@ -134,13 +169,13 @@ export function FoodsPage() {
       const match = food.nutrients.find((n) => n.nutrientKey === key);
       return match ? String(match.amountPer100) : "";
     };
-    const defaultServing =
-      food.servings.find((s) => s.isDefault) ?? food.servings[0];
+    const defaultServing = food.servings.find((s) => s.isDefault) ?? food.servings[0];
 
     setEditingFoodId(food.id);
     setNameInput(food.name);
     setCategoryInput(food.category);
     setDietInput(food.dietType);
+    setPrepInput(food.prepType ?? "NO_COOK");
     setBasisInput(food.basis);
     setKcalInput(findVal("kcal"));
     setProteinInput(findVal("protein"));
@@ -186,6 +221,7 @@ export function FoodsPage() {
       name: nameInput.trim(),
       category: categoryInput,
       dietType: dietInput,
+      prepType: prepInput,
       basis: basisInput,
       reference: "Package nutrition label / user entry",
       confidence: "LABEL",
@@ -241,37 +277,122 @@ export function FoodsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Foods</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight">Foods &amp; Recipes</h1>
           <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-            Search shared foods or add your own from a package label.
+            Pin favourites, scan packaged food barcodes, or build PG-room kettle recipes.
           </p>
         </div>
-        <Button size="sm" onClick={openCreateForm}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add custom food
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setBarcodeOpen(true)}>
+            <ScanBarcode className="h-4 w-4" aria-hidden="true" />
+            Scan barcode
+          </Button>
+          <Button size="sm" onClick={openCreateForm}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add custom food
+          </Button>
+        </div>
       </div>
 
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[var(--text-muted)]"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          aria-label="Search foods"
-          placeholder="Search idli, bele saru, egg, paneer…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2.5 pr-3.5 pl-10 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25"
-        />
+      {/* Segmented switcher: Food Library | My Recipes */}
+      <div
+        role="tablist"
+        aria-label="Food library sections"
+        className="inline-flex rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1"
+      >
+        {(
+          [
+            { id: "library", label: "Food Library" },
+            { id: "recipes", label: "My Recipes" },
+          ] as const
+        ).map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[38px] rounded-[calc(var(--radius-control)-4px)] px-4 text-sm font-medium transition ${
+                selected
+                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      {activeTab === "recipes" ? (
+        <RecipesSection onRecipeSaved={loadFoods} />
+      ) : (
+        <>
+
+      {/* Search + Favourites toggle */}
+      <div className="flex flex-col gap-2.5 sm:flex-row">
+        <div className="relative flex-1">
+          <Search
+            className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[var(--text-muted)]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Search foods"
+            placeholder="Search idli, bele saru, egg, paneer…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2.5 pr-3.5 pl-10 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25"
+          />
+        </div>
+
+        <button
+          type="button"
+          aria-pressed={favoritesOnly}
+          onClick={() => setFavoritesOnly((prev) => !prev)}
+          className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border px-4 text-sm font-medium transition ${
+            favoritesOnly
+              ? "border-[var(--secondary)] bg-[var(--secondary-soft)] text-[var(--secondary-ink)]"
+              : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          <Star
+            className={`h-4 w-4 ${favoritesOnly ? "fill-current" : ""}`}
+            aria-hidden="true"
+          />
+          Favourites
+        </button>
+      </div>
+
+      {/* Prep style segmented filter */}
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by preparation style">
+        {PREP_OPTIONS.map((opt) => {
+          const active = prepFilter === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setPrepFilter(opt.value)}
+              className={`min-h-[38px] rounded-[var(--radius-control)] px-3 text-xs font-medium transition ${
+                active
+                  ? "bg-[var(--accent)] text-white"
+                  : "bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Category strip */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
         {CATEGORY_OPTIONS.map((opt) => (
           <Chip
             key={opt.value}
-            pill
             selected={category === opt.value}
             onClick={() => setCategory(opt.value)}
             className="shrink-0 text-xs"
@@ -282,10 +403,11 @@ export function FoodsPage() {
       </div>
 
       {loading ? (
-        <div className="space-y-2.5">
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
+        <div className="grid gap-2.5 lg:grid-cols-2">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
         </div>
       ) : error ? (
         <Card className="text-center">
@@ -298,8 +420,12 @@ export function FoodsPage() {
         </Card>
       ) : foods.length === 0 ? (
         <EmptyState
-          title="No matching foods"
-          description="Try another spelling or add a custom food from a package label."
+          title={favoritesOnly ? "No favourite foods match" : "No matching foods"}
+          description={
+            favoritesOnly
+              ? "Star foods you eat often to pin them here and inside the meal logger."
+              : "Try another spelling, clear a filter, or add a custom food from a package label."
+          }
           action={
             <Button variant="secondary" size="sm" onClick={openCreateForm}>
               Add custom food
@@ -307,44 +433,86 @@ export function FoodsPage() {
           }
         />
       ) : (
-        <ul className="space-y-2">
-          {foods.map((food) => (
-            <li key={food.id}>
-              <button
-                type="button"
-                onClick={() => void openDetail(food.id)}
-                className="flex min-h-[64px] w-full items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-left transition hover:bg-[var(--bg-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-semibold">{food.name}</span>
-                    <Badge>{dietLabel(food.dietType)}</Badge>
-                    {food.ownerUserId && <Badge tone="accent">Yours</Badge>}
-                  </div>
-                  <div className="mt-1 text-xs text-[var(--text-secondary)]">
-                    {food.defaultServing
-                      ? `${food.defaultServing.label} (${food.defaultServing.amountInBasis} ${food.basis.toLowerCase()})`
-                      : `Per 100 ${food.basis.toLowerCase()}`}
-                  </div>
-                </div>
+        <ul className="grid gap-2.5 lg:grid-cols-2">
+          {foods.map((food) => {
+            const metaLine = [
+              dietLabel(food.dietType),
+              food.prepType ? FOOD_PREP_LABELS[food.prepType] : null,
+              food.ownerUserId ? "Custom" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
 
-                <div className="shrink-0 text-right">
-                  <div className="text-sm font-semibold text-[var(--accent-ink)]">
-                    {food.perDefaultServing.kcal !== null
-                      ? `${food.perDefaultServing.kcal} kcal`
-                      : "—"}
+            return (
+              <li
+                key={food.id}
+                className="flex min-h-[72px] items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition hover:border-[var(--border-strong)]"
+              >
+                <button
+                  type="button"
+                  onClick={() => void handleToggleFavorite(food)}
+                  aria-label={
+                    food.isFavorite
+                      ? `Remove ${food.name} from favourites`
+                      : `Save ${food.name} to favourites`
+                  }
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-muted)]"
+                >
+                  <Star
+                    className={`h-4 w-4 ${
+                      food.isFavorite
+                        ? "fill-[var(--secondary)] text-[var(--secondary)]"
+                        : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void openDetail(food.id)}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {food.name}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
+                      {metaLine}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+                      {food.defaultServing
+                        ? `${food.defaultServing.label} (${food.defaultServing.amountInBasis} ${food.basis.toLowerCase()})`
+                        : `Per 100 ${food.basis.toLowerCase()}`}
+                    </div>
                   </div>
-                  <div className="text-xs text-[var(--text-muted)]">
-                    {food.perDefaultServing.protein !== null
-                      ? `${food.perDefaultServing.protein} g protein`
-                      : "Protein unknown"}
+
+                  <div className="shrink-0 text-right">
+                    <div className="font-metric text-sm font-semibold text-[var(--accent-ink)]">
+                      {food.perDefaultServing.kcal !== null
+                        ? `${Math.round(food.perDefaultServing.kcal)} kcal`
+                        : "—"}
+                    </div>
+                    <div className="font-metric text-xs text-[var(--text-muted)]">
+                      {food.perDefaultServing.protein !== null
+                        ? `${food.perDefaultServing.protein} g P`
+                        : "Protein unknown"}
+                    </div>
                   </div>
-                </div>
-              </button>
-            </li>
-          ))}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
+        </>
+      )}
+
+      <BarcodeScanSheet
+        open={barcodeOpen}
+        onClose={() => setBarcodeOpen(false)}
+        onSaved={loadFoods}
+      />
 
       {/* Food detail Sheet */}
       <Sheet
@@ -360,13 +528,18 @@ export function FoodsPage() {
         ) : (
           selectedFood && (
             <div className="max-h-[70dvh] space-y-4 overflow-y-auto pr-1 text-sm">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge>{dietLabel(selectedFood.dietType)}</Badge>
-                {selectedFood.nutrition?.confidence === "ESTIMATED_RECIPE" && (
-                  <Badge tone="amber">Approximate</Badge>
-                )}
-                {selectedFood.ownerUserId && <Badge tone="accent">Custom food</Badge>}
-              </div>
+              <p className="text-xs font-medium text-[var(--text-secondary)]">
+                {[
+                  dietLabel(selectedFood.dietType),
+                  selectedFood.prepType ? FOOD_PREP_LABELS[selectedFood.prepType] : null,
+                  selectedFood.nutrition?.confidence === "ESTIMATED_RECIPE"
+                    ? "Approximate recipe values"
+                    : null,
+                  selectedFood.ownerUserId ? "Custom food" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
 
               {selectedFood.notes && (
                 <p className="text-xs text-[var(--text-secondary)]">{selectedFood.notes}</p>
@@ -380,7 +553,7 @@ export function FoodsPage() {
                   {selectedFood.servings.map((s) => (
                     <li key={s.id} className="flex justify-between">
                       <span>{s.label}</span>
-                      <span className="text-[var(--text-secondary)]">
+                      <span className="font-metric text-[var(--text-secondary)]">
                         {s.amountInBasis} {selectedFood.basis.toLowerCase()}
                       </span>
                     </li>
@@ -396,7 +569,7 @@ export function FoodsPage() {
                   {selectedFood.nutrients.map((n) => (
                     <li key={n.id} className="flex justify-between py-1.5">
                       <span>{n.nutrient.name}</span>
-                      <span className="font-medium">
+                      <span className="font-metric font-medium">
                         {n.amountPer100} {n.nutrient.unit}
                       </span>
                     </li>
@@ -486,6 +659,18 @@ export function FoodsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <SelectField
+              id="custom-food-prep"
+              label="Preparation"
+              value={prepInput}
+              onChange={(e) => setPrepInput(e.target.value as FoodPrepType)}
+            >
+              <option value="NO_COOK">No-cook (PG friendly)</option>
+              <option value="KETTLE">Electric kettle</option>
+              <option value="READY_TO_EAT">Ready to eat</option>
+              <option value="STOVE">Stove / kitchen</option>
+            </SelectField>
+
+            <SelectField
               id="custom-food-basis"
               label="Label basis"
               value={basisInput}
@@ -494,7 +679,9 @@ export function FoodsPage() {
               <option value="G">Per 100 g</option>
               <option value="ML">Per 100 ml</option>
             </SelectField>
+          </div>
 
+          <div className="grid grid-cols-2 gap-3">
             <NumberField
               id="custom-food-kcal"
               label={`Energy (per 100 ${basisInput.toLowerCase()})`}
@@ -502,9 +689,6 @@ export function FoodsPage() {
               onValueChange={setKcalInput}
               unit="kcal"
             />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
             <NumberField
               id="custom-food-protein"
               label="Protein"
@@ -512,6 +696,9 @@ export function FoodsPage() {
               onValueChange={setProteinInput}
               unit="g"
             />
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
             <NumberField
               id="custom-food-carbs"
               label="Carbs"
@@ -520,9 +707,6 @@ export function FoodsPage() {
               onValueChange={setCarbsInput}
               unit="g"
             />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
             <NumberField
               id="custom-food-fat"
               label="Fat"

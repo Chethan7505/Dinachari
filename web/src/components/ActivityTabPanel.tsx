@@ -1,4 +1,4 @@
-import { Activity, Trash2, Upload } from "lucide-react";
+import { Activity, Radio, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   createManualActivity,
@@ -9,6 +9,7 @@ import {
   type WearableImportBatchRecord,
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
+import { LiveSyncSheet } from "./LiveSyncSheet";
 import { Badge, Button, Card, ConfirmSheet, EmptyState, NumberField, Skeleton } from "./ui";
 import { WearableImportSheet } from "./WearableImportSheet";
 
@@ -18,6 +19,7 @@ export function ActivityTabPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [liveSyncOpen, setLiveSyncOpen] = useState(false);
 
   // Manual entry
   const [stepsInput, setStepsInput] = useState("");
@@ -118,10 +120,16 @@ export function ActivityTabPanel() {
               Import NoiseFit / Health Connect exports or log daily steps manually. Wearable metrics are estimates, not medical advice.
             </p>
           </div>
-          <Button size="sm" onClick={() => setImportOpen(true)}>
-            <Upload className="h-4 w-4" aria-hidden="true" />
-            Import Wearable Data
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setLiveSyncOpen(true)}>
+              <Radio className="h-4 w-4" aria-hidden="true" />
+              Live Auto-Sync
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              Import JSON/CSV
+            </Button>
+          </div>
         </div>
 
         {error && (
@@ -215,6 +223,12 @@ export function ActivityTabPanel() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={load}
+      />
+
+      <LiveSyncSheet
+        open={liveSyncOpen}
+        onClose={() => setLiveSyncOpen(false)}
+        onSynced={load}
       />
 
       <ConfirmSheet

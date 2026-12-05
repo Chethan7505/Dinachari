@@ -105,3 +105,20 @@ export async function withSessionTokenDb<T>(
     return fn(tx);
   });
 }
+
+/**
+ * Runs a database callback inside a transaction with `app.current_sync_token_hash`
+ * set locally (`is_local = true`) for authenticating a live wearable sync Bearer token
+ * before `userId` is known.
+ */
+export async function withSyncTokenDb<T>(
+  tokenHash: string,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  client: PrismaClient = getPrismaClient()
+): Promise<T> {
+  return client.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.current_sync_token_hash', ${tokenHash}, true)`;
+    return fn(tx);
+  });
+}
+

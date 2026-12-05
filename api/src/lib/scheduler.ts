@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { withUserDb } from "../db.js";
 import { DEFAULT_TIMEZONE, getLocalDateString, parseDateStringToUtcDate } from "../domain/habits.js";
+import { resolveActiveLifeMode } from "../domain/lifeModes.js";
 import {
   DEFAULT_DAILY_REVIEW_REMINDER,
   evaluateReminderEligibility,
@@ -139,7 +140,7 @@ export function createReminderScheduler(deps: {
             const localTimeHHMM = getLocalTimeHHMM(now, tz);
             const logDateObj = parseDateStringToUtcDate(localDateStr);
 
-            const [reminders, subscriptions, dailyReview, existingDeliveries] =
+            const [reminders, subscriptions, dailyReview, existingDeliveries, lifeModes] =
               await Promise.all([
                 tx.reminderSchedule.findMany({
                   where: { userId: u.id, deletedAt: null, enabled: true },
@@ -153,7 +154,32 @@ export function createReminderScheduler(deps: {
                 tx.notificationDelivery.findMany({
                   where: { userId: u.id, logDate: logDateObj },
                 }),
+                typeof tx.lifeModePeriod?.findMany === "function"
+                  ? tx.lifeModePeriod.findMany({
+                      where: { userId: u.id, deletedAt: null },
+                      orderBy: { createdAt: "desc" },
+                      take: 5,
+                    })
+                  : Promise.resolve([]),
               ]);
+
+            const activeMode = resolveActiveLifeMode(
+              lifeModes.map((m) => ({
+                id: m.id,
+                mode: m.mode,
+                startDate: m.startDate.toISOString().slice(0, 10),
+                endDate: m.endDate ? m.endDate.toISOString().slice(0, 10) : null,
+                pauseReminders: m.pauseReminders,
+                softenTargets: m.softenTargets,
+                note: m.note,
+                deletedAt: m.deletedAt,
+                createdAt: m.createdAt,
+              })),
+              localDateStr
+            );
+            if (activeMode?.pauseReminders) {
+              return;
+            }
 
             for (const reminder of reminders) {
               const reminderDeliveries = existingDeliveries.filter(

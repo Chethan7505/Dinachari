@@ -8,6 +8,7 @@ import {
   removeOfflineItemAsync,
   type OfflineQueueItem,
 } from "../lib/offlineQueue";
+import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
 import { Sheet } from "./ui";
 
@@ -130,16 +131,16 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
       </a>
 
       {/* Top header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 md:h-16 md:px-6">
           <Link
             to="/app"
-            className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-sm font-semibold text-white">
-              D
+            <BrandMark size="sm" />
+            <span className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+              Dinachari
             </span>
-            <span className="text-lg font-semibold tracking-tight">Dinachari</span>
           </Link>
 
           <div className="flex items-center gap-2">
@@ -155,13 +156,13 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
                 className="flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 <UserIcon className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
-                <span className="hidden max-w-[120px] truncate sm:inline">{user.name}</span>
+                <span className="hidden max-w-[140px] truncate sm:inline">{user.name}</span>
               </button>
 
               {menuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-2 w-52 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-lg"
+                  className="absolute right-0 mt-2 w-56 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-lg"
                 >
                   <div className="border-b border-[var(--border-subtle)] px-3 py-2">
                     <div className="truncate text-sm font-medium">{user.name}</div>
@@ -196,14 +197,14 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-5xl">
+      <div className="mx-auto flex max-w-7xl">
         {/* Desktop left sidebar */}
         {showNav && (
           <aside
             aria-label="Primary navigation"
-            className="hidden w-56 shrink-0 border-r border-[var(--border-subtle)] px-3 py-6 md:block"
+            className="hidden w-60 shrink-0 border-r border-[var(--border-subtle)] px-3.5 py-6 md:block"
           >
-            <nav className="space-y-1">
+            <nav className="sticky top-22 space-y-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -218,8 +219,8 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
                       }`
                     }
                   >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    {item.label}
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{item.label}</span>
                   </NavLink>
                 );
               })}
@@ -228,8 +229,8 @@ export function AppShell({ user, onLogout, loggingOut = false, children }: AppSh
         )}
 
         {/* Main content */}
-        <main id="main-content" className="w-full flex-1 px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">
-          <div className="mx-auto max-w-2xl">
+        <main id="main-content" className="w-full min-w-0 flex-1 px-4 py-5 pb-24 md:px-8 md:py-8 md:pb-12">
+          <div className="mx-auto max-w-5xl">
             {(!isOnline || totalQueueCount > 0) && (
               <div
                 role="status"

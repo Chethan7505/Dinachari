@@ -1,11 +1,25 @@
-import { Check, Clock, Edit2, Pause, Play, Plus, Trash2, X } from "lucide-react";
+import { Check, Clock, Edit2, Package, Pause, Play, Plus, ShoppingBasket, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { SupplementSheet } from "../components/SupplementSheet";
-import { Badge, Button, Card, ConfirmSheet, DateNavigator, EmptyState, Skeleton } from "../components/ui";
 import {
+  Badge,
+  Button,
+  Card,
+  ConfirmSheet,
+  DateNavigator,
+  EmptyState,
+  NumberField,
+  SelectField,
+  Skeleton,
+  TextField,
+} from "../components/ui";
+import {
+  addSupplementToGrocery,
   createSupplementIntake,
+  createSupplementSchedule,
   deleteSupplement,
   deleteSupplementIntake,
+  deleteSupplementSchedule,
   fetchSupplements,
   fetchSupplementsDashboard,
   SUPPLEMENT_FORM_LABELS,
@@ -13,6 +27,7 @@ import {
   updateSupplement,
   updateSupplementSchedule,
   type DueDoseStatusRecord,
+  type SupplementFrequencyType,
   type SupplementRecord,
   type SupplementsDashboardResponse,
 } from "../lib/api";
@@ -27,6 +42,14 @@ export function SupplementsPage() {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingSupplement, setEditingSupplement] = useState<SupplementRecord | null>(null);
+  const [addingSchedForId, setAddingSchedForId] = useState<string | null>(null);
+  const [newSchedTime, setNewSchedTime] = useState("21:00");
+  const [newSchedQty, setNewSchedQty] = useState("1");
+  const [newSchedUnit, setNewSchedUnit] = useState("tablet");
+  const [newSchedFreq, setNewSchedFreq] = useState<SupplementFrequencyType>("DAILY");
+  const [savingSched, setSavingSched] = useState(false);
+  const [groceryBusyId, setGroceryBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [pendingQueueCount, setPendingQueueCount] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState<{
     type: "supplement" | "intake";
@@ -145,6 +168,51 @@ export function SupplementsPage() {
     }
   }
 
+  async function handleAddSchedule(supp: SupplementRecord) {
+    if (!dash) return;
+    const qty = Number(newSchedQty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setError("Enter a valid positive dose quantity.");
+      return;
+    }
+    setSavingSched(true);
+    setError(null);
+    try {
+      await createSupplementSchedule({
+        supplementId: supp.id,
+        doseQuantity: qty,
+        doseUnit: newSchedUnit.trim() || supp.servingSize,
+        frequency: newSchedFreq,
+        scheduledTime: newSchedTime,
+        reminderEnabled: true,
+      });
+      setAddingSchedForId(null);
+      setNotice(`Added ${newSchedTime} schedule for ${supp.name}`);
+      await loadAll(dash.date);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add dose schedule");
+    } finally {
+      setSavingSched(false);
+    }
+  }
+
+  async function handleAddToGrocery(suppId: string, label: string) {
+    setGroceryBusyId(suppId);
+    setError(null);
+    try {
+      const res = await addSupplementToGrocery(suppId);
+      setNotice(
+        res.alreadyPending
+          ? `"${res.groceryItem.name}" is already on your grocery list`
+          : `Added "${label}" refill to your grocery list`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add to grocery list");
+    } finally {
+      setGroceryBusyId(null);
+    }
+  }
+
   if (loading && !dash) {
     return (
       <div className="space-y-4">
@@ -212,7 +280,61 @@ export function SupplementsPage() {
         </div>
       )}
 
+      {notice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--accent-ink)]"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Dismiss notice"
+            className="rounded p-0.5 hover:bg-[var(--bg-surface)]/50"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+
+      {/* Low-stock refill alerts */}
+      {dash.lowStockSupplements && dash.lowStockSupplements.length > 0 && (
+        <Card className="border-[var(--amber)]/40 bg-[var(--amber-soft)]/55">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--amber-ink)]">
+            <Package className="h-4 w-4" aria-hidden="true" />
+            Refill heads-up
+          </div>
+          <ul className="mt-2 divide-y divide-[var(--border-subtle)] text-xs">
+            {dash.lowStockSupplements.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-1 last:pb-0"
+              >
+                <div>
+                  <span className="font-semibold text-[var(--text-primary)]">{item.name}</span>
+                  <span className="ml-2 font-metric text-[var(--text-secondary)]">
+                    {item.servingsRemaining ?? 0} servings left
+                    {item.estimatedDaysLeft !== null ? ` (~${item.estimatedDaysLeft}d)` : ""}
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={groceryBusyId === item.id}
+                  onClick={() =>
+                    void handleAddToGrocery(item.id, item.linkedGroceryName || item.name)
+                  }
+                >
+                  <ShoppingBasket className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add to grocery
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {/* Consistency summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -428,6 +550,37 @@ export function SupplementsPage() {
                   </div>
                 </div>
 
+                {/* Bottle refill countdown row */}
+                {supp.refillStatus && supp.refillStatus.servingsRemaining !== null && (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/70 px-3 py-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Package className="h-3.5 w-3.5 text-[var(--text-secondary)]" aria-hidden="true" />
+                      <span className="font-metric font-medium text-[var(--text-primary)]">
+                        {supp.refillStatus.servingsRemaining} servings left
+                      </span>
+                      {supp.refillStatus.estimatedDaysLeft !== null && (
+                        <span className="font-metric text-[var(--text-secondary)]">
+                          · ~{supp.refillStatus.estimatedDaysLeft} days
+                        </span>
+                      )}
+                      {supp.refillStatus.isLowStock && (
+                        <Badge tone="amber">Low stock</Badge>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={groceryBusyId === supp.id}
+                      onClick={() =>
+                        void handleAddToGrocery(supp.id, supp.linkedGroceryName || supp.name)
+                      }
+                    >
+                      <ShoppingBasket className="h-3.5 w-3.5" aria-hidden="true" />
+                      Add to grocery
+                    </Button>
+                  </div>
+                )}
+
                 {supp.ingredients.length > 0 && (
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {supp.ingredients.map((ing) => (
@@ -439,34 +592,146 @@ export function SupplementsPage() {
                   </div>
                 )}
 
-                {supp.schedules.length > 0 && (
-                  <div className="mt-2.5 space-y-1 text-xs text-[var(--text-secondary)]">
-                    {supp.schedules.map((sc) => (
-                      <div key={sc.id} className="flex items-center justify-between gap-2">
-                        <span>
-                          {SUPPLEMENT_FREQ_LABELS[sc.frequency]} at {sc.scheduledTime} ·{" "}
-                          {sc.doseQuantity} {sc.doseUnit}
-                          {sc.isPaused ? " (Paused)" : ""}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void updateSupplementSchedule(sc.id, { isPaused: !sc.isPaused })
-                              .then(() => loadAll(dash.date))
-                              .catch((err) =>
-                                setError(
-                                  err instanceof Error ? err.message : "Could not update schedule"
-                                )
-                              )
-                          }
-                          className="font-medium text-[var(--accent-ink)] underline underline-offset-2"
-                        >
-                          {sc.isPaused ? "Resume" : "Pause"}
-                        </button>
-                      </div>
-                    ))}
+                {/* Multi-dose schedule editor */}
+                <div className="mt-3 space-y-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--text-secondary)]">
+                      Dose schedules ({supp.schedules.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (addingSchedForId === supp.id) {
+                          setAddingSchedForId(null);
+                        } else {
+                          setAddingSchedForId(supp.id);
+                          setNewSchedTime(supp.schedules.length > 0 ? "21:00" : "08:00");
+                          setNewSchedQty("1");
+                          setNewSchedUnit(
+                            supp.schedules[0]?.doseUnit || supp.servingSize.replace(/^\d+\s*/, "") || "tablet"
+                          );
+                          setNewSchedFreq("DAILY");
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 font-medium text-[var(--accent-ink)] hover:underline"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      {addingSchedForId === supp.id ? "Close" : "Add dose time"}
+                    </button>
                   </div>
-                )}
+
+                  {supp.schedules.length > 0 && (
+                    <div className="space-y-1.5 text-[var(--text-secondary)]">
+                      {supp.schedules.map((sc) => (
+                        <div key={sc.id} className="flex items-center justify-between gap-2">
+                          <span>
+                            {SUPPLEMENT_FREQ_LABELS[sc.frequency]} at{" "}
+                            <strong className="font-metric text-[var(--text-primary)]">
+                              {sc.scheduledTime}
+                            </strong>{" "}
+                            · {sc.doseQuantity} {sc.doseUnit}
+                            {sc.isPaused ? " (Paused)" : ""}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void updateSupplementSchedule(sc.id, { isPaused: !sc.isPaused })
+                                  .then(() => loadAll(dash.date))
+                                  .catch((err) =>
+                                    setError(
+                                      err instanceof Error ? err.message : "Could not update schedule"
+                                    )
+                                  )
+                              }
+                              className="font-medium text-[var(--accent-ink)] underline underline-offset-2"
+                            >
+                              {sc.isPaused ? "Resume" : "Pause"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void deleteSupplementSchedule(sc.id)
+                                  .then(() => loadAll(dash.date))
+                                  .catch((err) =>
+                                    setError(
+                                      err instanceof Error ? err.message : "Could not delete schedule"
+                                    )
+                                  )
+                              }
+                              aria-label={`Remove ${sc.scheduledTime} schedule`}
+                              className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {addingSchedForId === supp.id && (
+                    <div className="space-y-2.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-2.5">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div>
+                          <label
+                            htmlFor={`add-sched-time-${supp.id}`}
+                            className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                          >
+                            Time
+                          </label>
+                          <input
+                            id={`add-sched-time-${supp.id}`}
+                            type="time"
+                            value={newSchedTime}
+                            onChange={(e) => setNewSchedTime(e.target.value)}
+                            className="min-h-[40px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-sm"
+                          />
+                        </div>
+                        <NumberField
+                          id={`add-sched-qty-${supp.id}`}
+                          label="Qty"
+                          value={newSchedQty}
+                          onValueChange={setNewSchedQty}
+                        />
+                        <TextField
+                          id={`add-sched-unit-${supp.id}`}
+                          label="Unit"
+                          value={newSchedUnit}
+                          onChange={(e) => setNewSchedUnit(e.target.value)}
+                        />
+                        <SelectField
+                          id={`add-sched-freq-${supp.id}`}
+                          label="Frequency"
+                          value={newSchedFreq}
+                          onChange={(e) =>
+                            setNewSchedFreq(e.target.value as SupplementFrequencyType)
+                          }
+                        >
+                          <option value="DAILY">Daily</option>
+                          <option value="MULTIPLE_DAILY">Multiple daily</option>
+                          <option value="AS_NEEDED">As needed</option>
+                        </SelectField>
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setAddingSchedForId(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          loading={savingSched}
+                          onClick={() => void handleAddSchedule(supp)}
+                        >
+                          Save dose time
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </Card>
             ))}
           </div>

@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { WeeklyReflectionCard } from "../components/WeeklyReflectionCard";
 import { Badge, Button, Card, ProgressBar, Skeleton } from "../components/ui";
 import {
   EXPENSE_CATEGORY_LABELS,
@@ -290,6 +291,11 @@ export function InsightsPage() {
               </p>
             </Card>
           )}
+
+          {/* Gentle Weekly Review & Reflection */}
+          <WeeklyReflectionCard
+            weekStart={mode === "weekly" ? weeklyReport?.bounds.startDate : undefined}
+          />
 
           {/* 5 Separate Modular Summary Cards */}
           <div className="grid gap-4 md:grid-cols-2">

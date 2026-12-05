@@ -105,7 +105,7 @@ export function Sheet({ open, onClose, title, footer, children }: SheetProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex max-h-screen max-h-[100dvh] items-end justify-center bg-black/50 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex max-h-screen max-h-[100dvh] items-end justify-center bg-black/45 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -118,16 +118,20 @@ export function Sheet({ open, onClose, title, footer, children }: SheetProps) {
         tabIndex={-1}
         className="flex max-h-[92vh] max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl outline-none sm:max-h-[90vh] sm:max-h-[90dvh] sm:w-[min(640px,calc(100vw-32px))] sm:rounded-[var(--radius-card)]"
       >
+        <div
+          className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[var(--border-strong)] sm:hidden"
+          aria-hidden="true"
+        />
         {/* Sticky header */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <h2 id={titleId} className="text-base font-semibold text-[var(--text-primary)]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3">
+          <h2 id={titleId} className="font-display text-base font-semibold tracking-tight text-[var(--text-primary)]">
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
             <X className="h-5 w-5" />
           </button>

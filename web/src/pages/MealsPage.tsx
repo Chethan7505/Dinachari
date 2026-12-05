@@ -1,8 +1,19 @@
-import { Bookmark, Edit2, Plus, Sparkles, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Bookmark, CalendarClock, Edit2, Plus, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AiFoodEstimateSheet } from "../components/AiFoodEstimateSheet";
-import { LogMealSheet } from "../components/LogMealSheet";
-import { Badge, Button, Card, ConfirmSheet, DateNavigator, EmptyState, Skeleton } from "../components/ui";
+import { EatNextCard } from "../components/EatNextCard";
+import { LogMealSheet, type MealDraftPrefill } from "../components/LogMealSheet";
+import { MessMenuSection } from "../components/MessMenuSection";
+import {
+  Button,
+  Card,
+  ConfirmSheet,
+  DateNavigator,
+  EmptyState,
+  Skeleton,
+  Toast,
+} from "../components/ui";
 import {
   deleteMeal,
   deleteMealTemplate,
@@ -18,6 +29,8 @@ import {
 } from "../lib/api";
 import { formatMealItemQuantity } from "../lib/format";
 
+type MealsTab = "today" | "menu" | "templates";
+
 function formatTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
@@ -28,17 +41,28 @@ function formatTime(iso: string): string {
 }
 
 export function MealsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab") === "menu"
+    ? "menu"
+    : searchParams.get("tab") === "templates"
+      ? "templates"
+      : "today";
+
+  const [activeTab, setActiveTab] = useState<MealsTab>(initialTab);
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [today, setToday] = useState<string>("");
   const [data, setData] = useState<MealsDayResponse | null>(null);
   const [templates, setTemplates] = useState<MealTemplateRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [eatNextRefreshKey, setEatNextRefreshKey] = useState(0);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [aiSheetOpen, setAiSheetOpen] = useState(false);
   const [editingMeal, setEditingMeal] = useState<MealRecord | null>(null);
   const [templateToLoad, setTemplateToLoad] = useState<string | null>(null);
+  const [prefillDraft, setPrefillDraft] = useState<MealDraftPrefill | null>(null);
+
   const [confirmDelete, setConfirmDelete] = useState<{
     type: "meal" | "template";
     id: string;
@@ -46,6 +70,29 @@ export function MealsPage() {
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const [toast, setToast] = useState<{ message: string; tone?: "neutral" | "danger" } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((message: string, tone: "neutral" | "danger" = "neutral") => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ message, tone });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
+  }, []);
+
+  useEffect(() => {
+    const param = searchParams.get("tab");
+    if (param === "menu") setActiveTab("menu");
+    else if (param === "templates") setActiveTab("templates");
+  }, [searchParams]);
+
+  function handleSelectTab(tab: MealsTab) {
+    setActiveTab(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab === "today") next.delete("tab");
+    else next.set("tab", tab);
+    setSearchParams(next, { replace: true });
+  }
 
   const loadMeals = useCallback(async (date?: string) => {
     setLoading(true);
@@ -59,6 +106,7 @@ export function MealsPage() {
       setData(mealsRes);
       setToday(dashRes.today);
       setTemplates(tplRes.templates);
+      setEatNextRefreshKey((k) => k + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load meals");
     } finally {
@@ -69,6 +117,13 @@ export function MealsPage() {
   useEffect(() => {
     void loadMeals(selectedDate);
   }, [loadMeals, selectedDate]);
+
+  function openNewMealSheet(draft?: MealDraftPrefill) {
+    setEditingMeal(null);
+    setTemplateToLoad(null);
+    setPrefillDraft(draft ?? null);
+    setSheetOpen(true);
+  }
 
   async function handleConfirmDelete() {
     if (!confirmDelete) return;
@@ -121,16 +176,15 @@ export function MealsPage() {
   if (!data) return null;
 
   const totals = data.dayTotals.totals;
-  const approxTag = "approx.";
 
   return (
     <div className="space-y-6">
       {/* Header + DateNavigator */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Meals</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight">Meals</h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Track what you ate and how each meal felt.
+            Log meals, follow your PG mess calendar, and see practical next-meal ideas.
           </p>
         </div>
 
@@ -143,26 +197,52 @@ export function MealsPage() {
           />
           {data.isEditable && (
             <>
-              <Button
-                variant="secondary"
-                onClick={() => setAiSheetOpen(true)}
-              >
+              <Button variant="secondary" size="sm" onClick={() => setAiSheetOpen(true)}>
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
                 AI Estimate
               </Button>
-              <Button
-                onClick={() => {
-                  setEditingMeal(null);
-                  setTemplateToLoad(null);
-                  setSheetOpen(true);
-                }}
-              >
+              <Button size="sm" onClick={() => openNewMealSheet()}>
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Log a meal
               </Button>
             </>
           )}
         </div>
+      </div>
+
+      {/* Segmented View Switcher */}
+      <div
+        className="inline-grid w-full grid-cols-3 gap-1 rounded-2xl bg-[var(--bg-surface-muted)] p-1 sm:w-auto"
+        role="tablist"
+        aria-label="Meals workspace view"
+      >
+        {(
+          [
+            { id: "today", label: "Today's meals", icon: UtensilsCrossed },
+            { id: "menu", label: "PG Mess Menu", icon: CalendarClock },
+            { id: "templates", label: `Templates (${templates.length})`, icon: Bookmark },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => handleSelectTab(tab.id)}
+              className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-medium transition sm:text-sm ${
+                selected
+                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {!data.isEditable && (
@@ -180,224 +260,285 @@ export function MealsPage() {
         </p>
       )}
 
-      {/* Daily approximate nutrition summary */}
-      <Card>
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Day totals</h2>
-          <Badge tone="neutral">{approxTag}</Badge>
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="text-xs text-[var(--text-secondary)]">Energy</div>
-            <div className="mt-0.5 text-lg font-semibold">
-              {totals.kcal !== null && totals.kcal !== undefined
-                ? `${Math.round(totals.kcal)} kcal`
-                : "—"}
-            </div>
-          </div>
-          <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="text-xs text-[var(--text-secondary)]">Protein</div>
-            <div className="mt-0.5 text-lg font-semibold">
-              {totals.protein !== null && totals.protein !== undefined ? `${totals.protein} g` : "—"}
-            </div>
-          </div>
-          <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="text-xs text-[var(--text-secondary)]">Carbs</div>
-            <div className="mt-0.5 text-lg font-semibold">
-              {totals.carbs !== null && totals.carbs !== undefined ? `${totals.carbs} g` : "—"}
-            </div>
-          </div>
-          <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="text-xs text-[var(--text-secondary)]">Fat</div>
-            <div className="mt-0.5 text-lg font-semibold">
-              {totals.fat !== null && totals.fat !== undefined ? `${totals.fat} g` : "—"}
-            </div>
-          </div>
-          <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="text-xs text-[var(--text-secondary)]">Fibre</div>
-            <div className="mt-0.5 text-lg font-semibold">
-              {totals.fibre !== null && totals.fibre !== undefined ? `${totals.fibre} g` : "—"}
-            </div>
-          </div>
-        </div>
-
-        {data.dayTotals.hasApproximations && (
-          <p className="mt-2.5 text-xs text-[var(--text-muted)]">
-            Some logged items are missing one or more nutrient values; totals are approximate.
-          </p>
-        )}
-      </Card>
-
-      {/* Saved templates */}
-      {templates.length > 0 && data.isEditable && (
-        <section className="space-y-2.5">
-          <h2 className="text-base font-semibold">Saved templates</h2>
-          <div className="flex flex-wrap gap-2">
-            {templates.map((tpl) => (
-              <div
-                key={tpl.id}
-                className="flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingMeal(null);
-                    setTemplateToLoad(tpl.id);
-                    setSheetOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 font-medium hover:text-[var(--accent-ink)]"
-                >
-                  <Bookmark className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-                  {tpl.name}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeleteError(null);
-                    setConfirmDelete({ type: "template", id: tpl.id, label: tpl.name });
-                  }}
-                  aria-label={`Delete template ${tpl.name}`}
-                  className="ml-1 rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Meal timeline */}
-      <section className="space-y-3">
-        <h2 className="text-base font-semibold">Logged meals</h2>
-
-        {data.meals.length === 0 ? (
-          <EmptyState
-            title="No meals logged for this day"
-            description="Log your first meal to track approximate nutrients and meal feelings."
-            action={
-              data.isEditable ? (
-                <Button
-                  onClick={() => {
-                    setEditingMeal(null);
-                    setTemplateToLoad(null);
-                    setSheetOpen(true);
-                  }}
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Log your first meal
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <div className="space-y-3">
-            {data.meals.map((meal) => {
-              const mealKcal = meal.mealTotals.totals.kcal;
-              const mealProtein = meal.mealTotals.totals.protein;
-
-              return (
-                <Card key={meal.id}>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Badge tone="accent">{MEAL_TYPE_LABELS[meal.mealType]}</Badge>
-                      <span className="text-xs text-[var(--text-secondary)]">
-                        {formatTime(meal.loggedAt)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-medium text-[var(--text-secondary)]">
-                        approx. {mealKcal !== null && mealKcal !== undefined ? `${Math.round(mealKcal)} kcal` : "—"}
-                        {mealProtein !== null && mealProtein !== undefined ? ` · ${mealProtein} g protein` : ""}
-                      </span>
-
-                      {data.isEditable && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingMeal(meal);
-                              setTemplateToLoad(null);
-                              setSheetOpen(true);
-                            }}
-                            aria-label={`Edit ${MEAL_TYPE_LABELS[meal.mealType]}`}
-                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
-                          >
-                            <Edit2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDeleteError(null);
-                              setConfirmDelete({
-                                type: "meal",
-                                id: meal.id,
-                                label: MEAL_TYPE_LABELS[meal.mealType],
-                              });
-                            }}
-                            aria-label={`Delete ${MEAL_TYPE_LABELS[meal.mealType]}`}
-                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        </>
-                      )}
-                    </div>
+      {activeTab === "menu" ? (
+        <MessMenuSection
+          date={data.date}
+          isEditable={data.isEditable}
+          onMealLogged={() => void loadMeals(data.date)}
+          onEditBeforeSaving={(draft) => openNewMealSheet(draft)}
+          onNotify={showToast}
+        />
+      ) : activeTab === "templates" ? (
+        <section className="space-y-3">
+          {templates.length === 0 ? (
+            <EmptyState
+              title="No saved meal templates yet"
+              description="Tick 'Save as reusable meal template' while logging any meal to reuse it in one tap."
+              action={
+                data.isEditable ? (
+                  <Button size="sm" onClick={() => openNewMealSheet()}>
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Log a meal
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {templates.map((tpl) => (
+                <Card key={tpl.id} padding="md" className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {tpl.name}
+                    </h2>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {MEAL_TYPE_LABELS[tpl.mealType]} · {tpl.items.length}{" "}
+                      {tpl.items.length === 1 ? "item" : "items"}
+                    </p>
                   </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {data.isEditable && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setEditingMeal(null);
+                          setPrefillDraft(null);
+                          setTemplateToLoad(tpl.id);
+                          setSheetOpen(true);
+                        }}
+                      >
+                        Use
+                      </Button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteError(null);
+                        setConfirmDelete({ type: "template", id: tpl.id, label: tpl.name });
+                      }}
+                      aria-label={`Delete template ${tpl.name}`}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <div className="space-y-6">
+          {/* Daily approximate nutrition summary */}
+          <Card>
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-display text-base font-semibold">Day totals</h2>
+              <span className="font-metric text-xs text-[var(--text-muted)]">approx.</span>
+            </div>
 
-                  {/* Food items */}
-                  <ul className="mt-3 divide-y divide-[var(--border-subtle)] text-sm">
-                    {meal.items.map((item) => (
-                      <li key={item.id} className="flex items-center justify-between gap-2 py-1.5">
-                        <div>
-                          <span className="font-medium">{item.foodName}</span>
-                          {item.requiresCooking && (
-                            <span className="ml-2 text-xs text-[var(--amber-ink)]">
-                              Cook thoroughly
-                            </span>
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/75 p-3">
+                <div className="text-xs text-[var(--text-secondary)]">Energy</div>
+                <div className="font-metric mt-0.5 text-lg font-semibold">
+                  {totals.kcal !== null && totals.kcal !== undefined
+                    ? `${Math.round(totals.kcal)} kcal`
+                    : "—"}
+                </div>
+              </div>
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/75 p-3">
+                <div className="text-xs text-[var(--text-secondary)]">Protein</div>
+                <div className="font-metric mt-0.5 text-lg font-semibold">
+                  {totals.protein !== null && totals.protein !== undefined
+                    ? `${totals.protein} g`
+                    : "—"}
+                </div>
+              </div>
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/75 p-3">
+                <div className="text-xs text-[var(--text-secondary)]">Carbs</div>
+                <div className="font-metric mt-0.5 text-lg font-semibold">
+                  {totals.carbs !== null && totals.carbs !== undefined ? `${totals.carbs} g` : "—"}
+                </div>
+              </div>
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/75 p-3">
+                <div className="text-xs text-[var(--text-secondary)]">Fat</div>
+                <div className="font-metric mt-0.5 text-lg font-semibold">
+                  {totals.fat !== null && totals.fat !== undefined ? `${totals.fat} g` : "—"}
+                </div>
+              </div>
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/75 p-3">
+                <div className="text-xs text-[var(--text-secondary)]">Fibre</div>
+                <div className="font-metric mt-0.5 text-lg font-semibold">
+                  {totals.fibre !== null && totals.fibre !== undefined ? `${totals.fibre} g` : "—"}
+                </div>
+              </div>
+            </div>
+
+            {data.dayTotals.hasApproximations && (
+              <p className="mt-2.5 text-xs text-[var(--text-muted)]">
+                Some logged items are missing one or more nutrient values; totals are approximate.
+              </p>
+            )}
+          </Card>
+
+          {/* 2-column desktop split: Logged meals + Eat Next */}
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Logged meals */}
+            <section className="space-y-3 lg:col-span-7">
+              <h2 className="font-display text-base font-semibold">Logged meals</h2>
+
+              {data.meals.length === 0 ? (
+                <EmptyState
+                  title="No meals logged for this day"
+                  description="Log a meal directly, copy a recent meal, or tap I ate this from your PG Mess Menu."
+                  action={
+                    data.isEditable ? (
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <Button size="sm" onClick={() => openNewMealSheet()}>
+                          <Plus className="h-4 w-4" aria-hidden="true" />
+                          Log a meal
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleSelectTab("menu")}
+                        >
+                          <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                          Open PG menu
+                        </Button>
+                      </div>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <div className="space-y-3">
+                  {data.meals.map((meal) => {
+                    const mealKcal = meal.mealTotals.totals.kcal;
+                    const mealProtein = meal.mealTotals.totals.protein;
+
+                    return (
+                      <Card key={meal.id}>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-display text-base font-semibold text-[var(--text-primary)]">
+                              {MEAL_TYPE_LABELS[meal.mealType]}
+                            </h3>
+                            <p className="font-metric text-xs text-[var(--text-muted)]">
+                              {formatTime(meal.loggedAt)}
+                              {" · approx. "}
+                              {mealKcal !== null && mealKcal !== undefined
+                                ? `${Math.round(mealKcal)} kcal`
+                                : "—"}
+                              {mealProtein !== null && mealProtein !== undefined
+                                ? ` · ${mealProtein} g protein`
+                                : ""}
+                            </p>
+                          </div>
+
+                          {data.isEditable && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMeal(meal);
+                                  setTemplateToLoad(null);
+                                  setPrefillDraft(null);
+                                  setSheetOpen(true);
+                                }}
+                                aria-label={`Edit ${MEAL_TYPE_LABELS[meal.mealType]}`}
+                                className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
+                              >
+                                <Edit2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteError(null);
+                                  setConfirmDelete({
+                                    type: "meal",
+                                    id: meal.id,
+                                    label: MEAL_TYPE_LABELS[meal.mealType],
+                                  });
+                                }}
+                                aria-label={`Delete ${MEAL_TYPE_LABELS[meal.mealType]}`}
+                                className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            </div>
                           )}
                         </div>
-                        <span className="text-xs text-[var(--text-secondary)]">
-                          {formatMealItemQuantity(item.quantity, item.unit)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
 
-                  {/* Separate Satisfaction & Fullness badges */}
-                  {(meal.satisfaction !== null || meal.fullness !== null) && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {meal.satisfaction !== null && (
-                        <Badge tone="neutral">
-                          Satisfaction: {meal.satisfaction}/5 ({SATISFACTION_LABELS[meal.satisfaction]})
-                        </Badge>
-                      )}
-                      {meal.fullness !== null && (
-                        <Badge tone="neutral">
-                          Fullness: {meal.fullness}/5 ({FULLNESS_LABELS[meal.fullness]})
-                        </Badge>
-                      )}
-                    </div>
-                  )}
+                        <ul className="mt-3 divide-y divide-[var(--border-subtle)] text-sm">
+                          {meal.items.map((item) => (
+                            <li key={item.id} className="flex items-center justify-between gap-2 py-1.5">
+                              <div className="min-w-0">
+                                <span className="font-medium text-[var(--text-primary)]">
+                                  {item.foodName}
+                                </span>
+                                {item.requiresCooking && (
+                                  <span className="ml-2 text-xs text-[var(--amber-ink)]">
+                                    Cook thoroughly
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-metric shrink-0 text-xs text-[var(--text-secondary)]">
+                                {formatMealItemQuantity(item.quantity, item.unit)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
 
-                  {meal.notes && (
-                    <p className="mt-2.5 text-xs text-[var(--text-secondary)]">{meal.notes}</p>
-                  )}
-                </Card>
-              );
-            })}
+                        {(meal.satisfaction !== null || meal.fullness !== null) && (
+                          <p className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-secondary)]">
+                            {[
+                              meal.satisfaction !== null
+                                ? `Satisfaction ${meal.satisfaction}/5 (${SATISFACTION_LABELS[meal.satisfaction]})`
+                                : null,
+                              meal.fullness !== null
+                                ? `Fullness ${meal.fullness}/5 (${FULLNESS_LABELS[meal.fullness]})`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        )}
+
+                        {meal.notes && (
+                          <p className="mt-2 text-xs text-[var(--text-muted)]">{meal.notes}</p>
+                        )}
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Right column: Rule-Based What Should I Eat Next */}
+            <aside className="lg:col-span-5">
+              <EatNextCard
+                date={data.date}
+                refreshKey={eatNextRefreshKey}
+                isEditable={data.isEditable}
+                onLogSuggestion={(draft) => openNewMealSheet(draft)}
+                onLogged={() => void loadMeals(data.date)}
+                onNotify={showToast}
+              />
+            </aside>
           </div>
-        )}
-      </section>
+        </div>
+      )}
 
       <LogMealSheet
         open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
+        onClose={() => {
+          setSheetOpen(false);
+          setPrefillDraft(null);
+        }}
         date={data.date}
         initialMeal={editingMeal}
         initialTemplateId={templateToLoad}
+        initialDraft={prefillDraft}
         onSaved={() => void loadMeals(data.date)}
       />
 
@@ -406,11 +547,7 @@ export function MealsPage() {
         onClose={() => setAiSheetOpen(false)}
         date={data.date}
         onSaved={() => void loadMeals(data.date)}
-        onFallbackManual={() => {
-          setEditingMeal(null);
-          setTemplateToLoad(null);
-          setSheetOpen(true);
-        }}
+        onFallbackManual={() => openNewMealSheet()}
       />
 
       <ConfirmSheet
@@ -429,6 +566,8 @@ export function MealsPage() {
         error={deleteError}
         onConfirm={() => void handleConfirmDelete()}
       />
+
+      {toast && <Toast message={toast.message} tone={toast.tone} />}
     </div>
   );
 }

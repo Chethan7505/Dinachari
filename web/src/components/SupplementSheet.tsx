@@ -54,6 +54,9 @@ export function SupplementSheet({
   const [servingSize, setServingSize] = useState("1 tablet");
   const [startDate, setStartDate] = useState(() => todayIsoLocal());
   const [endDate, setEndDate] = useState("");
+  const [servingsRemainingRaw, setServingsRemainingRaw] = useState("");
+  const [lowStockThresholdRaw, setLowStockThresholdRaw] = useState("");
+  const [linkedGroceryName, setLinkedGroceryName] = useState("");
   const [notes, setNotes] = useState("");
   const [ingredients, setIngredients] = useState<IngredientDraft[]>([]);
 
@@ -80,6 +83,19 @@ export function SupplementSheet({
       setServingSize(initialSupplement.servingSize);
       setStartDate(initialSupplement.startDate);
       setEndDate(initialSupplement.endDate ?? "");
+      setServingsRemainingRaw(
+        initialSupplement.servingsRemaining !== null &&
+          initialSupplement.servingsRemaining !== undefined
+          ? String(initialSupplement.servingsRemaining)
+          : ""
+      );
+      setLowStockThresholdRaw(
+        initialSupplement.lowStockThreshold !== null &&
+          initialSupplement.lowStockThreshold !== undefined
+          ? String(initialSupplement.lowStockThreshold)
+          : ""
+      );
+      setLinkedGroceryName(initialSupplement.linkedGroceryName ?? "");
       setNotes(initialSupplement.notes ?? "");
       setIngredients(
         initialSupplement.ingredients.map((i) => ({
@@ -98,6 +114,9 @@ export function SupplementSheet({
       setServingSize("1 tablet");
       setStartDate(todayIsoLocal());
       setEndDate("");
+      setServingsRemainingRaw("");
+      setLowStockThresholdRaw("");
+      setLinkedGroceryName("");
       setNotes("");
       setIngredients([]);
       setAddSchedule(true);
@@ -197,6 +216,21 @@ export function SupplementSheet({
       };
     }
 
+    const parsedServingsRem = servingsRemainingRaw.trim()
+      ? parseDecimalInput(servingsRemainingRaw)
+      : null;
+    if (parsedServingsRem !== null && (Number.isNaN(parsedServingsRem) || parsedServingsRem < 0)) {
+      setError("Servings remaining must be 0 or greater.");
+      return;
+    }
+    const parsedLowThresh = lowStockThresholdRaw.trim()
+      ? parseDecimalInput(lowStockThresholdRaw)
+      : null;
+    if (parsedLowThresh !== null && (Number.isNaN(parsedLowThresh) || parsedLowThresh < 0)) {
+      setError("Low-stock alert threshold must be 0 or greater.");
+      return;
+    }
+
     setSaving(true);
     try {
       if (isEditing && initialSupplement) {
@@ -207,6 +241,9 @@ export function SupplementSheet({
           servingSize: servingSize.trim() || "1 serving",
           startDate,
           endDate: endDate || null,
+          servingsRemaining: parsedServingsRem,
+          lowStockThreshold: parsedLowThresh,
+          linkedGroceryName: linkedGroceryName.trim() || null,
           notes: notes.trim() || null,
           ingredients: parsedIngredients,
         });
@@ -218,6 +255,9 @@ export function SupplementSheet({
           servingSize: servingSize.trim() || "1 serving",
           startDate,
           endDate: endDate || null,
+          servingsRemaining: parsedServingsRem,
+          lowStockThreshold: parsedLowThresh,
+          linkedGroceryName: linkedGroceryName.trim() || null,
           notes: notes.trim() || null,
           ingredients: parsedIngredients,
           schedule: schedulePayload,
@@ -486,6 +526,42 @@ export function SupplementSheet({
             )}
           </div>
         )}
+
+        {/* Optional Bottle Refill Countdown */}
+        <div className="space-y-2.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] p-3">
+          <div>
+            <h3 className="text-sm font-semibold">Bottle refill tracking (optional)</h3>
+            <p className="text-xs text-[var(--text-muted)]">
+              Automatically counts down when you mark a dose taken and alerts you to reorder.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField
+              id="supp-servings-remaining"
+              label="Servings left"
+              optional
+              value={servingsRemainingRaw}
+              onValueChange={setServingsRemainingRaw}
+              placeholder="e.g. 60"
+            />
+            <NumberField
+              id="supp-low-threshold"
+              label="Low-stock alert at"
+              optional
+              value={lowStockThresholdRaw}
+              onValueChange={setLowStockThresholdRaw}
+              placeholder="e.g. 10"
+            />
+          </div>
+          <TextField
+            id="supp-grocery-name"
+            label="Grocery list label"
+            optional
+            value={linkedGroceryName}
+            onChange={(e) => setLinkedGroceryName(e.target.value)}
+            placeholder="Defaults to supplement name"
+          />
+        </div>
 
         <TextField
           id="supp-notes"

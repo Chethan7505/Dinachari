@@ -13,13 +13,17 @@ import { createAccountRouter } from "./routes/account.js";
 import { createAiFoodRouter } from "./routes/aiFood.js";
 import { createAnalyticsRouter } from "./routes/analytics.js";
 import { createDashboardRouter } from "./routes/dashboard.js";
+import { createEatNextRouter } from "./routes/eatNext.js";
 import { createFoodsRouter } from "./routes/foods.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createInventoryRouter } from "./routes/inventory.js";
+import { createLifeModesRouter } from "./routes/lifeModes.js";
 import { createMealsRouter } from "./routes/meals.js";
+import { createMessMenuRouter } from "./routes/messMenu.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
 import { createOnboardingRouter } from "./routes/onboarding.js";
 import { createProfileRouter } from "./routes/profile.js";
+import { createRecipesRouter } from "./routes/recipes.js";
 import { createSupplementsRouter } from "./routes/supplements.js";
 import { createTargetsRouter } from "./routes/targets.js";
 import { createWearablesRouter } from "./routes/wearables.js";
@@ -47,6 +51,7 @@ export interface AppDependencies {
   db?: PrismaClient;
   oidc?: OidcProvider;
   aiProvider?: import("./lib/ai/types.js").AiFoodProvider;
+  fetchImpl?: typeof fetch;
 }
 
 export function createApp(deps: AppDependencies = {}) {
@@ -98,8 +103,11 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createOnboardingRouter({ env, db }));
   app.use("/api", createTargetsRouter({ env, db }));
   app.use("/api", createDashboardRouter({ env, db }));
-  app.use("/api", createFoodsRouter({ env, db }));
+  app.use("/api", createFoodsRouter({ env, db, fetchImpl: deps.fetchImpl }));
+  app.use("/api", createRecipesRouter({ env, db }));
   app.use("/api", createMealsRouter({ env, db }));
+  app.use("/api", createMessMenuRouter({ env, db }));
+  app.use("/api", createEatNextRouter({ db }));
   app.use("/api", createHealthRouter({ env, db }));
   app.use("/api", createSupplementsRouter({ env, db }));
   app.use("/api", createWorkoutsRouter({ env, db }));
@@ -108,6 +116,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createAnalyticsRouter({ db }));
   app.use("/api", createAiFoodRouter({ env, db, aiProvider: deps.aiProvider }));
   app.use("/api", createWearablesRouter({ env, db }));
+  app.use("/api", createLifeModesRouter({ env, db }));
   app.use("/api", createAccountRouter({ env, db }));
 
   app.use("/api", (_req, res) => {

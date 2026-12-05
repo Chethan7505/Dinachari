@@ -2,7 +2,13 @@ import type { PrismaClient } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { withUserDb } from "../db.js";
-import { addDaysToDateString, getLocalDateString, validateEditableDate, validateViewDate } from "../domain/habits.js";
+import {
+  addDaysToDateString,
+  getLocalDateString,
+  parseDateStringToUtcDate,
+  validateEditableDate,
+  validateViewDate,
+} from "../domain/habits.js";
 import {
   computeMealItemSnapshot,
   computeProteinGap,
@@ -280,6 +286,64 @@ export function createMealsRouter(deps: { env: AppEnv; db: PrismaClient }): Rout
         proteinTarget,
         proteinGap,
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ── GET /api/meals/recent-by-type?mealType=BREAKFAST&beforeDate=YYYY-MM-DD ─
+  router.get("/meals/recent-by-type", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const parsedType = mealTypeSchema.safeParse(req.query.mealType);
+      if (!parsedType.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Valid mealType query param is required");
+      }
+      const beforeDateStr =
+        typeof req.query.beforeDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.beforeDate)
+          ? req.query.beforeDate
+          : null;
+
+      const meals = await withUserDb(
+        userId,
+        (tx) =>
+          tx.meal.findMany({
+            where: {
+              userId,
+              deletedAt: null,
+              mealType: parsedType.data,
+              ...(beforeDateStr ? { logDate: { lt: parseDateStringToUtcDate(beforeDateStr) } } : {}),
+            },
+            include: {
+              items: {
+                include: {
+                  food: {
+                    select: { name: true, category: true, requiresCooking: true, basis: true },
+                  },
+                },
+              },
+            },
+            orderBy: [{ logDate: "desc" }, { loggedAt: "desc" }],
+            take: 6,
+          }),
+        db
+      );
+
+      const seen = new Set<string>();
+      const uniqueMeals: ReturnType<typeof formatMeal>[] = [];
+      for (const m of meals) {
+        if (m.items.length === 0) continue;
+        const fp = m.items
+          .map((it) => `${it.foodId}:${it.quantity}:${it.unit}`)
+          .sort()
+          .join("|");
+        if (seen.has(fp)) continue;
+        seen.add(fp);
+        uniqueMeals.push(formatMeal(m));
+        if (uniqueMeals.length >= 3) break;
+      }
+
+      res.json({ meals: uniqueMeals });
     } catch (err) {
       next(err);
     }

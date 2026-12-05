@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { SEED_FOODS, SEED_NUTRIENTS } from "../../prisma/seedFoodsData.js";
+import { inferFoodPrepType } from "../domain/messMenu.js";
 import { DEFAULT_EXERCISES } from "../domain/workouts.js";
 
 type Row = Record<string, unknown>;
@@ -169,6 +170,31 @@ const RELATIONS: Record<string, Record<string, RelationDef>> = {
       many: true,
     },
   },
+  userFavoriteFood: {
+    food: { target: "food", localField: "foodId", foreignField: "id", many: false },
+  },
+  messMenu: {
+    slots: { target: "messMenuSlot", localField: "id", foreignField: "menuId", many: true },
+  },
+  messMenuSlot: {
+    menu: { target: "messMenu", localField: "menuId", foreignField: "id", many: false },
+    items: { target: "messMenuSlotItem", localField: "id", foreignField: "slotId", many: true },
+  },
+  messMenuSlotItem: {
+    slot: { target: "messMenuSlot", localField: "slotId", foreignField: "id", many: false },
+    food: { target: "food", localField: "foodId", foreignField: "id", many: false },
+  },
+  wearableSyncToken: {
+    user: { target: "user", localField: "userId", foreignField: "id", many: false },
+  },
+  recipe: {
+    linkedFood: { target: "food", localField: "linkedFoodId", foreignField: "id", many: false },
+    ingredients: { target: "recipeIngredient", localField: "id", foreignField: "recipeId", many: true },
+  },
+  recipeIngredient: {
+    recipe: { target: "recipe", localField: "recipeId", foreignField: "id", many: false },
+    food: { target: "food", localField: "foodId", foreignField: "id", many: false },
+  },
 };
 
 const MODEL_DEFAULTS: Record<string, () => Row> = {
@@ -189,10 +215,16 @@ const MODEL_DEFAULTS: Record<string, () => Row> = {
     livesInHostelOrPg: null,
     hasFridge: null,
     hasKettleOrCooking: null,
+    waterPresetsMl: [250, 500, 750],
     specialisedNeedsFlag: false,
     onboardingCompletedAt: null,
   }),
-  habitDefinition: () => ({ isActive: true, targetCount: null }),
+  habitDefinition: () => ({
+    isActive: true,
+    targetCount: null,
+    isCustom: false,
+    archivedAt: null,
+  }),
   habitLog: () => ({
     quantity: 1,
     alternativeKey: null,
@@ -205,8 +237,41 @@ const MODEL_DEFAULTS: Record<string, () => Row> = {
     ownerUserId: null,
     aliases: [],
     requiresCooking: false,
+    prepType: null,
     notes: null,
     isActive: true,
+  }),
+  userFavoriteFood: () => ({}),
+  messMenu: () => ({ cycleWeeks: 1, isActive: true }),
+  messMenuSlot: () => ({ weekIndex: 0, notes: null }),
+  messMenuSlotItem: () => ({ sortOrder: 0 }),
+  wearableSyncToken: () => ({
+    provider: "HEALTH_CONNECT",
+    deviceName: null,
+    lastUsedAt: null,
+    revokedAt: null,
+  }),
+  recipe: () => ({
+    prepType: "KETTLE",
+    servingsCount: 1,
+    servingLabel: "1 bowl",
+    totalCookedGrams: null,
+    notes: null,
+    linkedFoodId: null,
+  }),
+  recipeIngredient: () => ({ sortOrder: 0 }),
+  lifeModePeriod: () => ({
+    endDate: null,
+    pauseReminders: false,
+    softenTargets: true,
+    note: null,
+    deletedAt: null,
+  }),
+  habitSkipContext: () => ({ note: null }),
+  weeklyReflection: () => ({
+    highlight: null,
+    blockerNote: null,
+    nextWeekFocus: null,
   }),
   foodServing: () => ({ isDefault: false }),
   meal: () => ({
@@ -250,6 +315,9 @@ const MODEL_DEFAULTS: Record<string, () => Row> = {
     form: "TABLET",
     endDate: null,
     isActive: true,
+    servingsRemaining: null,
+    lowStockThreshold: null,
+    linkedGroceryName: null,
     notes: null,
     deletedAt: null,
   }),
@@ -935,6 +1003,11 @@ export function createMockPrismaClient(): PrismaClient {
       dietType: item.dietType,
       basis: item.basis,
       requiresCooking: item.requiresCooking ?? false,
+      prepType: inferFoodPrepType({
+        name: item.name,
+        category: item.category,
+        requiresCooking: item.requiresCooking ?? false,
+      }),
       notes: item.notes ?? null,
       isActive: true,
       nutrition: {

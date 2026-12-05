@@ -29,28 +29,39 @@ const WORKOUT_CATEGORIES = [
 
 export type WearableWorkoutCategory = (typeof WORKOUT_CATEGORIES)[number];
 
-const activityInputSchema = z
-  .object({
-    externalId: z.string().trim().min(1).max(160).optional(),
-    date: z.string().trim().refine(isValidIsoDateString, "date must be YYYY-MM-DD"),
-    steps: z.coerce.number().int().min(0).max(200000).nullable().optional(),
-    distanceMeters: z.coerce.number().min(0).max(500000).nullable().optional(),
-    activeCaloriesKcal: z.coerce.number().min(0).max(20000).nullable().optional(),
-    restingHeartRateBpm: z.coerce.number().int().min(25).max(240).nullable().optional(),
-    avgHeartRateBpm: z.coerce.number().int().min(25).max(240).nullable().optional(),
-    spo2Pct: z.coerce.number().min(50).max(100).nullable().optional(),
-    notes: z.string().trim().max(300).nullable().optional(),
-  })
-  .refine(
-    (a) =>
-      a.steps != null ||
-      a.distanceMeters != null ||
-      a.activeCaloriesKcal != null ||
-      a.restingHeartRateBpm != null ||
-      a.avgHeartRateBpm != null ||
-      a.spo2Pct != null,
-    "Activity summary must contain at least one metric"
-  );
+const activityInputSchema = z.preprocess(
+  (raw) => {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const obj = raw as Record<string, unknown>;
+      if (obj["date"] === undefined && typeof obj["logDate"] === "string") {
+        return { ...obj, date: obj["logDate"] };
+      }
+    }
+    return raw;
+  },
+  z
+    .object({
+      externalId: z.string().trim().min(1).max(160).optional(),
+      date: z.string().trim().refine(isValidIsoDateString, "date must be YYYY-MM-DD"),
+      steps: z.coerce.number().int().min(0).max(200000).nullable().optional(),
+      distanceMeters: z.coerce.number().min(0).max(500000).nullable().optional(),
+      activeCaloriesKcal: z.coerce.number().min(0).max(20000).nullable().optional(),
+      restingHeartRateBpm: z.coerce.number().int().min(25).max(240).nullable().optional(),
+      avgHeartRateBpm: z.coerce.number().int().min(25).max(240).nullable().optional(),
+      spo2Pct: z.coerce.number().min(50).max(100).nullable().optional(),
+      notes: z.string().trim().max(300).nullable().optional(),
+    })
+    .refine(
+      (a) =>
+        a.steps != null ||
+        a.distanceMeters != null ||
+        a.activeCaloriesKcal != null ||
+        a.restingHeartRateBpm != null ||
+        a.avgHeartRateBpm != null ||
+        a.spo2Pct != null,
+      "Activity summary must contain at least one metric"
+    )
+);
 
 const sleepInputSchema = z
   .object({

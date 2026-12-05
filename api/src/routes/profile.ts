@@ -13,6 +13,7 @@ import {
   type GoalDirection,
   type SexForEquations,
 } from "../domain/nutrition.js";
+import { normalizeWaterPresets } from "../domain/lifeModes.js";
 import { getEnv, type AppEnv } from "../env.js";
 import { AppError } from "../lib/errors.js";
 import { createRequireAuth } from "../middleware/auth.js";
@@ -36,6 +37,7 @@ export const PROFILE_SELECT = {
   livesInHostelOrPg: true,
   hasFridge: true,
   hasKettleOrCooking: true,
+  waterPresetsMl: true,
   specialisedNeedsFlag: true,
   onboardingCompletedAt: true,
 } as const;
@@ -76,6 +78,7 @@ const updateProfileSchema = z.object({
   livesInHostelOrPg: z.boolean().nullable().optional(),
   hasFridge: z.boolean().nullable().optional(),
   hasKettleOrCooking: z.boolean().nullable().optional(),
+  waterPresetsMl: z.array(z.number().int().min(50).max(2000)).min(2).max(4).optional(),
   specialisedNeedsFlag: z.boolean().optional(),
   recalculateTargets: z.boolean().optional(),
 });
@@ -199,6 +202,9 @@ export function createProfileRouter(deps: { db: PrismaClient; env?: AppEnv }): R
               ...(data.hasFridge !== undefined ? { hasFridge: data.hasFridge } : {}),
               ...(data.hasKettleOrCooking !== undefined
                 ? { hasKettleOrCooking: data.hasKettleOrCooking }
+                : {}),
+              ...(data.waterPresetsMl !== undefined
+                ? { waterPresetsMl: normalizeWaterPresets(data.waterPresetsMl) }
                 : {}),
               ...(data.specialisedNeedsFlag !== undefined
                 ? { specialisedNeedsFlag: data.specialisedNeedsFlag }

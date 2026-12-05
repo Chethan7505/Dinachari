@@ -13,6 +13,7 @@ import {
 } from "../domain/habits.js";
 import {
   computeSupplementConsistency,
+  computeSupplementRefillStatus,
   resolveScheduleStatusesForDate,
   summarizeSupplementIngredients,
   type IntakeInput,
@@ -55,6 +56,9 @@ const createSupplementSchema = z.object({
   startDate: isoDateSchema.optional(),
   endDate: isoDateSchema.nullable().optional(),
   isActive: z.boolean().default(true),
+  servingsRemaining: z.number().min(0).max(10000).nullable().optional(),
+  lowStockThreshold: z.number().min(0).max(5000).nullable().optional(),
+  linkedGroceryName: z.string().trim().max(120).nullable().optional(),
   notes: z.string().trim().max(400).nullable().optional(),
   ingredients: z.array(ingredientSchema).max(30).default([]),
   schedule: scheduleBodySchema.omit({ supplementId: true }).optional(),
@@ -162,19 +166,32 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
       );
 
       res.json({
-        supplements: supplements.map((s) => ({
-          id: s.id,
-          name: s.name,
-          brand: s.brand,
-          form: s.form,
-          servingSize: s.servingSize,
-          startDate: toIsoDate(s.startDate),
-          endDate: s.endDate ? toIsoDate(s.endDate) : null,
-          isActive: s.isActive,
-          notes: s.notes,
-          ingredients: s.ingredients,
-          schedules: s.schedules.map((sc) => mapSchedule({ ...sc, supplement: { name: s.name } })),
-        })),
+        supplements: supplements.map((s) => {
+          const mappedScheds = s.schedules.map((sc) =>
+            mapSchedule({ ...sc, supplement: { name: s.name } })
+          );
+          return {
+            id: s.id,
+            name: s.name,
+            brand: s.brand,
+            form: s.form,
+            servingSize: s.servingSize,
+            startDate: toIsoDate(s.startDate),
+            endDate: s.endDate ? toIsoDate(s.endDate) : null,
+            isActive: s.isActive,
+            servingsRemaining: s.servingsRemaining,
+            lowStockThreshold: s.lowStockThreshold,
+            linkedGroceryName: s.linkedGroceryName,
+            refillStatus: computeSupplementRefillStatus({
+              servingsRemaining: s.servingsRemaining,
+              lowStockThreshold: s.lowStockThreshold,
+              activeSchedules: mappedScheds,
+            }),
+            notes: s.notes,
+            ingredients: s.ingredients,
+            schedules: mappedScheds,
+          };
+        }),
       });
     } catch (err) {
       next(err);
@@ -276,6 +293,23 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
             activeSupps.map((s) => ({ name: s.name, ingredients: s.ingredients }))
           );
 
+          const lowStockSupplements = activeSupps
+            .map((s) => {
+              const sScheds = mappedSchedules.filter((sc) => sc.supplementId === s.id);
+              const refillStatus = computeSupplementRefillStatus({
+                servingsRemaining: s.servingsRemaining,
+                lowStockThreshold: s.lowStockThreshold,
+                activeSchedules: sScheds,
+              });
+              return {
+                id: s.id,
+                name: s.name,
+                linkedGroceryName: s.linkedGroceryName,
+                ...refillStatus,
+              };
+            })
+            .filter((s) => s.isLowStock);
+
           return {
             date,
             today,
@@ -286,6 +320,7 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
             weeklyConsistency,
             monthlyConsistency,
             ingredientSummary,
+            lowStockSupplements,
             recentIntakes: intakes.slice(0, 20).map((i) => ({
               id: i.id,
               supplementId: i.supplementId,
@@ -369,6 +404,9 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
               startDate: parseDateStringToUtcDate(startDateStr),
               endDate: body.data.endDate ? parseDateStringToUtcDate(body.data.endDate) : null,
               isActive: body.data.isActive,
+              servingsRemaining: body.data.servingsRemaining ?? null,
+              lowStockThreshold: body.data.lowStockThreshold ?? null,
+              linkedGroceryName: body.data.linkedGroceryName ?? null,
               notes: body.data.notes ?? null,
               ingredients: {
                 create: body.data.ingredients.map((ing, idx) => ({
@@ -476,6 +514,9 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
                     ? parseDateStringToUtcDate(body.data.endDate)
                     : null,
               isActive: body.data.isActive,
+              servingsRemaining: body.data.servingsRemaining,
+              lowStockThreshold: body.data.lowStockThreshold,
+              linkedGroceryName: body.data.linkedGroceryName,
               notes: body.data.notes,
             },
             include: {
@@ -523,6 +564,57 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
         db
       );
       res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ── POST /api/supplements/:id/add-to-grocery ────────────────────────────────
+  router.post("/supplements/:id/add-to-grocery", requireAuth, requireCsrf, async (req, res, next) => {
+    try {
+      const userId = req.auth!.user.id;
+      const id = uuidSchema.safeParse(req.params["id"]);
+      if (!id.success) throw new AppError(400, "VALIDATION_ERROR", "Invalid supplement ID");
+
+      const result = await withUserDb(
+        userId,
+        async (tx) => {
+          const supp = await tx.supplement.findFirst({
+            where: { id: id.data, userId, deletedAt: null },
+          });
+          if (!supp) throw new AppError(404, "NOT_FOUND", "Supplement not found");
+
+          const itemName = (supp.linkedGroceryName?.trim() || supp.name).slice(0, 120);
+          const pendingItems = await tx.groceryListItem.findMany({
+            where: { userId, status: "PENDING" },
+          });
+          const existingPending = pendingItems.find(
+            (g) => g.name.trim().toLowerCase() === itemName.toLowerCase()
+          );
+          if (existingPending) {
+            return { groceryItem: existingPending, alreadyPending: true };
+          }
+
+          const created = await tx.groceryListItem.create({
+            data: {
+              userId,
+              name: itemName,
+              category: "SUPPLEMENT",
+              quantity: 1,
+              unit: "bottle",
+              status: "PENDING",
+              notes: supp.servingsRemaining !== null
+                ? `Refill (${Math.round(supp.servingsRemaining)} servings left)`
+                : "Supplement refill",
+              clientRequestId: `supp-refill:${supp.id}:${Date.now()}`,
+            },
+          });
+          return { groceryItem: created, alreadyPending: false };
+        },
+        db
+      );
+
+      res.status(result.alreadyPending ? 200 : 201).json(result);
     } catch (err) {
       next(err);
     }
@@ -802,6 +894,19 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
             include: { supplement: { select: { name: true } } },
           });
 
+          // Decrement tracked bottle servingsRemaining when TAKEN
+          let updatedServingsRemaining: number | null = supp.servingsRemaining;
+          if (body.data.status === "TAKEN" && supp.servingsRemaining !== null) {
+            updatedServingsRemaining = Math.max(
+              0,
+              Number((supp.servingsRemaining - body.data.quantity).toFixed(2))
+            );
+            await tx.supplement.update({
+              where: { id: supp.id },
+              data: { servingsRemaining: updatedServingsRemaining },
+            });
+          }
+
           return {
             intake: {
               id: created.id,
@@ -816,6 +921,7 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
               reason: created.reason,
               notes: created.notes,
             },
+            servingsRemaining: updatedServingsRemaining,
             idempotentReplay: false,
           };
         },
@@ -851,7 +957,7 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
           const editCheck = validateEditableDate(toIsoDate(existing.logDate), today);
           if (!editCheck.ok) throw new AppError(400, editCheck.code, editCheck.message);
 
-          return tx.supplementIntake.update({
+          const saved = await tx.supplementIntake.update({
             where: { id: id.data },
             data: {
               quantity: body.data.quantity,
@@ -862,6 +968,28 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
             },
             include: { supplement: { select: { name: true } } },
           });
+
+          const prevTakenQty = existing.status === "TAKEN" ? existing.quantity : 0;
+          const nextTakenQty = saved.status === "TAKEN" ? saved.quantity : 0;
+          const delta = nextTakenQty - prevTakenQty;
+          if (delta !== 0) {
+            const supp = await tx.supplement.findFirst({
+              where: { id: existing.supplementId, userId, deletedAt: null },
+            });
+            if (supp && supp.servingsRemaining !== null) {
+              await tx.supplement.update({
+                where: { id: supp.id },
+                data: {
+                  servingsRemaining: Math.max(
+                    0,
+                    Number((supp.servingsRemaining - delta).toFixed(2))
+                  ),
+                },
+              });
+            }
+          }
+
+          return saved;
         },
         db
       );
@@ -908,6 +1036,22 @@ export function createSupplementsRouter(deps: { env: AppEnv; db: PrismaClient })
             where: { id: id.data },
             data: { deletedAt: new Date() },
           });
+
+          if (existing.status === "TAKEN") {
+            const supp = await tx.supplement.findFirst({
+              where: { id: existing.supplementId, userId, deletedAt: null },
+            });
+            if (supp && supp.servingsRemaining !== null) {
+              await tx.supplement.update({
+                where: { id: supp.id },
+                data: {
+                  servingsRemaining: Number(
+                    (supp.servingsRemaining + existing.quantity).toFixed(2)
+                  ),
+                },
+              });
+            }
+          }
         },
         db
       );

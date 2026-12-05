@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { BrandMark } from "../components/BrandMark";
 import { ThemeToggle } from "../components/ThemeToggle";
 import {
   Badge,
@@ -531,11 +532,9 @@ export function OnboardingWizard({
     <main className="min-h-dvh bg-[var(--bg-canvas)] px-4 py-6 text-[var(--text-primary)]">
       <div className="mx-auto w-full max-w-md">
         <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-sm font-semibold text-white">
-              D
-            </span>
-            <span className="text-base font-semibold">Dinachari</span>
+          <div className="flex items-center gap-2.5">
+            <BrandMark size="sm" />
+            <span className="font-display text-base font-semibold tracking-tight">Dinachari</span>
           </div>
           <ThemeToggle />
         </div>

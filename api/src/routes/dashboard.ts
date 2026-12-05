@@ -24,6 +24,11 @@ import {
   computeCurrentStock,
   extractActiveExpiryDates,
 } from "../domain/inventory.js";
+import {
+  normalizeWaterPresets,
+  resolveActiveLifeMode,
+  SKIP_REASON_TAG_MAP,
+} from "../domain/lifeModes.js";
 import { computeDayNutritionSummary, computeProteinGap } from "../domain/meals.js";
 import { resolveScheduleStatusesForDate } from "../domain/supplements.js";
 import type { AppEnv } from "../env.js";
@@ -44,6 +49,32 @@ const hydrationBodySchema = z.object({
   amountMl: z.number().int().min(10).max(5000),
   date: z.string().optional(),
   clientRequestId: z.string().trim().min(1).max(100),
+});
+
+const createCustomHabitSchema = z.object({
+  label: z.string().trim().min(1, "Habit name is required").max(48),
+  kind: z.enum(["DAILY", "WEEKLY"]).default("DAILY"),
+  targetCount: z.number().int().min(1).max(10).nullable().optional(),
+  icon: z.string().trim().min(1).max(32).default("sparkles"),
+});
+
+const updateHabitSchema = z.object({
+  label: z.string().trim().min(1).max(48).optional(),
+  targetCount: z.number().int().min(1).max(10).nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
+const skipContextSchema = z.object({
+  date: z.string().optional(),
+  reasonTag: z.enum([
+    "BUSY_EXAMS",
+    "NOT_IN_PG",
+    "OUT_OF_STOCK",
+    "LOW_APPETITE",
+    "TRAVELLING",
+    "RESTING",
+  ]),
+  note: z.string().trim().max(200).nullable().optional(),
 });
 
 export async function ensureDefaultHabits(
@@ -91,7 +122,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
   async function getUserToday(tx: Prisma.TransactionClient, userId: string) {
     const profile = await tx.userProfile.findUnique({
       where: { userId },
-      select: { timezone: true, dietType: true, foodsAvoided: true },
+      select: { timezone: true, dietType: true, foodsAvoided: true, waterPresetsMl: true },
     });
     const timezone = profile?.timezone || DEFAULT_TIMEZONE;
     const today = getLocalDateString(new Date(), timezone);
@@ -100,6 +131,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
       today,
       dietType: profile?.dietType ?? null,
       foodsAvoided: profile?.foodsAvoided ?? [],
+      waterPresetsMl: normalizeWaterPresets(profile?.waterPresetsMl),
     };
   }
 
@@ -112,13 +144,14 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
       const payload = await withUserDb(
         auth.user.id,
         async (tx) => {
-          const { timezone, today } = await getUserToday(tx, auth.user.id);
+          const { timezone, today, waterPresetsMl } = await getUserToday(tx, auth.user.id);
           const validated = validateViewDate(requestedDate, today);
           if (!validated.ok) {
             throw new AppError(400, validated.code, validated.message);
           }
 
           const date = validated.date;
+          const dateObj = parseDateStringToUtcDate(date);
           const definitions = await ensureDefaultHabits(tx, auth.user.id);
           const activeDefs = definitions.filter((d) => d.isActive);
 
@@ -132,32 +165,45 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
             sevenDayDates[0]! < weekStart ? sevenDayDates[0]! : weekStart;
           const maxDateStr = date > weekEnd ? date : weekEnd;
 
-          const [logs, hydrationEntries, waterTargets] = await Promise.all([
-            tx.habitLog.findMany({
-              where: {
-                userId: auth.user.id,
-                logDate: {
-                  gte: parseDateStringToUtcDate(minDateStr),
-                  lte: parseDateStringToUtcDate(maxDateStr),
+          const [logs, hydrationEntries, waterTargets, skipContexts, lifeModePeriods] =
+            await Promise.all([
+              tx.habitLog.findMany({
+                where: {
+                  userId: auth.user.id,
+                  logDate: {
+                    gte: parseDateStringToUtcDate(minDateStr),
+                    lte: parseDateStringToUtcDate(maxDateStr),
+                  },
                 },
-              },
-              orderBy: { createdAt: "desc" },
-            }),
-            tx.hydrationEntry.findMany({
-              where: {
-                userId: auth.user.id,
-                logDate: parseDateStringToUtcDate(date),
-              },
-              orderBy: { loggedAt: "desc" },
-            }),
-            tx.nutritionTarget.findMany({
-              where: {
-                userId: auth.user.id,
-                key: "WATER_ML",
-              },
-              orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
-            }),
-          ]);
+                orderBy: { createdAt: "desc" },
+              }),
+              tx.hydrationEntry.findMany({
+                where: {
+                  userId: auth.user.id,
+                  logDate: dateObj,
+                },
+                orderBy: { loggedAt: "desc" },
+              }),
+              tx.nutritionTarget.findMany({
+                where: {
+                  userId: auth.user.id,
+                  key: "WATER_ML",
+                },
+                orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
+              }),
+              tx.habitSkipContext
+                ? tx.habitSkipContext.findMany({
+                    where: { userId: auth.user.id, logDate: dateObj },
+                  })
+                : Promise.resolve([]),
+              tx.lifeModePeriod
+                ? tx.lifeModePeriod.findMany({
+                    where: { userId: auth.user.id, deletedAt: null },
+                    orderBy: { createdAt: "desc" },
+                    take: 10,
+                  })
+                : Promise.resolve([]),
+            ]);
 
           // Aggregate habit quantities by habitKey -> dateStr -> quantity (reconciling derived vs manual)
           const qtyByHabitDate = aggregateHabitQuantitiesByDate(logs);
@@ -175,19 +221,34 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
           const dailyDefs = activeDefs.filter((d) => d.kind === "DAILY");
           const weeklyDefs = activeDefs.filter((d) => d.kind === "WEEKLY");
 
+          const skipContextMap = new Map(
+            skipContexts.map((c) => [
+              c.habitKey,
+              {
+                reasonTag: c.reasonTag,
+                reasonLabel: SKIP_REASON_TAG_MAP[c.reasonTag] ?? c.reasonTag,
+                note: c.note,
+              },
+            ])
+          );
+
           const dailyHabits = dailyDefs.map((d) => {
             const loggedQuantity = qtyByHabitDate.get(d.key)?.get(date) ?? 0;
-            const requiredQuantity = getDailyRequiredQuantity(d.key);
-            const done = isDailyHabitDone(d.key, loggedQuantity);
+            const requiredQuantity = d.targetCount ?? getDailyRequiredQuantity(d.key);
+            const done = d.isCustom
+              ? loggedQuantity >= requiredQuantity
+              : isDailyHabitDone(d.key, loggedQuantity);
             const alternatives = d.key === "protein" ? PROTEIN_ALTERNATIVES : null;
             return {
               key: d.key,
               label: d.label,
               icon: d.icon,
+              isCustom: d.isCustom,
               requiredQuantity,
               loggedQuantity,
               done,
               alternatives,
+              skipContext: skipContextMap.get(d.key) ?? null,
               logs: logsOnSelectedDate.get(d.key) ?? [],
             };
           });
@@ -208,6 +269,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
               key: d.key,
               label: d.label,
               icon: d.icon,
+              isCustom: d.isCustom,
               targetCount: d.targetCount ?? 1,
               count,
             };
@@ -216,7 +278,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
           const sevenDayGrid = {
             dates: sevenDayDates,
             rows: dailyDefs.map((d) => {
-              const requiredQuantity = getDailyRequiredQuantity(d.key);
+              const requiredQuantity = d.targetCount ?? getDailyRequiredQuantity(d.key);
               const dateMap = qtyByHabitDate.get(d.key);
               return {
                 key: d.key,
@@ -236,6 +298,20 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
 
           const totalMl = hydrationEntries.reduce((sum, e) => sum + e.amountMl, 0);
           const targetMl = resolveWaterTargetForDate(waterTargets, date, timezone);
+          const activeLifeMode = resolveActiveLifeMode(
+            lifeModePeriods.map((p) => ({
+              id: p.id,
+              mode: p.mode,
+              startDate: toIsoDate(p.startDate),
+              endDate: p.endDate ? toIsoDate(p.endDate) : null,
+              pauseReminders: p.pauseReminders,
+              softenTargets: p.softenTargets,
+              note: p.note,
+              deletedAt: p.deletedAt,
+              createdAt: p.createdAt,
+            })),
+            date
+          );
 
           const earliestAllowed = addDaysToDateString(today, -MAX_EDITABLE_DAYS_PAST);
 
@@ -246,6 +322,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
             canGoNext: date < today,
             canGoPrev: true,
             isEditable: date >= earliestAllowed,
+            activeLifeMode,
             daily: {
               habits: dailyHabits,
               doneCount,
@@ -255,6 +332,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
               date,
               totalMl,
               targetMl,
+              presetsMl: waterPresetsMl,
               entries: hydrationEntries,
             },
             weekly: {
@@ -262,6 +340,15 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
               weekEnd,
               habits: weeklyHabits,
             },
+            allHabits: definitions.map((d) => ({
+              key: d.key,
+              label: d.label,
+              kind: d.kind,
+              icon: d.icon,
+              targetCount: d.targetCount,
+              isActive: d.isActive,
+              isCustom: d.isCustom,
+            })),
             sevenDayGrid,
           };
         },
@@ -286,7 +373,10 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
       const payload = await withUserDb(
         userId,
         async (tx) => {
-          const { timezone, today, dietType, foodsAvoided } = await getUserToday(tx, userId);
+          const { timezone, today, dietType, foodsAvoided, waterPresetsMl } = await getUserToday(
+            tx,
+            userId
+          );
           const validated = validateViewDate(requestedDate, today);
           if (!validated.ok) {
             throw new AppError(400, validated.code, validated.message);
@@ -323,6 +413,8 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
             dailyReviewRow,
             invItems,
             proteinFoods,
+            skipContexts,
+            lifeModePeriods,
           ] = await Promise.all([
             tx.habitLog.findMany({
               where: {
@@ -407,6 +499,18 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
               include: { nutrients: { where: { nutrientKey: "protein" } } },
               take: 40,
             }),
+            tx.habitSkipContext
+              ? tx.habitSkipContext.findMany({
+                  where: { userId, logDate: dateObj },
+                })
+              : Promise.resolve([]),
+            tx.lifeModePeriod
+              ? tx.lifeModePeriod.findMany({
+                  where: { userId, deletedAt: null },
+                  orderBy: { createdAt: "desc" },
+                  take: 10,
+                })
+              : Promise.resolve([]),
           ]);
 
           // 1. Dashboard habits & hydration
@@ -424,17 +528,32 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
           const dailyDefs = activeDefs.filter((d) => d.kind === "DAILY");
           const weeklyDefs = activeDefs.filter((d) => d.kind === "WEEKLY");
 
+          const skipContextMap = new Map(
+            skipContexts.map((c) => [
+              c.habitKey,
+              {
+                reasonTag: c.reasonTag,
+                reasonLabel: SKIP_REASON_TAG_MAP[c.reasonTag] ?? c.reasonTag,
+                note: c.note,
+              },
+            ])
+          );
+
           const dailyHabits = dailyDefs.map((d) => {
             const loggedQuantity = qtyByHabitDate.get(d.key)?.get(date) ?? 0;
-            const requiredQuantity = getDailyRequiredQuantity(d.key);
+            const requiredQuantity = d.targetCount ?? getDailyRequiredQuantity(d.key);
             return {
               key: d.key,
               label: d.label,
               icon: d.icon,
+              isCustom: d.isCustom,
               requiredQuantity,
               loggedQuantity,
-              done: isDailyHabitDone(d.key, loggedQuantity),
+              done: d.isCustom
+                ? loggedQuantity >= requiredQuantity
+                : isDailyHabitDone(d.key, loggedQuantity),
               alternatives: d.key === "protein" ? PROTEIN_ALTERNATIVES : null,
+              skipContext: skipContextMap.get(d.key) ?? null,
               logs: logsOnSelectedDate.get(d.key) ?? [],
             };
           });
@@ -453,6 +572,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
               key: d.key,
               label: d.label,
               icon: d.icon,
+              isCustom: d.isCustom,
               targetCount: d.targetCount ?? 1,
               count,
             };
@@ -461,7 +581,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
           const sevenDayGrid = {
             dates: sevenDayDates,
             rows: dailyDefs.map((d) => {
-              const requiredQuantity = getDailyRequiredQuantity(d.key);
+              const requiredQuantity = d.targetCount ?? getDailyRequiredQuantity(d.key);
               const dateMap = qtyByHabitDate.get(d.key);
               return {
                 key: d.key,
@@ -487,6 +607,20 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
           const totalMl = hydrationEntries.reduce((sum, e) => sum + e.amountMl, 0);
           const targetMl = resolveTargetForDate("WATER_ML");
           const earliestAllowed = addDaysToDateString(today, -MAX_EDITABLE_DAYS_PAST);
+          const activeLifeMode = resolveActiveLifeMode(
+            lifeModePeriods.map((p) => ({
+              id: p.id,
+              mode: p.mode,
+              startDate: toIsoDate(p.startDate),
+              endDate: p.endDate ? toIsoDate(p.endDate) : null,
+              pauseReminders: p.pauseReminders,
+              softenTargets: p.softenTargets,
+              note: p.note,
+              deletedAt: p.deletedAt,
+              createdAt: p.createdAt,
+            })),
+            date
+          );
 
           const dashboard = {
             date,
@@ -495,6 +629,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
             canGoNext: date < today,
             canGoPrev: true,
             isEditable: date >= earliestAllowed,
+            activeLifeMode,
             daily: {
               habits: dailyHabits,
               doneCount: dailyHabits.filter((h) => h.done).length,
@@ -504,6 +639,7 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
               date,
               totalMl,
               targetMl,
+              presetsMl: waterPresetsMl,
               entries: hydrationEntries,
             },
             weekly: {
@@ -511,6 +647,15 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
               weekEnd,
               habits: weeklyHabits,
             },
+            allHabits: definitions.map((d) => ({
+              key: d.key,
+              label: d.label,
+              kind: d.kind,
+              icon: d.icon,
+              targetCount: d.targetCount,
+              isActive: d.isActive,
+              isCustom: d.isCustom,
+            })),
             sevenDayGrid,
           };
 
@@ -868,6 +1013,257 @@ export function createDashboardRouter(deps: { env: AppEnv; db: PrismaClient }): 
       if (deleted.count === 0) {
         throw new AppError(404, "HYDRATION_NOT_FOUND", "Hydration entry not found");
       }
+
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ── Batch 4: Custom Habit Builder, Diet Packs & Skip Context Tags ───────────
+
+  // POST /api/habits (create a custom daily or weekly habit)
+  router.post("/habits", requireCsrf, requireAuth, async (req, res, next) => {
+    try {
+      const parsed = createCustomHabitSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Invalid habit payload", parsed.error.flatten());
+      }
+
+      const auth = req.auth!;
+      const habit = await withUserDb(
+        auth.user.id,
+        async (tx) => {
+          const existing = await ensureDefaultHabits(tx, auth.user.id);
+          const slugBase = parsed.data.label
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "_")
+            .replace(/^_+|_+$/g, "")
+            .slice(0, 28) || "habit";
+          const key = `custom_${slugBase}_${Date.now().toString(36).slice(-4)}`;
+          const maxSort = existing.reduce((m, d) => Math.max(m, d.sortOrder), 0);
+
+          return tx.habitDefinition.create({
+            data: {
+              userId: auth.user.id,
+              key,
+              label: parsed.data.label,
+              kind: parsed.data.kind,
+              targetCount:
+                parsed.data.targetCount ?? (parsed.data.kind === "WEEKLY" ? 3 : 1),
+              icon: parsed.data.icon,
+              sortOrder: maxSort + 1,
+              isActive: true,
+              isCustom: true,
+            },
+          });
+        },
+        db
+      );
+
+      res.status(201).json({ habit });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // PATCH /api/habits/:key (archive/restore or update label/targetCount)
+  router.patch("/habits/:key", requireCsrf, requireAuth, async (req, res, next) => {
+    try {
+      const habitKey = typeof req.params["key"] === "string" ? req.params["key"] : "";
+      if (!habitKey || habitKey.length > 60) {
+        throw new AppError(400, "INVALID_HABIT_KEY", "Invalid habit key");
+      }
+
+      const parsed = updateHabitSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Invalid habit update", parsed.error.flatten());
+      }
+
+      const auth = req.auth!;
+      const updated = await withUserDb(
+        auth.user.id,
+        async (tx) => {
+          const defs = await ensureDefaultHabits(tx, auth.user.id);
+          const target = defs.find((d) => d.key === habitKey);
+          if (!target) {
+            throw new AppError(404, "HABIT_NOT_FOUND", "Habit not found");
+          }
+
+          return tx.habitDefinition.update({
+            where: { id: target.id },
+            data: {
+              ...(parsed.data.label !== undefined ? { label: parsed.data.label } : {}),
+              ...(parsed.data.targetCount !== undefined
+                ? { targetCount: parsed.data.targetCount }
+                : {}),
+              ...(parsed.data.isActive !== undefined
+                ? {
+                    isActive: parsed.data.isActive,
+                    archivedAt: parsed.data.isActive ? null : new Date(),
+                  }
+                : {}),
+            },
+          });
+        },
+        db
+      );
+
+      res.json({ habit: updated });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // POST /api/habits/apply-diet-pack (tailors default habits to profile diet type, reversible)
+  router.post("/habits/apply-diet-pack", requireCsrf, requireAuth, async (req, res, next) => {
+    try {
+      const auth = req.auth!;
+      const result = await withUserDb(
+        auth.user.id,
+        async (tx) => {
+          const { dietType } = await getUserToday(tx, auth.user.id);
+          const defs = await ensureDefaultHabits(tx, auth.user.id);
+
+          const toHide = new Set<string>();
+          if (dietType === "VEGETARIAN" || dietType === "EGGETARIAN") {
+            toHide.add("chicken_or_fish");
+          } else if (dietType === "VEGAN") {
+            toHide.add("chicken_or_fish");
+            toHide.add("dairy");
+          }
+
+          const updatedKeys: string[] = [];
+          for (const d of defs) {
+            if (d.isCustom) continue;
+            const shouldBeActive = !toHide.has(d.key);
+            if (d.isActive !== shouldBeActive) {
+              await tx.habitDefinition.update({
+                where: { id: d.id },
+                data: {
+                  isActive: shouldBeActive,
+                  archivedAt: shouldBeActive ? null : new Date(),
+                },
+              });
+              updatedKeys.push(d.key);
+            }
+          }
+
+          return { dietType, updatedKeys };
+        },
+        db
+      );
+
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // POST /api/habits/:key/skip-context (optional neutral note for why a habit wasn't logged today)
+  router.post("/habits/:key/skip-context", requireCsrf, requireAuth, async (req, res, next) => {
+    try {
+      const habitKey = typeof req.params["key"] === "string" ? req.params["key"] : "";
+      if (!habitKey || habitKey.length > 60) {
+        throw new AppError(400, "INVALID_HABIT_KEY", "Invalid habit key");
+      }
+
+      const parsed = skipContextSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Invalid context tag payload", parsed.error.flatten());
+      }
+
+      const auth = req.auth!;
+      const saved = await withUserDb(
+        auth.user.id,
+        async (tx) => {
+          const { today } = await getUserToday(tx, auth.user.id);
+          const validated = validateEditableDate(parsed.data.date, today);
+          if (!validated.ok) {
+            throw new AppError(400, validated.code, validated.message);
+          }
+
+          const defs = await ensureDefaultHabits(tx, auth.user.id);
+          const def = defs.find((d) => d.key === habitKey);
+          if (!def) {
+            throw new AppError(404, "HABIT_NOT_FOUND", "Habit not found");
+          }
+
+          const logDateObj = parseDateStringToUtcDate(validated.date);
+          const existing = await tx.habitSkipContext.findUnique({
+            where: {
+              userId_habitKey_logDate: {
+                userId: auth.user.id,
+                habitKey,
+                logDate: logDateObj,
+              },
+            },
+          });
+
+          if (existing) {
+            return tx.habitSkipContext.update({
+              where: { id: existing.id },
+              data: {
+                reasonTag: parsed.data.reasonTag,
+                note: parsed.data.note ?? null,
+              },
+            });
+          }
+
+          return tx.habitSkipContext.create({
+            data: {
+              userId: auth.user.id,
+              habitKey,
+              logDate: logDateObj,
+              reasonTag: parsed.data.reasonTag,
+              note: parsed.data.note ?? null,
+            },
+          });
+        },
+        db
+      );
+
+      res.status(201).json({
+        context: {
+          id: saved.id,
+          habitKey: saved.habitKey,
+          logDate: toIsoDate(saved.logDate),
+          reasonTag: saved.reasonTag,
+          reasonLabel: SKIP_REASON_TAG_MAP[saved.reasonTag] ?? saved.reasonTag,
+          note: saved.note,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // DELETE /api/habits/:key/skip-context?date=YYYY-MM-DD
+  router.delete("/habits/:key/skip-context", requireCsrf, requireAuth, async (req, res, next) => {
+    try {
+      const habitKey = typeof req.params["key"] === "string" ? req.params["key"] : "";
+      const rawDate = typeof req.query["date"] === "string" ? req.query["date"] : undefined;
+      const auth = req.auth!;
+
+      await withUserDb(
+        auth.user.id,
+        async (tx) => {
+          const { today } = await getUserToday(tx, auth.user.id);
+          const validated = validateEditableDate(rawDate, today);
+          if (!validated.ok) {
+            throw new AppError(400, validated.code, validated.message);
+          }
+
+          await tx.habitSkipContext.deleteMany({
+            where: {
+              userId: auth.user.id,
+              habitKey,
+              logDate: parseDateStringToUtcDate(validated.date),
+            },
+          });
+        },
+        db
+      );
 
       res.json({ ok: true });
     } catch (err) {

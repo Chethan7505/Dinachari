@@ -236,6 +236,13 @@ enum NutritionConfidence {
   ESTIMATED_RECIPE
 }
 
+enum FoodPrepType {
+  NO_COOK
+  KETTLE
+  STOVE
+  READY_TO_EAT
+}
+
 model User {
   id               String            @id @default(uuid()) @db.Uuid
   googleSub        String            @unique @map("google_sub")
@@ -276,6 +283,16 @@ model User {
   inventoryLedgerEntries InventoryLedgerEntry[]
   groceryListItems       GroceryListItem[]
   expenseEntries         ExpenseEntry[]
+  favoriteFoods          UserFavoriteFood[]
+  messMenus              MessMenu[]
+  messMenuSlots          MessMenuSlot[]
+  messMenuSlotItems      MessMenuSlotItem[]
+  wearableSyncTokens     WearableSyncToken[]
+  recipes                Recipe[]
+  recipeIngredients      RecipeIngredient[]
+  lifeModePeriods        LifeModePeriod[]
+  habitSkipContexts      HabitSkipContext[]
+  weeklyReflections      WeeklyReflection[]
 
   @@map("users")
 }
@@ -299,6 +316,7 @@ model UserProfile {
   livesInHostelOrPg     Boolean?         @map("lives_in_hostel_or_pg")
   hasFridge             Boolean?         @map("has_fridge")
   hasKettleOrCooking    Boolean?         @map("has_kettle_or_cooking")
+  waterPresetsMl        Int[]            @default([250, 500, 750]) @map("water_presets_ml")
   specialisedNeedsFlag  Boolean          @default(false) @map("specialised_needs_flag")
   onboardingCompletedAt DateTime?        @map("onboarding_completed_at") @db.Timestamptz(6)
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -365,6 +383,8 @@ model HabitDefinition {
   icon        String
   sortOrder   Int       @map("sort_order")
   isActive    Boolean   @default(true) @map("is_active")
+  isCustom    Boolean   @default(false) @map("is_custom")
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -434,6 +454,7 @@ model Food {
   dietType        FoodDietType        @map("diet_type")
   basis           FoodBasis
   requiresCooking Boolean             @default(false) @map("requires_cooking")
+  prepType        FoodPrepType?       @map("prep_type")
   notes           String?
   isActive        Boolean             @default(true) @map("is_active")
   createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -447,6 +468,10 @@ model Food {
   templateItems MealTemplateItem[]
   inventoryItems   InventoryItem[]
   groceryListItems GroceryListItem[]
+  favoritedBy      UserFavoriteFood[]
+  messMenuItems    MessMenuSlotItem[]
+  linkedRecipes    Recipe[]           @relation("RecipeLinkedFood")
+  recipeIngredients RecipeIngredient[]
 
   @@index([ownerUserId, isActive])
   @@index([category, isActive])
@@ -684,9 +709,12 @@ model Supplement {
   servingSize String         @map("serving_size")
   startDate   DateTime       @map("start_date") @db.Date
   endDate     DateTime?      @map("end_date") @db.Date
-  isActive    Boolean        @default(true) @map("is_active")
-  notes       String?
-  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  isActive          Boolean        @default(true) @map("is_active")
+  servingsRemaining Float?         @map("servings_remaining")
+  lowStockThreshold Float?         @map("low_stock_threshold")
+  linkedGroceryName String?        @map("linked_grocery_name")
+  notes             String?
+  deletedAt         DateTime?      @map("deleted_at") @db.Timestamptz(6)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1175,3 +1203,196 @@ model WearableImportBatch {
   @@index([userId, importedAt])
   @@map("wearable_import_batches")
 }
+
+// --- Batch 2: Food Favorites & PG / Hostel Mess Menu Calendar ----------------
+
+model UserFavoriteFood {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  foodId    String   @map("food_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  food Food @relation(fields: [foodId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, foodId])
+  @@index([userId, createdAt])
+  @@map("user_favorite_foods")
+}
+
+model MessMenu {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  name           String
+  cycleWeeks     Int      @default(1) @map("cycle_weeks")
+  cycleStartDate DateTime @map("cycle_start_date") @db.Date
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slots MessMenuSlot[]
+
+  @@index([userId, isActive])
+  @@map("mess_menus")
+}
+
+model MessMenuSlot {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  menuId    String   @map("menu_id") @db.Uuid
+  weekIndex Int      @default(0) @map("week_index")
+  dayOfWeek Int      @map("day_of_week") // 0 = Monday .. 6 = Sunday
+  mealType  MealType @map("meal_type")
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  menu  MessMenu           @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  items MessMenuSlotItem[]
+
+  @@unique([menuId, weekIndex, dayOfWeek, mealType])
+  @@index([userId, menuId])
+  @@map("mess_menu_slots")
+}
+
+model MessMenuSlotItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  slotId    String   @map("slot_id") @db.Uuid
+  foodId    String   @map("food_id") @db.Uuid
+  quantity  Float
+  unitLabel String   @map("unit_label")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slot MessMenuSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  food Food         @relation(fields: [foodId], references: [id], onDelete: Cascade)
+
+  @@index([userId, slotId])
+  @@map("mess_menu_slot_items")
+}
+
+// --- Live Watch Auto-Sync & Batch 3 (Recipes) --------------------------------
+
+model WearableSyncToken {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  label       String
+  tokenHash   String           @unique @map("token_hash")
+  tokenPrefix String           @map("token_prefix")
+  provider    WearableProvider @default(HEALTH_CONNECT)
+  deviceName  String?          @map("device_name")
+  lastUsedAt  DateTime?        @map("last_used_at") @db.Timestamptz(6)
+  revokedAt   DateTime?        @map("revoked_at") @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("wearable_sync_tokens")
+}
+
+model Recipe {
+  id                String       @id @default(uuid()) @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
+  name              String
+  prepType          FoodPrepType @default(KETTLE) @map("prep_type")
+  servingsCount     Float        @default(1) @map("servings_count")
+  servingLabel      String       @default("1 bowl") @map("serving_label")
+  totalCookedGrams  Float?       @map("total_cooked_grams")
+  notes             String?
+  linkedFoodId      String?      @map("linked_food_id") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  linkedFood  Food?              @relation("RecipeLinkedFood", fields: [linkedFoodId], references: [id], onDelete: SetNull)
+  ingredients RecipeIngredient[]
+
+  @@index([userId, createdAt])
+  @@map("recipes")
+}
+
+model RecipeIngredient {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  recipeId  String   @map("recipe_id") @db.Uuid
+  foodId    String   @map("food_id") @db.Uuid
+  quantity  Float
+  unitLabel String   @map("unit_label")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  food   Food   @relation(fields: [foodId], references: [id], onDelete: Restrict)
+
+  @@index([userId, recipeId])
+  @@map("recipe_ingredients")
+}
+
+// --- Batch 4: Flexible Life Modes, Skip Contexts & Weekly Reflections --------
+
+enum LifeModeType {
+  SICK_REST
+  EXAM_WEEK
+  TRAVEL
+  FESTIVAL_HOME
+}
+
+model LifeModePeriod {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  mode           LifeModeType
+  startDate      DateTime     @map("start_date") @db.Date
+  endDate        DateTime?    @map("end_date") @db.Date
+  pauseReminders Boolean      @default(false) @map("pause_reminders")
+  softenTargets  Boolean      @default(true) @map("soften_targets")
+  note           String?
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startDate, endDate])
+  @@map("life_mode_periods")
+}
+
+model HabitSkipContext {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  habitKey  String   @map("habit_key")
+  logDate   DateTime @map("log_date") @db.Date
+  reasonTag String   @map("reason_tag")
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, habitKey, logDate])
+  @@index([userId, logDate])
+  @@map("habit_skip_contexts")
+}
+
+model WeeklyReflection {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  weekStartDate DateTime @map("week_start_date") @db.Date
+  highlight     String?
+  blockerNote   String?  @map("blocker_note")
+  nextWeekFocus String?  @map("next_week_focus")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekStartDate])
+  @@index([userId, weekStartDate])
+  @@map("weekly_reflections")
+}
+
+

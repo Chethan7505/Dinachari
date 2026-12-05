@@ -1,16 +1,29 @@
-import { ArrowLeft, BookmarkPlus, Check, Plus, Search, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  Check,
+  History,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   APPETITE_LABELS,
   createMeal,
   createMealTemplate,
   fetchFoodDetail,
+  fetchFoodQuickPicks,
   fetchFoods,
   fetchMealDraftFromTemplate,
   fetchMealTemplates,
+  fetchRecentMealsByType,
+  FOOD_PREP_LABELS,
   FULLNESS_LABELS,
   MEAL_TYPE_LABELS,
   SATISFACTION_LABELS,
+  toggleFoodFavorite,
   updateMeal,
   type FoodCategory,
   type FoodDetail,
@@ -21,7 +34,8 @@ import {
   type MealType,
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
-import { Badge, Button, Chip, NumberField, SelectField, Sheet, TextField } from "./ui";
+import type { PrefillMealItem } from "./MessMenuSection";
+import { Button, Chip, NumberField, SelectField, Sheet, TextField } from "./ui";
 
 interface DraftItem {
   localId: string;
@@ -29,6 +43,8 @@ interface DraftItem {
   quantityRaw: string;
   unit: string;
 }
+
+type PickerTab = "search" | "favorites" | "recent" | "pg_easy";
 
 const MEAL_TYPE_OPTIONS: Array<{ value: MealType; label: string }> = [
   { value: "MORNING_SNACK", label: MEAL_TYPE_LABELS.MORNING_SNACK },
@@ -138,7 +154,7 @@ function RatingScaleRow({
                   : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)]"
               }`}
             >
-              <span className="text-sm font-semibold leading-none">{n}</span>
+              <span className="font-metric text-sm font-semibold leading-none">{n}</span>
             </button>
           );
         })}
@@ -153,12 +169,19 @@ function RatingScaleRow({
   );
 }
 
+export interface MealDraftPrefill {
+  mealType?: MealType;
+  notes?: string | null;
+  items: PrefillMealItem[];
+}
+
 export interface LogMealSheetProps {
   open: boolean;
   onClose: () => void;
   date: string;
   initialMeal?: MealRecord | null;
   initialTemplateId?: string | null;
+  initialDraft?: MealDraftPrefill | null;
   onSaved: () => void;
 }
 
@@ -168,6 +191,7 @@ export function LogMealSheet({
   date,
   initialMeal = null,
   initialTemplateId = null,
+  initialDraft = null,
   onSaved,
 }: LogMealSheetProps) {
   const isEditing = Boolean(initialMeal);
@@ -182,15 +206,22 @@ export function LogMealSheet({
   const [appetite, setAppetite] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
 
-  // Food search state
+  // Multi-add food picker state
+  const [pickerTab, setPickerTab] = useState<PickerTab>("search");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState<FoodCategory | "ALL">("ALL");
   const [searchResults, setSearchResults] = useState<FoodListItem[]>([]);
+  const [quickFavorites, setQuickFavorites] = useState<FoodListItem[]>([]);
+  const [quickRecent, setQuickRecent] = useState<FoodListItem[]>([]);
+  const [pgEasyFoods, setPgEasyFoods] = useState<FoodListItem[]>([]);
   const [searching, setSearching] = useState(false);
-  const [addingFoodId, setAddingFoodId] = useState<string | null>(null);
+  const [selectedFoodIds, setSelectedFoodIds] = useState<string[]>([]);
+  const [committingMultiAdd, setCommittingMultiAdd] = useState(false);
 
-  // Templates
+  // Recent meals & templates for one-tap copy
   const [templates, setTemplates] = useState<MealTemplateRecord[]>([]);
+  const [recentMeals, setRecentMeals] = useState<MealRecord[]>([]);
+  const [copyingMealId, setCopyingMealId] = useState<string | null>(null);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
 
@@ -223,9 +254,34 @@ export function LogMealSheet({
     }
   }, []);
 
+  const applyRecentMeal = useCallback(async (meal: MealRecord) => {
+    setCopyingMealId(meal.id);
+    setError(null);
+    try {
+      const loaded: DraftItem[] = await Promise.all(
+        meal.items.map(async (item) => {
+          const { food } = await fetchFoodDetail(item.foodId);
+          return {
+            localId: crypto.randomUUID(),
+            food,
+            quantityRaw: String(item.quantity),
+            unit: item.unit,
+          };
+        })
+      );
+      setItems(loaded);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not copy meal");
+    } finally {
+      setCopyingMealId(null);
+    }
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     setStep("form");
+    setPickerTab("search");
+    setSelectedFoodIds([]);
     setError(null);
     setSavedMealId(null);
     setCreditSuggestions([]);
@@ -256,6 +312,27 @@ export function LogMealSheet({
       )
         .then(setItems)
         .catch(() => setError("Could not load meal items"));
+    } else if (initialDraft) {
+      setMealType(initialDraft.mealType ?? suggestMealTypeForHour(new Date().getHours()));
+      setSatisfaction(null);
+      setFullness(null);
+      setAppetite(null);
+      setNotes(initialDraft.notes ?? "");
+      setItems([]);
+
+      void Promise.all(
+        initialDraft.items.map(async (item) => {
+          const { food } = await fetchFoodDetail(item.foodId);
+          return {
+            localId: crypto.randomUUID(),
+            food,
+            quantityRaw: String(item.quantity),
+            unit: item.unitLabel,
+          };
+        })
+      )
+        .then(setItems)
+        .catch(() => setError("Could not load suggested foods"));
     } else {
       setMealType(suggestMealTypeForHour(new Date().getHours()));
       setItems([]);
@@ -268,10 +345,62 @@ export function LogMealSheet({
         void applyTemplateDraft(initialTemplateId);
       }
     }
-  }, [open, initialMeal, initialTemplateId, applyTemplateDraft]);
+  }, [open, initialMeal, initialTemplateId, initialDraft, applyTemplateDraft]);
 
+  // Fetch recent meals of this meal type for one-tap copy
+  useEffect(() => {
+    if (!open || isEditing) {
+      setRecentMeals([]);
+      return;
+    }
+    let active = true;
+    void fetchRecentMealsByType(mealType, date)
+      .then((res) => {
+        if (active) setRecentMeals(res.meals);
+      })
+      .catch(() => {
+        if (active) setRecentMeals([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, isEditing, mealType, date]);
+
+  // Load quick-picks (favorites & recent) and PG no-cook/kettle foods when opening search step
   useEffect(() => {
     if (!open || step !== "search") return;
+    let active = true;
+    void fetchFoodQuickPicks()
+      .then((res) => {
+        if (active) {
+          setQuickFavorites(res.favorites);
+          setQuickRecent(res.recent);
+        }
+      })
+      .catch(() => {});
+
+    void Promise.all([
+      fetchFoods({ prepType: "NO_COOK", limit: 20 }),
+      fetchFoods({ prepType: "KETTLE", limit: 20 }),
+    ])
+      .then(([noCook, kettle]) => {
+        if (!active) return;
+        const map = new Map<string, FoodListItem>();
+        for (const f of [...noCook.foods, ...kettle.foods]) {
+          map.set(f.id, f);
+        }
+        setPgEasyFoods([...map.values()]);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [open, step]);
+
+  // Live search when on the "search" tab
+  useEffect(() => {
+    if (!open || step !== "search" || pickerTab !== "search") return;
     let active = true;
     const timer = window.setTimeout(() => {
       setSearching(true);
@@ -292,30 +421,60 @@ export function LogMealSheet({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [open, step, searchQuery, searchCategory]);
+  }, [open, step, pickerTab, searchQuery, searchCategory]);
 
-  async function handleAddFood(foodId: string) {
-    setAddingFoodId(foodId);
+  function toggleSelectFood(foodId: string) {
+    setSelectedFoodIds((prev) =>
+      prev.includes(foodId) ? prev.filter((id) => id !== foodId) : [...prev, foodId]
+    );
+  }
+
+  async function handleToggleFavorite(food: FoodListItem) {
+    const nextFav = !food.isFavorite;
+    const patchList = (list: FoodListItem[]) =>
+      list.map((f) => (f.id === food.id ? { ...f, isFavorite: nextFav } : f));
+    setSearchResults(patchList);
+    setQuickRecent(patchList);
+    setPgEasyFoods(patchList);
+    setQuickFavorites((prev) =>
+      nextFav
+        ? [{ ...food, isFavorite: true }, ...prev.filter((f) => f.id !== food.id)]
+        : prev.filter((f) => f.id !== food.id)
+    );
+    try {
+      await toggleFoodFavorite(food.id, nextFav);
+    } catch {
+      // ignore — next load will reconcile
+    }
+  }
+
+  async function handleCommitSelectedFoods() {
+    if (selectedFoodIds.length === 0) {
+      setStep("form");
+      return;
+    }
+    setCommittingMultiAdd(true);
     setError(null);
     try {
-      const { food } = await fetchFoodDetail(foodId);
-      const defaultServing = food.servings.find((s) => s.isDefault) ?? food.servings[0];
-      const unit = defaultServing ? defaultServing.label : food.basis.toLowerCase();
-      const quantityRaw = defaultServing ? "1" : "100";
-      setItems((prev) => [
-        ...prev,
-        {
+      const details = await Promise.all(
+        selectedFoodIds.map((id) => fetchFoodDetail(id).then((r) => r.food))
+      );
+      const newDrafts: DraftItem[] = details.map((food) => {
+        const defaultServing = food.servings.find((s) => s.isDefault) ?? food.servings[0];
+        return {
           localId: crypto.randomUUID(),
           food,
-          quantityRaw,
-          unit,
-        },
-      ]);
+          quantityRaw: defaultServing ? "1" : "100",
+          unit: defaultServing ? defaultServing.label : food.basis.toLowerCase(),
+        };
+      });
+      setItems((prev) => [...prev, ...newDrafts]);
+      setSelectedFoodIds([]);
       setStep("form");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add food");
+      setError(err instanceof Error ? err.message : "Could not add selected foods");
     } finally {
-      setAddingFoodId(null);
+      setCommittingMultiAdd(false);
     }
   }
 
@@ -461,11 +620,20 @@ export function LogMealSheet({
     }
   }
 
+  const displayedPickerFoods =
+    pickerTab === "favorites"
+      ? quickFavorites
+      : pickerTab === "recent"
+        ? quickRecent
+        : pickerTab === "pg_easy"
+          ? pgEasyFoods
+          : searchResults;
+
   const sheetTitle =
     step === "credits"
       ? "Tick matching habits?"
       : step === "search"
-        ? "Add food"
+        ? "Add foods to meal"
         : isEditing
           ? "Edit meal"
           : "Log a meal";
@@ -482,14 +650,23 @@ export function LogMealSheet({
         </Button>
       </div>
     ) : step === "search" ? (
-      <div className="flex justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <Button variant="ghost" onClick={() => setStep("form")}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to meal
+          Back
         </Button>
-        <span className="self-center text-xs text-[var(--text-secondary)]">
-          {items.length} {items.length === 1 ? "item" : "items"} added
-        </span>
+        <Button
+          variant="primary"
+          disabled={selectedFoodIds.length === 0 || committingMultiAdd}
+          onClick={() => void handleCommitSelectedFoods()}
+        >
+          <Check className="h-4 w-4" aria-hidden="true" />
+          {committingMultiAdd
+            ? "Adding…"
+            : selectedFoodIds.length > 0
+              ? `Add ${selectedFoodIds.length} ${selectedFoodIds.length === 1 ? "item" : "items"}`
+              : "Select foods"}
+        </Button>
       </div>
     ) : (
       <div className="flex justify-end gap-2">
@@ -537,7 +714,11 @@ export function LogMealSheet({
                     />
                     <span className="font-medium">{h.label}</span>
                   </div>
-                  {h.alreadyDone && <Badge tone="accent">Already ticked today</Badge>}
+                  {h.alreadyDone && (
+                    <span className="text-xs font-medium text-[var(--accent-ink)]">
+                      Already ticked
+                    </span>
+                  )}
                 </label>
               );
             })}
@@ -551,73 +732,161 @@ export function LogMealSheet({
         </div>
       ) : step === "search" ? (
         <div className="space-y-3">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search foods (idli, dal, egg, curd...)"
-              aria-label="Search foods to add"
-              autoFocus
-              className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] pr-3 pl-9 text-base focus:border-[var(--accent)] focus:outline-none"
-            />
+          {/* Segmented picker tabs */}
+          <div
+            className="grid grid-cols-4 gap-1 rounded-xl bg-[var(--bg-surface-muted)] p-1"
+            role="tablist"
+            aria-label="Food picker source"
+          >
+            {(
+              [
+                { id: "search", label: "Search" },
+                { id: "favorites", label: `Faves (${quickFavorites.length})` },
+                { id: "recent", label: "Recent" },
+                { id: "pg_easy", label: "PG Easy" },
+              ] as const
+            ).map((t) => {
+              const active = pickerTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPickerTab(t.id)}
+                  className={`min-h-[38px] rounded-lg px-2 text-xs font-medium transition ${
+                    active
+                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {SEARCH_CATEGORIES.map((c) => (
-              <Chip
-                key={c.value}
-                selected={searchCategory === c.value}
-                onClick={() => setSearchCategory(c.value)}
-              >
-                {c.label}
-              </Chip>
-            ))}
-          </div>
+          {pickerTab === "search" && (
+            <>
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search foods (idli, dal, egg, curd...)"
+                  aria-label="Search foods to add"
+                  autoFocus
+                  className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] pr-3 pl-9 text-base focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {SEARCH_CATEGORIES.map((c) => (
+                  <Chip
+                    key={c.value}
+                    selected={searchCategory === c.value}
+                    onClick={() => setSearchCategory(c.value)}
+                  >
+                    {c.label}
+                  </Chip>
+                ))}
+              </div>
+            </>
+          )}
+
+          <p className="text-xs text-[var(--text-muted)]">
+            Tap multiple dishes to build a plate in one pass, then confirm below.
+          </p>
 
           <div className="space-y-1.5">
-            {searching ? (
+            {pickerTab === "search" && searching ? (
               <p className="py-4 text-center text-xs text-[var(--text-muted)]">Searching...</p>
-            ) : searchResults.length === 0 ? (
-              <p className="py-4 text-center text-xs text-[var(--text-muted)]">
-                No matching foods found.
+            ) : displayedPickerFoods.length === 0 ? (
+              <p className="py-5 text-center text-xs text-[var(--text-muted)]">
+                {pickerTab === "favorites"
+                  ? "No favourite foods yet — tap the star on any food to pin it here."
+                  : pickerTab === "recent"
+                    ? "Your recently logged foods will appear here."
+                    : "No matching foods found."}
               </p>
             ) : (
-              searchResults.map((food) => (
-                <div
-                  key={food.id}
-                  className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate font-medium">{food.name}</div>
-                    <div className="text-xs text-[var(--text-secondary)]">
-                      {food.defaultServing
-                        ? food.defaultServing.label
-                        : `100 ${food.basis.toLowerCase()}`}
-                      {food.perDefaultServing.kcal !== null
-                        ? ` · ~${Math.round(food.perDefaultServing.kcal)} kcal`
-                        : ""}
-                      {food.perDefaultServing.protein !== null
-                        ? ` · ~${food.perDefaultServing.protein} g protein`
-                        : ""}
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={addingFoodId === food.id}
-                    onClick={() => void handleAddFood(food.id)}
-                    aria-label={`Add ${food.name}`}
+              displayedPickerFoods.map((food) => {
+                const isSelected = selectedFoodIds.includes(food.id);
+                return (
+                  <div
+                    key={food.id}
+                    className={`flex items-center justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-sm transition ${
+                      isSelected
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)]/55"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                    }`}
                   >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    Add
-                  </Button>
-                </div>
-              ))
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleFavorite(food)}
+                      aria-label={
+                        food.isFavorite
+                          ? `Remove ${food.name} from favourites`
+                          : `Save ${food.name} to favourites`
+                      }
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)]"
+                    >
+                      <Star
+                        className={`h-4 w-4 ${
+                          food.isFavorite
+                            ? "fill-[var(--secondary)] text-[var(--secondary)]"
+                            : ""
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleSelectFood(food.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="truncate font-medium text-[var(--text-primary)]">
+                        {food.name}
+                      </div>
+                      <div className="font-metric text-xs text-[var(--text-secondary)]">
+                        {food.defaultServing
+                          ? food.defaultServing.label
+                          : `100 ${food.basis.toLowerCase()}`}
+                        {food.prepType ? ` · ${FOOD_PREP_LABELS[food.prepType]}` : ""}
+                        {food.perDefaultServing.kcal !== null
+                          ? ` · ~${Math.round(food.perDefaultServing.kcal)} kcal`
+                          : ""}
+                        {food.perDefaultServing.protein !== null
+                          ? ` · ~${food.perDefaultServing.protein}g P`
+                          : ""}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleSelectFood(food.id)}
+                      aria-pressed={isSelected}
+                      aria-label={isSelected ? `Deselect ${food.name}` : `Select ${food.name}`}
+                      className={`flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg border text-xs font-medium transition ${
+                        isSelected
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                          : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)]"
+                      }`}
+                    >
+                      {isSelected ? (
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                );
+              })
             )}
           </div>
         </div>
@@ -658,26 +927,56 @@ export function LogMealSheet({
             )}
           </div>
 
-          {/* Foods section — opens full-height search step */}
+          {/* One-tap Copy recent meal strip */}
+          {!isEditing && recentMeals.length > 0 && items.length === 0 && (
+            <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/55 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                <History className="h-3.5 w-3.5" aria-hidden="true" />
+                Copy a recent {MEAL_TYPE_LABELS[mealType].toLowerCase()}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentMeals.map((rm) => {
+                  const summary = rm.items
+                    .slice(0, 2)
+                    .map((i) => i.foodName)
+                    .join(" + ");
+                  const extra = rm.items.length > 2 ? ` +${rm.items.length - 2}` : "";
+                  return (
+                    <button
+                      key={rm.id}
+                      type="button"
+                      disabled={copyingMealId === rm.id}
+                      onClick={() => void applyRecentMeal(rm)}
+                      className="min-h-[38px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--accent)] hover:text-[var(--accent-ink)] disabled:opacity-55"
+                    >
+                      {copyingMealId === rm.id ? "Loading…" : `${summary}${extra}`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Foods section — opens multi-add picker */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold">Foods ({items.length})</h3>
                 {items.length > 0 && (
-                  <p className="text-xs text-[var(--text-secondary)]">
+                  <p className="font-metric text-xs text-[var(--text-secondary)]">
                     approx. {liveTotals.kcal} kcal · {liveTotals.protein} g protein
                   </p>
                 )}
               </div>
               <Button size="sm" variant="secondary" onClick={() => setStep("search")}>
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                Add food
+                Add foods
               </Button>
             </div>
 
             {items.length === 0 ? (
               <p className="rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] p-4 text-center text-xs text-[var(--text-secondary)]">
-                No foods added yet. Tap &ldquo;Add food&rdquo; to search the food library.
+                No foods added yet. Tap &ldquo;Add foods&rdquo; to select one or more items at once.
               </p>
             ) : (
               <>
@@ -744,7 +1043,7 @@ export function LogMealSheet({
                         </div>
 
                         {itemCalc && (
-                          <div className="text-xs text-[var(--text-secondary)]">
+                          <div className="font-metric text-xs text-[var(--text-secondary)]">
                             approx. {itemCalc.basisAmount} {item.food.basis.toLowerCase()}
                             {itemCalc.kcal !== null ? ` · ${Math.round(itemCalc.kcal)} kcal` : ""}
                             {itemCalc.protein !== null ? ` · ${itemCalc.protein} g protein` : ""}

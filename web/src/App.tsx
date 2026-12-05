@@ -7,7 +7,9 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
+import { CalendarClock, CheckCircle2, Lock, Sparkles } from "lucide-react";
 import { AppShell } from "./components/AppShell";
+import { BrandMark } from "./components/BrandMark";
 import { ThemeToggle, useThemePreference } from "./components/ThemeToggle";
 import { Button, Card, Skeleton } from "./components/ui";
 import {
@@ -74,61 +76,198 @@ function LandingPage() {
   }
 
   return (
-    <main className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--bg-canvas)] px-5 py-10 text-[var(--text-primary)]">
-      <div className="absolute top-4 right-4">
-        <ThemeToggle />
-      </div>
-
-      <Card padding="lg" className="w-full max-w-sm">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent)] text-lg font-semibold text-white">
-            D
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Dinachari</h1>
-          <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Simple daily routine, nutrition, and habit tracking.
-          </p>
+    <div className="flex min-h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+        <div className="flex items-center gap-2.5">
+          <BrandMark size="sm" />
+          <span className="font-display text-lg font-semibold tracking-tight">Dinachari</span>
         </div>
+        <ThemeToggle />
+      </header>
 
-        {errorParam && (
-          <div
-            role="alert"
-            className="mb-4 rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-3.5 py-2.5 text-sm text-[var(--danger)]"
-          >
-            Sign-in was cancelled or failed ({errorParam}). Please try again.
+      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-5 py-8 sm:px-8 lg:py-12">
+        <div className="grid w-full items-center gap-10 lg:grid-cols-12 lg:gap-12">
+          {/* Editorial copy & sign-in */}
+          <div className="space-y-6 lg:col-span-6">
+            <div className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent-ink)]">
+                Personal daily rhythm · Indian &amp; PG ready
+              </p>
+              <h1 className="font-display text-3xl font-semibold leading-[1.12] tracking-tight text-[var(--text-primary)] sm:text-5xl">
+                A quieter way to keep your daily rhythm.
+              </h1>
+              <p className="max-w-lg text-base leading-relaxed text-[var(--text-secondary)]">
+                Track Indian home and PG meals, pantry stock, hydration, habits, workouts, and
+                health trends in one calm, private workspace built for everyday routines.
+              </p>
+            </div>
+
+            {errorParam && (
+              <div
+                role="alert"
+                className="max-w-md rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"
+              >
+                Sign-in was cancelled or failed ({errorParam}). Please try again.
+              </div>
+            )}
+
+            <div className="flex flex-col gap-3 sm:max-w-sm">
+              <a
+                href="/api/auth/google"
+                className="flex min-h-[50px] w-full items-center justify-center gap-3 rounded-[var(--radius-control)] bg-[var(--accent)] px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-[var(--accent-hover)] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)]"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-white">
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.91 6.72-4.91Z"
+                    />
+                  </svg>
+                </span>
+                Continue with Google
+              </a>
+              {checkingSession && (
+                <p className="text-xs text-[var(--text-muted)]">Checking existing session…</p>
+              )}
+            </div>
+
+            <dl className="grid gap-3 border-t border-[var(--border-subtle)] pt-5 text-sm sm:grid-cols-3">
+              <div className="space-y-1">
+                <dt className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                  <CalendarClock className="h-4 w-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                  PG Mess Menu
+                </dt>
+                <dd className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Save your repeating mess cycle and log meals in one tap.
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                  <Sparkles className="h-4 w-4 text-[var(--secondary-ink)]" aria-hidden="true" />
+                  Eat-Next Guide
+                </dt>
+                <dd className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Practical suggestions from your pantry, diet, and budget.
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                  <Lock className="h-4 w-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                  Private &amp; Calm
+                </dt>
+                <dd className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Row-level isolated data, gentle copy, no streak guilt.
+                </dd>
+              </div>
+            </dl>
           </div>
-        )}
 
-        <a
-          href="/api/auth/google"
-          className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-3 text-sm font-medium text-[var(--text-primary)] shadow-xs transition hover:bg-[var(--bg-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-        >
-          <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.91 6.72-4.91Z"
-            />
-          </svg>
-          Continue with Google
-        </a>
+          {/* Architectural preview panel */}
+          <div className="lg:col-span-6" aria-hidden="true">
+            <Card padding="lg" className="relative overflow-hidden">
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
+                <div>
+                  <p className="text-xs font-medium text-[var(--text-muted)]">Today&apos;s rhythm</p>
+                  <p className="font-display text-lg font-semibold text-[var(--text-primary)]">
+                    Steady morning pace
+                  </p>
+                </div>
+                <svg viewBox="0 0 64 64" className="h-14 w-14 shrink-0">
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="25"
+                    fill="none"
+                    stroke="var(--bg-surface-muted)"
+                    strokeWidth="6"
+                  />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="25"
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray="157"
+                    strokeDashoffset="44"
+                    transform="rotate(-90 32 32)"
+                  />
+                  <text
+                    x="32"
+                    y="36"
+                    textAnchor="middle"
+                    className="font-metric fill-[var(--text-primary)] text-[13px] font-semibold"
+                  >
+                    5/7
+                  </text>
+                </svg>
+              </div>
 
-        {checkingSession && (
-          <p className="mt-3 text-center text-xs text-[var(--text-muted)]">Checking session…</p>
-        )}
-      </Card>
-    </main>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl bg-[var(--bg-surface-muted)]/70 p-3.5">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">Protein</span>
+                    <span className="font-metric text-xs text-[var(--text-muted)]">approx.</span>
+                  </div>
+                  <p className="font-metric mt-1 text-lg font-semibold text-[var(--text-primary)]">
+                    54 <span className="text-xs font-normal text-[var(--text-muted)]">/ 75 g</span>
+                  </p>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+                    <div className="h-full w-[72%] rounded-full bg-[var(--accent)]" />
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[var(--bg-surface-muted)]/70 p-3.5">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">Hydration</span>
+                    <span className="font-metric text-xs text-[var(--text-muted)]">72%</span>
+                  </div>
+                  <p className="font-metric mt-1 text-lg font-semibold text-[var(--text-primary)]">
+                    1.8 <span className="text-xs font-normal text-[var(--text-muted)]">/ 2.5 L</span>
+                  </p>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+                    <div className="h-full w-[72%] rounded-full bg-[var(--secondary)]" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-[var(--text-secondary)]">Today&apos;s PG menu</span>
+                  <span className="text-[var(--text-muted)]">Week 1 · Thu</span>
+                </div>
+                <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-[var(--text-primary)]">
+                      Chapati, Dal Tadka &amp; Curd
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Lunch · approx. 560 kcal · 21g protein
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)]">
+                    <CheckCircle2 className="h-3.5 w-3.5" />I ate this
+                  </span>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }
 

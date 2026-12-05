@@ -6,7 +6,9 @@ import {
   Package,
   Plus,
   ShoppingCart,
+  Sparkles,
   Trash2,
+  TrendingUp,
   Wallet,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -26,6 +28,8 @@ import {
   fetchGroceryList,
   fetchInventory,
   fetchInventoryLedger,
+  fetchInventoryValueInsights,
+  generateGroceryFromPlan,
   LEDGER_TYPE_LABELS,
   purchaseGroceryItem,
   updateExpense,
@@ -40,6 +44,7 @@ import {
   type InventoryItemRecord,
   type InventoryLedgerEntryType,
   type InventoryLedgerRecord,
+  type InventoryValueInsightsResponse,
 } from "../lib/api";
 import { parseDecimalInput, todayIsoLocal } from "../lib/format";
 import {
@@ -152,6 +157,9 @@ export function PantryPage() {
   // ── Expenses state ──
   const [month, setMonth] = useState(() => todayIsoLocal().slice(0, 7));
   const [expensesData, setExpensesData] = useState<ExpensesMonthResponse | null>(null);
+  const [valueInsights, setValueInsights] = useState<InventoryValueInsightsResponse | null>(null);
+  const [planNotice, setPlanNotice] = useState<string | null>(null);
+  const [generatingPlan, setGeneratingPlan] = useState(false);
   const [expLoading, setExpLoading] = useState(true);
   const [expError, setExpError] = useState<string | null>(null);
   const [expSheetOpen, setExpSheetOpen] = useState(false);
@@ -198,8 +206,15 @@ export function PantryPage() {
     setExpLoading(true);
     setExpError(null);
     try {
-      const res = await fetchExpenses(month);
+      const [res, insights] = await Promise.all([
+        fetchExpenses(month),
+        fetchInventoryValueInsights().catch(() => ({
+          priceHistory: [],
+          proteinValueRanking: [],
+        })),
+      ]);
       setExpensesData(res);
+      setValueInsights(insights);
     } catch (err) {
       setExpError(err instanceof Error ? err.message : "Could not load expenses");
     } finally {
@@ -688,28 +703,65 @@ export function PantryPage() {
       {tab === "grocery" && (
         <div className="space-y-4">
           <div className="flex flex-wrap justify-between gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setGroceryError(null);
-                void addLowStockToGroceryList()
-                  .then(loadGroceries)
-                  .catch((err) =>
-                    setGroceryError(
-                      err instanceof Error ? err.message : "Could not add low-stock items"
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={generatingPlan}
+                onClick={() => {
+                  setGroceryError(null);
+                  setPlanNotice(null);
+                  setGeneratingPlan(true);
+                  void generateGroceryFromPlan()
+                    .then(async (res) => {
+                      setPlanNotice(
+                        res.addedCount > 0
+                          ? `Added ${res.addedCount} item${res.addedCount === 1 ? "" : "s"} from low stock & saved recipes.`
+                          : "Everything from low stock & saved recipes is already covered."
+                      );
+                      await loadGroceries();
+                    })
+                    .catch((err) =>
+                      setGroceryError(
+                        err instanceof Error ? err.message : "Could not auto-fill grocery list"
+                      )
                     )
-                  );
-              }}
-            >
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-              Add low-stock items
-            </Button>
+                    .finally(() => setGeneratingPlan(false));
+                }}
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                {generatingPlan ? "Checking…" : "Auto-fill from stock & recipes"}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setGroceryError(null);
+                  setPlanNotice(null);
+                  void addLowStockToGroceryList()
+                    .then(loadGroceries)
+                    .catch((err) =>
+                      setGroceryError(
+                        err instanceof Error ? err.message : "Could not add low-stock items"
+                      )
+                    );
+                }}
+              >
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                Low-stock only
+              </Button>
+            </div>
             <Button onClick={openAddGrocery}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add item
             </Button>
           </div>
+
+          {planNotice && (
+            <p className="rounded-[var(--radius-control)] border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-[var(--accent-ink)]">
+              {planNotice}
+            </p>
+          )}
 
           {groceryError && (
             <p role="alert" className="text-sm text-[var(--danger)]">{groceryError}</p>
@@ -901,6 +953,99 @@ export function PantryPage() {
                   </ul>
                 </Card>
               )}
+
+              {/* Cost per gram of protein & Item Price History */}
+              {valueInsights &&
+                (valueInsights.proteinValueRanking.length > 0 ||
+                  valueInsights.priceHistory.length > 0) && (
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    {valueInsights.proteinValueRanking.length > 0 && (
+                      <Card>
+                        <div className="flex items-center gap-2">
+                          <TrendingUp className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                          <h2 className="text-base font-semibold">Best protein value (approx.)</h2>
+                        </div>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                          Calculated from grocery purchases linked to foods with known protein.
+                        </p>
+                        <ul className="mt-3 divide-y divide-[var(--border-subtle)] text-xs">
+                          {valueInsights.proteinValueRanking.map((pv) => (
+                            <li
+                              key={pv.itemName}
+                              className="flex items-center justify-between gap-2 py-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate font-semibold text-[var(--text-primary)]">
+                                  {pv.itemName}
+                                </div>
+                                <div className="text-[11px] text-[var(--text-muted)]">
+                                  ₹{pv.amountInr} · {pv.note} (~{pv.estimatedTotalProteinG} g P)
+                                </div>
+                              </div>
+                              <div className="shrink-0 text-right">
+                                <div className="font-metric font-semibold text-[var(--accent-ink)]">
+                                  ₹{pv.inrPer10gProtein} / 10g P
+                                </div>
+                                <div className="font-metric text-[11px] text-[var(--text-muted)]">
+                                  {pv.proteinPer100Inr}g P / ₹100
+                                </div>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </Card>
+                    )}
+
+                    {valueInsights.priceHistory.length > 0 && (
+                      <Card>
+                        <h2 className="text-base font-semibold">Item price history</h2>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                          Latest price vs. your previous purchase for recurring staples.
+                        </p>
+                        <ul className="mt-3 divide-y divide-[var(--border-subtle)] text-xs">
+                          {valueInsights.priceHistory.slice(0, 6).map((item) => (
+                            <li
+                              key={item.itemKey}
+                              className="flex items-center justify-between gap-2 py-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate font-semibold text-[var(--text-primary)]">
+                                  {item.itemName}
+                                </div>
+                                <div className="text-[11px] text-[var(--text-muted)]">
+                                  {item.purchaseCount} purchase
+                                  {item.purchaseCount === 1 ? "" : "s"} · last {item.latestDate}
+                                </div>
+                              </div>
+                              <div className="shrink-0 text-right">
+                                <div className="font-metric font-semibold">
+                                  ₹{item.latestAmountInr}
+                                </div>
+                                {item.pctChange !== null ? (
+                                  <div
+                                    className={`font-metric text-[11px] ${
+                                      item.pctChange > 0
+                                        ? "text-[var(--secondary-ink)]"
+                                        : item.pctChange < 0
+                                          ? "text-[var(--accent-ink)]"
+                                          : "text-[var(--text-muted)]"
+                                    }`}
+                                  >
+                                    {item.pctChange > 0 ? `+${item.pctChange}%` : `${item.pctChange}%`} vs prev
+                                  </div>
+                                ) : (
+                                  <div className="text-[11px] text-[var(--text-muted)]">
+                                    Avg ₹{item.avgAmountInr}
+                                  </div>
+                                )}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </Card>
+                    )}
+                  </div>
+                )}
             </>
           )}
         </div>

@@ -48,6 +48,7 @@ export interface UserProfile {
   livesInHostelOrPg?: boolean | null;
   hasFridge?: boolean | null;
   hasKettleOrCooking?: boolean | null;
+  waterPresetsMl?: number[];
   specialisedNeedsFlag?: boolean;
   onboardingCompletedAt: string | null;
 }
@@ -283,6 +284,7 @@ export interface UpdateProfilePayload {
   livesInHostelOrPg?: boolean | null;
   hasFridge?: boolean | null;
   hasKettleOrCooking?: boolean | null;
+  waterPresetsMl?: number[];
   specialisedNeedsFlag?: boolean;
   recalculateTargets?: boolean;
 }
@@ -379,14 +381,47 @@ export interface HabitLogRow {
   createdAt: string;
 }
 
+export type LifeModeType = "SICK_REST" | "EXAM_WEEK" | "TRAVEL" | "FESTIVAL_HOME";
+
+export interface ActiveLifeModeRecord {
+  id: string;
+  mode: LifeModeType;
+  label: string;
+  shortLabel: string;
+  gentleNote: string;
+  startDate: string;
+  endDate: string | null;
+  pauseReminders: boolean;
+  softenTargets: boolean;
+  note: string | null;
+}
+
+export interface HabitSkipContextRecord {
+  reasonTag: string;
+  reasonLabel: string;
+  note: string | null;
+}
+
+export interface HabitDefinitionSummary {
+  key: string;
+  label: string;
+  kind: "DAILY" | "WEEKLY";
+  icon: string;
+  targetCount: number | null;
+  isActive: boolean;
+  isCustom: boolean;
+}
+
 export interface DailyHabitItem {
   key: string;
   label: string;
   icon: string;
+  isCustom?: boolean;
   requiredQuantity: number;
   loggedQuantity: number;
   done: boolean;
   alternatives: ReadonlyArray<{ key: string; label: string }> | null;
+  skipContext?: HabitSkipContextRecord | null;
   logs: HabitLogRow[];
 }
 
@@ -394,6 +429,7 @@ export interface WeeklyHabitItem {
   key: string;
   label: string;
   icon: string;
+  isCustom?: boolean;
   targetCount: number;
   count: number;
 }
@@ -415,6 +451,7 @@ export interface DashboardResponse {
   canGoNext: boolean;
   canGoPrev: boolean;
   isEditable: boolean;
+  activeLifeMode?: ActiveLifeModeRecord | null;
   daily: {
     habits: DailyHabitItem[];
     doneCount: number;
@@ -424,6 +461,7 @@ export interface DashboardResponse {
     date: string;
     totalMl: number;
     targetMl: number | null;
+    presetsMl?: number[];
     entries: HydrationEntryRow[];
   };
   weekly: {
@@ -431,6 +469,7 @@ export interface DashboardResponse {
     weekEnd: string;
     habits: WeeklyHabitItem[];
   };
+  allHabits?: HabitDefinitionSummary[];
   sevenDayGrid: {
     dates: string[];
     rows: Array<{
@@ -601,7 +640,15 @@ export type FoodCategory =
 
 export type FoodDietType = "VEG" | "EGG" | "NON_VEG";
 export type FoodBasis = "G" | "ML";
+export type FoodPrepType = "NO_COOK" | "KETTLE" | "STOVE" | "READY_TO_EAT";
 export type NutritionConfidence = "LABEL" | "DATABASE" | "ESTIMATED_RECIPE";
+
+export const FOOD_PREP_LABELS: Record<FoodPrepType, string> = {
+  NO_COOK: "No-cook",
+  KETTLE: "Kettle",
+  READY_TO_EAT: "Ready to eat",
+  STOVE: "Stove",
+};
 
 export interface FoodServingItem {
   id: string;
@@ -619,6 +666,8 @@ export interface FoodListItem {
   dietType: FoodDietType;
   basis: FoodBasis;
   requiresCooking: boolean;
+  prepType?: FoodPrepType;
+  isFavorite?: boolean;
   confidence: NutritionConfidence | null;
   defaultServing: FoodServingItem | null;
   per100: { kcal: number | null; protein: number | null };
@@ -653,6 +702,7 @@ export interface CustomFoodPayload {
   dietType: FoodDietType;
   basis: FoodBasis;
   requiresCooking?: boolean;
+  prepType?: FoodPrepType | null;
   notes?: string | null;
   reference?: string;
   confidence?: NutritionConfidence;
@@ -675,11 +725,15 @@ export interface CustomFoodPayload {
 export async function fetchFoods(params?: {
   q?: string;
   category?: FoodCategory;
+  prepType?: FoodPrepType;
+  favoritesOnly?: boolean;
   limit?: number;
 }): Promise<{ foods: FoodListItem[] }> {
   const qs = new URLSearchParams();
   if (params?.q) qs.set("q", params.q);
   if (params?.category) qs.set("category", params.category);
+  if (params?.prepType) qs.set("prepType", params.prepType);
+  if (params?.favoritesOnly) qs.set("favoritesOnly", "true");
   if (params?.limit) qs.set("limit", String(params.limit));
   const query = qs.toString();
   const res = await fetch(`/api/foods${query ? `?${query}` : ""}`, {
@@ -687,6 +741,39 @@ export async function fetchFoods(params?: {
     headers: { Accept: "application/json" },
   });
   return parseJsonOrThrow<{ foods: FoodListItem[] }>(res, "Failed to search foods");
+}
+
+export async function fetchFoodQuickPicks(): Promise<{
+  favorites: FoodListItem[];
+  recent: FoodListItem[];
+}> {
+  const res = await fetch("/api/foods/quick-picks", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ favorites: FoodListItem[]; recent: FoodListItem[] }>(
+    res,
+    "Failed to load favourite and recent foods"
+  );
+}
+
+export async function toggleFoodFavorite(
+  foodId: string,
+  favorite: boolean
+): Promise<{ ok: boolean; isFavorite: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/foods/${encodeURIComponent(foodId)}/favorite`, {
+    method: favorite ? "POST" : "DELETE",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+  });
+  return parseJsonOrThrow<{ ok: boolean; isFavorite: boolean }>(
+    res,
+    favorite ? "Could not save favourite" : "Could not remove favourite"
+  );
 }
 
 export async function fetchFoodDetail(id: string): Promise<{ food: FoodDetail }> {
@@ -1126,11 +1213,29 @@ export interface WeightStatsResponse {
   bmi: BmiAssessment | null;
 }
 
+export interface GentleWeightCheckpoint {
+  kg: number;
+  label: string;
+  reached: boolean;
+  isNext: boolean;
+}
+
+export interface GentleWeightCheckpointsResponse {
+  mode: "GAIN_STEPS" | "LOSE_STEPS" | "MAINTAIN_BAND" | "GENTLE_HIDDEN" | "NO_TARGET";
+  referenceAvgKg: number | null;
+  targetWeightKg: number | null;
+  nextCheckpointKg: number | null;
+  progressPct: number | null;
+  note: string;
+  checkpoints: GentleWeightCheckpoint[];
+}
+
 export interface WeightResponse {
   today: string;
   targetWeightKg: number | null;
   entries: WeightEntryRecord[];
   stats: WeightStatsResponse;
+  weightCheckpoints?: GentleWeightCheckpointsResponse;
 }
 
 export interface BodyMeasurementRecord {
@@ -1505,6 +1610,13 @@ export interface SupplementScheduleRecord {
   notes: string | null;
 }
 
+export interface SupplementRefillStatusRecord {
+  servingsRemaining: number | null;
+  lowStockThreshold: number | null;
+  estimatedDaysLeft: number | null;
+  isLowStock: boolean;
+}
+
 export interface SupplementRecord {
   id: string;
   name: string;
@@ -1514,6 +1626,10 @@ export interface SupplementRecord {
   startDate: string;
   endDate: string | null;
   isActive: boolean;
+  servingsRemaining?: number | null;
+  lowStockThreshold?: number | null;
+  linkedGroceryName?: string | null;
+  refillStatus?: SupplementRefillStatusRecord;
   notes: string | null;
   ingredients: SupplementIngredientRecord[];
   schedules: SupplementScheduleRecord[];
@@ -1576,6 +1692,15 @@ export interface SupplementsDashboardResponse {
       supplementNames: string[];
     }>;
   };
+  lowStockSupplements?: Array<{
+    id: string;
+    name: string;
+    linkedGroceryName: string | null;
+    servingsRemaining: number | null;
+    lowStockThreshold: number | null;
+    estimatedDaysLeft: number | null;
+    isLowStock: boolean;
+  }>;
   recentIntakes: SupplementIntakeRecord[];
 }
 
@@ -1607,6 +1732,9 @@ export async function createSupplement(payload: {
   startDate?: string;
   endDate?: string | null;
   isActive?: boolean;
+  servingsRemaining?: number | null;
+  lowStockThreshold?: number | null;
+  linkedGroceryName?: string | null;
   notes?: string | null;
   ingredients: Array<{
     name: string;
@@ -1647,6 +1775,9 @@ export async function updateSupplement(
     startDate: string;
     endDate: string | null;
     isActive: boolean;
+    servingsRemaining: number | null;
+    lowStockThreshold: number | null;
+    linkedGroceryName: string | null;
     notes: string | null;
     ingredients: Array<{
       name: string;
@@ -1846,6 +1977,21 @@ export interface WorkoutSessionRecord {
   exercises: WorkoutExerciseRecord[];
 }
 
+export interface ExercisePrHintRecord {
+  exerciseId: string;
+  exerciseName: string;
+  metricType: ExerciseMetricType;
+  sessionsLogged: number;
+  bestWeightKg: number | null;
+  bestReps: number | null;
+  bestSetVolumeKg: number | null;
+  bestDurationSeconds: number | null;
+  bestDistanceMeters: number | null;
+  prSummary: string | null;
+  lastSessionDate: string | null;
+  lastSessionSummary: string | null;
+}
+
 export interface WorkoutsDashboardResponse {
   date: string;
   today: string;
@@ -1861,6 +2007,7 @@ export interface WorkoutsDashboardResponse {
     totalDurationMinutes: number;
     strengthTarget: number;
   };
+  exercisePrs?: ExercisePrHintRecord[];
   recentWorkouts: WorkoutSessionRecord[];
 }
 
@@ -3268,3 +3415,692 @@ export async function deleteAccount(confirmText: string): Promise<{ ok: boolean 
   });
   return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete account");
 }
+
+// ─── Batch 2: PG Mess Menu, Eat Next Helper & Recent Meals ───────────────────
+
+export interface MessMenuSlotItemRecord {
+  id: string;
+  foodId: string;
+  foodName: string;
+  category: FoodCategory;
+  quantity: number;
+  unitLabel: string;
+  approxKcal: number | null;
+  approxProteinG: number | null;
+  approxFibreG: number | null;
+}
+
+export interface MessMenuSlotRecord {
+  id: string;
+  weekIndex: number;
+  dayOfWeek: number;
+  mealType: MealType;
+  notes: string | null;
+  alreadyLogged: boolean;
+  approxTotals: {
+    kcal: number | null;
+    proteinG: number | null;
+    fibreG: number | null;
+  };
+  items: MessMenuSlotItemRecord[];
+}
+
+export interface MessMenuResponse {
+  date: string;
+  today: string;
+  menu: {
+    id: string;
+    name: string;
+    cycleWeeks: number;
+    cycleStartDate: string;
+    slots: MessMenuSlotRecord[];
+  } | null;
+  todayCycle: {
+    weekIndex: number;
+    dayOfWeek: number;
+  } | null;
+  todaySlots: MessMenuSlotRecord[];
+}
+
+export async function fetchMessMenu(date?: string): Promise<MessMenuResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/mess-menu${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<MessMenuResponse>(res, "Failed to load PG mess menu");
+}
+
+export async function saveMessMenu(payload: {
+  name: string;
+  cycleWeeks: number;
+  cycleStartDate?: string;
+}): Promise<{
+  menu: { id: string; name: string; cycleWeeks: number; cycleStartDate: string };
+}> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/mess-menu", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not save mess menu settings");
+}
+
+export async function saveMessMenuSlot(payload: {
+  weekIndex: number;
+  dayOfWeek: number;
+  mealType: MealType;
+  notes?: string | null;
+  items: Array<{ foodId: string; quantity: number; unitLabel: string }>;
+}): Promise<{ slot: unknown }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/mess-menu/slots", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not save menu slot");
+}
+
+export async function deleteMessMenuSlot(slotId: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/mess-menu/slots/${encodeURIComponent(slotId)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not remove menu slot");
+}
+
+export async function seedStarterPgMenu(): Promise<{ menuId: string; slotCount: number }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/mess-menu/seed-pg-starter", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+  });
+  return parseJsonOrThrow<{ menuId: string; slotCount: number }>(
+    res,
+    "Could not load starter PG menu"
+  );
+}
+
+export async function logMessMenuSlot(
+  slotId: string,
+  payload?: {
+    date?: string;
+    notes?: string | null;
+    clientRequestId?: string;
+    deductInventory?: boolean;
+  }
+): Promise<{ meal: unknown; idempotentReplay: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/mess-menu/slots/${encodeURIComponent(slotId)}/log`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload ?? {}),
+  });
+  return parseJsonOrThrow(res, "Could not log meal from mess menu");
+}
+
+export interface EatNextSuggestion {
+  id: string;
+  kind: "MESS_MENU" | "PANTRY_ITEM" | "QUICK_FOOD";
+  title: string;
+  subtitle: string;
+  reasons: string[];
+  prepType: FoodPrepType | null;
+  approxProteinG: number | null;
+  approxKcal: number | null;
+  approxFibreG: number | null;
+  isApproximate: boolean;
+  messSlotId?: string;
+  mealType?: MealType;
+  items: Array<{
+    foodId: string;
+    foodName: string;
+    quantity: number;
+    unitLabel: string;
+  }>;
+}
+
+export interface EatNextResponse {
+  date: string;
+  gaps: {
+    proteinRemainingG: number;
+    kcalRemaining: number;
+    fibreRemainingG: number;
+  };
+  budgetRemainingInr: number | null;
+  headline: string;
+  disclaimer: string;
+  suggestions: EatNextSuggestion[];
+}
+
+export async function fetchEatNext(date?: string): Promise<EatNextResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/eat-next${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<EatNextResponse>(res, "Failed to load meal suggestions");
+}
+
+export async function fetchRecentMealsByType(
+  mealType: MealType,
+  beforeDate?: string
+): Promise<{ meals: MealRecord[] }> {
+  const qs = new URLSearchParams({ mealType });
+  if (beforeDate) qs.set("beforeDate", beforeDate);
+  const res = await fetch(`/api/meals/recent-by-type?${qs.toString()}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ meals: MealRecord[] }>(res, "Failed to load recent meals");
+}
+
+// ─── Live Watch Auto-Sync Tokens & Endpoint ──────────────────────────────────
+
+export interface WearableSyncTokenRecord {
+  id: string;
+  label: string;
+  tokenPrefix: string;
+  provider: WearableProviderType;
+  deviceName: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export async function fetchWearableSyncTokens(): Promise<{
+  syncEndpointPath: string;
+  tokens: WearableSyncTokenRecord[];
+}> {
+  const res = await fetch("/api/wearables/sync-tokens", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow(res, "Failed to load live sync tokens");
+}
+
+export async function createWearableSyncToken(payload: {
+  label: string;
+  provider?: WearableProviderType;
+  deviceName?: string | null;
+}): Promise<{
+  token: WearableSyncTokenRecord;
+  rawToken: string;
+  syncEndpointPath: string;
+}> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/wearables/sync-tokens", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not create live sync token");
+}
+
+export async function revokeWearableSyncToken(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/wearables/sync-tokens/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not revoke sync token");
+}
+
+export async function sendLiveWearableSync(
+  rawToken: string,
+  payload: Record<string, unknown>
+): Promise<{
+  ok: boolean;
+  syncedAt: string;
+  counts: { received: number; toCreate: number; duplicates: number; manualConflicts: number };
+}> {
+  const res = await fetch("/api/wearables/live-sync", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${rawToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Live sync test failed");
+}
+
+// ─── Batch 3: Barcode Lookup (Open Food Facts), Recipes & Value Insights ─────
+
+export interface BarcodeProductSuggestion {
+  barcode: string;
+  name: string;
+  brand: string | null;
+  category: FoodCategory;
+  dietType: FoodDietType;
+  basis: FoodBasis;
+  prepType: FoodPrepType;
+  servingLabel: string;
+  servingAmountInBasis: number;
+  nutrients: {
+    kcal: number | null;
+    protein: number | null;
+    carbs: number | null;
+    fat: number | null;
+    fibre: number | null;
+    calcium: number | null;
+    iron: number | null;
+    potassium: number | null;
+  };
+  reference: string;
+  confidence: "LABEL";
+  source: string;
+  attribution: string;
+}
+
+export async function lookupFoodBarcode(
+  barcode: string
+): Promise<{ product: BarcodeProductSuggestion }> {
+  const res = await fetch(`/api/foods/barcode/${encodeURIComponent(barcode.trim())}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ product: BarcodeProductSuggestion }>(
+    res,
+    "Could not look up barcode"
+  );
+}
+
+export interface RecipeRecord {
+  id: string;
+  name: string;
+  prepType: FoodPrepType;
+  servingsCount: number;
+  servingLabel: string;
+  totalCookedGrams: number | null;
+  servingGrams: number;
+  dietType: FoodDietType;
+  notes: string | null;
+  linkedFoodId: string | null;
+  perServing: {
+    kcal: number | null;
+    protein: number | null;
+    carbs: number | null;
+    fat: number | null;
+    fibre: number | null;
+  };
+  unknownKeys: string[];
+  ingredients: Array<{
+    id: string;
+    foodId: string;
+    foodName: string;
+    quantity: number;
+    unitLabel: string;
+  }>;
+  createdAt: string;
+}
+
+export async function fetchRecipes(): Promise<{ recipes: RecipeRecord[] }> {
+  const res = await fetch("/api/recipes", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<{ recipes: RecipeRecord[] }>(res, "Failed to load recipes");
+}
+
+export async function createRecipe(payload: {
+  name: string;
+  prepType: FoodPrepType;
+  servingsCount: number;
+  servingLabel: string;
+  totalCookedGrams?: number | null;
+  notes?: string | null;
+  ingredients: Array<{ foodId: string; quantity: number; unitLabel: string }>;
+}): Promise<{ recipe: RecipeRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/recipes", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ recipe: RecipeRecord }>(res, "Could not save recipe");
+}
+
+export async function deleteRecipe(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/recipes/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete recipe");
+}
+
+export interface ItemPriceHistorySummary {
+  itemKey: string;
+  itemName: string;
+  latestDate: string;
+  latestAmountInr: number;
+  previousAmountInr: number | null;
+  pctChange: number | null;
+  avgAmountInr: number;
+  purchaseCount: number;
+  history: Array<{ date: string; amountInr: number; vendor: string | null }>;
+}
+
+export interface ProteinValueInsight {
+  itemName: string;
+  lastPurchaseDate: string;
+  amountInr: number;
+  estimatedTotalProteinG: number;
+  inrPer10gProtein: number;
+  proteinPer100Inr: number;
+  note: string;
+}
+
+export interface InventoryValueInsightsResponse {
+  priceHistory: ItemPriceHistorySummary[];
+  proteinValueRanking: ProteinValueInsight[];
+}
+
+export async function fetchInventoryValueInsights(): Promise<InventoryValueInsightsResponse> {
+  const res = await fetch("/api/inventory/value-insights", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<InventoryValueInsightsResponse>(
+    res,
+    "Failed to load pantry value insights"
+  );
+}
+
+export async function generateGroceryFromPlan(): Promise<{
+  addedCount: number;
+  sources: Array<{ name: string; reason: string }>;
+}> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/grocery-list/generate-from-plan", {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow(res, "Could not generate grocery list from plan");
+}
+
+// ─── Batch 4: Life Modes, Custom Habits, Skip Contexts, Weekly Reflections, PRs, Supplement Refills ──
+
+export const SKIP_REASON_OPTIONS = [
+  { tag: "BUSY_EXAMS", label: "Busy / Exams" },
+  { tag: "NOT_IN_PG", label: "Not served in PG" },
+  { tag: "OUT_OF_STOCK", label: "Out of stock" },
+  { tag: "LOW_APPETITE", label: "Low appetite" },
+  { tag: "TRAVELLING", label: "Travelling" },
+  { tag: "RESTING", label: "Resting" },
+] as const;
+
+export interface LifeModesResponse {
+  date: string;
+  activeMode: ActiveLifeModeRecord | null;
+  periods: Array<{
+    id: string;
+    mode: LifeModeType;
+    label: string;
+    startDate: string;
+    endDate: string | null;
+    pauseReminders: boolean;
+    softenTargets: boolean;
+    note: string | null;
+  }>;
+}
+
+export async function fetchLifeModes(date?: string): Promise<LifeModesResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/life-modes${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<LifeModesResponse>(res, "Failed to load life modes");
+}
+
+export async function activateLifeMode(payload: {
+  mode: LifeModeType;
+  startDate?: string;
+  endDate?: string | null;
+  pauseReminders?: boolean;
+  softenTargets?: boolean;
+  note?: string | null;
+}): Promise<{ activeMode: ActiveLifeModeRecord }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/life-modes", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ activeMode: ActiveLifeModeRecord }>(res, "Could not activate life mode");
+}
+
+export async function endLifeMode(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/life-modes/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not end life mode");
+}
+
+export async function createCustomHabit(payload: {
+  label: string;
+  kind: "DAILY" | "WEEKLY";
+  targetCount?: number;
+  icon?: string;
+}): Promise<{ habit: HabitDefinitionSummary }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/habits", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ habit: HabitDefinitionSummary }>(res, "Could not create habit");
+}
+
+export async function updateHabitDefinition(
+  key: string,
+  payload: { label?: string; targetCount?: number; isActive?: boolean }
+): Promise<{ habit: HabitDefinitionSummary }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/habits/${encodeURIComponent(key)}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<{ habit: HabitDefinitionSummary }>(res, "Could not update habit");
+}
+
+export async function applyDietHabitPack(): Promise<{
+  ok: boolean;
+  dietType: string | null;
+  updatedKeys: string[];
+}> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/habits/apply-diet-pack", {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow(res, "Could not apply diet-aware habit pack");
+}
+
+export async function saveHabitSkipContext(
+  key: string,
+  payload: { reasonTag: string; note?: string | null; date?: string }
+): Promise<{ context: HabitSkipContextRecord & { id: string; habitKey: string; logDate: string } }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/habits/${encodeURIComponent(key)}/skip-context`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not save habit note");
+}
+
+export async function clearHabitSkipContext(key: string, date?: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/habits/${encodeURIComponent(key)}/skip-context${qs}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not clear habit note");
+}
+
+export interface WeeklyReflectionResponse {
+  weekStart: string;
+  weekEnd: string;
+  patterns: {
+    topConsistentHabits: Array<{ habitKey: string; label: string; daysCompleted: number }>;
+    recurringContexts: Array<{
+      habitKey: string;
+      habitLabel: string;
+      reasonTag: string;
+      reasonLabel: string;
+      count: number;
+    }>;
+    totalHabitCheckIns: number;
+    totalContextNotes: number;
+  };
+  lifeModesThisWeek: Array<{
+    id: string;
+    mode: LifeModeType;
+    label: string;
+    startDate: string;
+    endDate: string | null;
+  }>;
+  reflection: {
+    id: string;
+    weekStartDate: string;
+    highlight: string | null;
+    blockerNote: string | null;
+    nextWeekFocus: string | null;
+    updatedAt: string;
+  } | null;
+}
+
+export async function fetchWeeklyReflection(date?: string): Promise<WeeklyReflectionResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`/api/reflections/weekly${qs}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow<WeeklyReflectionResponse>(res, "Failed to load weekly reflection");
+}
+
+export async function saveWeeklyReflection(payload: {
+  weekStartDate: string;
+  highlight?: string | null;
+  blockerNote?: string | null;
+  nextWeekFocus?: string | null;
+}): Promise<{ reflection: NonNullable<WeeklyReflectionResponse["reflection"]> }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/reflections/weekly", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, "Could not save weekly reflection");
+}
+
+export async function fetchWorkoutExerciseHints(): Promise<{
+  hints: ExercisePrHintRecord[];
+  byExerciseId: Record<string, ExercisePrHintRecord>;
+}> {
+  const res = await fetch("/api/workouts/exercise-hints", {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return parseJsonOrThrow(res, "Failed to load exercise hints");
+}
+
+export async function deleteSupplementSchedule(id: string): Promise<{ ok: boolean }> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/supplement-schedules/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow<{ ok: boolean }>(res, "Could not delete schedule");
+}
+
+export async function addSupplementToGrocery(id: string): Promise<{
+  groceryItem: { id: string; name: string };
+  alreadyPending: boolean;
+}> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch(`/api/supplements/${encodeURIComponent(id)}/add-to-grocery`, {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
+  });
+  return parseJsonOrThrow(res, "Could not add supplement to grocery list");
+}
+
+
+
