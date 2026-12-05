@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/server.ts",
-    "build": "prisma generate && esbuild index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/index.mjs",
+    "build": "prisma generate && tsc",
     "start": "node dist/src/server.js",
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",
