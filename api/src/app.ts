@@ -53,6 +53,7 @@ export interface AppDependencies {
   db?: PrismaClient;
   oidc?: OidcProvider;
   aiProvider?: import("./lib/ai/types.js").AiFoodProvider;
+  pushProvider?: import("./lib/push.js").WebPushProvider;
   fetchImpl?: typeof fetch;
 }
 
@@ -115,7 +116,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api", createHealthRouter({ env, db }));
   app.use("/api", createSupplementsRouter({ env, db }));
   app.use("/api", createWorkoutsRouter({ env, db }));
-  app.use("/api", createNotificationsRouter({ env, db }));
+  app.use("/api", createNotificationsRouter({ env, db, pushProvider: deps.pushProvider }));
   app.use("/api", createInventoryRouter({ env, db }));
   app.use("/api", createAnalyticsRouter({ db }));
   app.use("/api", createAiFoodRouter({ env, db, aiProvider: deps.aiProvider }));
@@ -136,6 +137,12 @@ export function createApp(deps: AppDependencies = {}) {
 
   const webDistDir = env.NODE_ENV !== "test" ? resolveWebDistDir() : null;
   if (webDistDir) {
+    app.use((req, res, next) => {
+      if (req.path === "/sw.js") {
+        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      }
+      next();
+    });
     app.use(express.static(webDistDir));
     app.get("*", (_req, res) => {
       res.sendFile(path.join(webDistDir, "index.html"));

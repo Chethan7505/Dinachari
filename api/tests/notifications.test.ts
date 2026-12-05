@@ -434,4 +434,128 @@ describe("Notifications, Push Delivery & Cron Scheduler", () => {
     expect(updated.body.reminder.title).toBe("Evening Sunlight");
     expect(updated.body.reminder.enabled).toBe(true);
   });
+
+  it("verifies POST /api/notifications/test payload delivery and per-weekday quiet hours override", async () => {
+    const db = createMockDb();
+    const weekdaySchedules: Array<Record<string, unknown>> = [];
+    (db as unknown as Record<string, unknown>).weekdaySchedule = {
+      async findMany(args: { where: { userId: string } }) {
+        return weekdaySchedules.filter((w) => w.userId === args.where.userId);
+      },
+      async upsert(args: {
+        where: { userId_dayOfWeek: { userId: string; dayOfWeek: number } };
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      }) {
+        const hit = weekdaySchedules.find(
+          (w) =>
+            w.userId === args.where.userId_dayOfWeek.userId &&
+            w.dayOfWeek === args.where.userId_dayOfWeek.dayOfWeek
+        );
+        if (hit) {
+          Object.assign(hit, args.update);
+          return hit;
+        }
+        const row = { id: crypto.randomUUID(), ...args.create };
+        weekdaySchedules.push(row);
+        return row;
+      },
+    };
+    // Expose weekdaySchedule inside $transaction client too
+    const origTx = db.$transaction.bind(db);
+    (db as unknown as Record<string, unknown>).$transaction = async <T>(
+      fn: (tx: unknown) => Promise<T>
+    ): Promise<T> =>
+      origTx(async (tx: unknown) => {
+        (tx as Record<string, unknown>).weekdaySchedule = (
+          db as unknown as Record<string, unknown>
+        ).weekdaySchedule;
+        return fn(tx);
+      });
+
+    const dispatched: Array<{ endpoint: string; title: string; body: string; targetRoute: string }> = [];
+    const mockPush: WebPushProvider = {
+      isConfigured: () => true,
+      getPublicKey: () => "test-vapid-public-key",
+      async send(sub, payload) {
+        dispatched.push({
+          endpoint: sub.endpoint,
+          title: payload.title,
+          body: payload.body,
+          targetRoute: payload.targetRoute,
+        });
+        return { ok: true };
+      },
+    };
+
+    const oidcState = {
+      current: { sub: "chethan-sub", email: "chethan7505@gmail.com", name: "Chethan" },
+    };
+    const oidc: OidcProvider = {
+      buildAuthUrl: ({ state }) => `https://accounts.google.com/o/oauth2/v2/auth?state=${state}`,
+      exchangeCodeAndVerifyIdToken: async () => oidcState.current,
+    };
+
+    const app = createApp({ env: testEnv, db, oidc, pushProvider: mockPush });
+    const user = await signInAs(app, oidcState.current, oidcState);
+
+    // Without a browser subscription yet, POST /api/notifications/test returns 400 NO_SUBSCRIPTION
+    const noSub = await user.agent
+      .post("/api/notifications/test")
+      .set("X-CSRF-Token", user.csrfToken);
+    expect(noSub.status).toBe(400);
+
+    // Register a device subscription, then send test notification
+    const subRes = await user.agent
+      .post("/api/notifications/subscriptions")
+      .set("X-CSRF-Token", user.csrfToken)
+      .send({
+        endpoint: "https://fcm.googleapis.com/fcm/send/chethan-device",
+        keys: { p256dh: "pub-key-123", auth: "auth-123" },
+        deviceLabel: "Android Chrome",
+      });
+    expect(subRes.status).toBe(201);
+
+    const testPush = await user.agent
+      .post("/api/notifications/test")
+      .set("X-CSRF-Token", user.csrfToken);
+    expect(testPush.status).toBe(200);
+    expect(testPush.body).toEqual({ sent: 1, failed: 0 });
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0]?.targetRoute).toBe("/app");
+
+    // Configure Friday (dayOfWeek = 4 in Mon=0..Sun=6) quiet hours 20:00–22:00
+    const schedPut = await user.agent
+      .put("/api/notifications/weekday-schedules")
+      .set("X-CSRF-Token", user.csrfToken)
+      .send({
+        schedules: [
+          {
+            dayOfWeek: 4,
+            wakeTime: "07:00",
+            sleepTime: "23:00",
+            quietStart: "20:00",
+            quietEnd: "22:00",
+            isWorkoutDay: true,
+          },
+        ],
+      });
+    expect(schedPut.status).toBe(200);
+
+    const scheduler = createReminderScheduler({
+      db,
+      pushProvider: mockPush,
+      triggerName: "VercelCronTrigger",
+    });
+
+    // Friday 2026-11-27 20:45 IST (15:15 UTC) is inside Friday quiet hours -> skipped!
+    const fridayRun = await scheduler.dispatchAll(new Date("2026-11-27T15:15:00.000Z"));
+    expect(fridayRun.sentCount).toBe(0);
+    expect(fridayRun.skippedCount).toBe(1);
+
+    // Saturday 2026-11-28 20:45 IST (15:15 UTC) has no quiet hours -> sent!
+    const saturdayRun = await scheduler.dispatchAll(new Date("2026-11-28T15:15:00.000Z"));
+    expect(saturdayRun.sentCount).toBe(1);
+    expect(dispatched).toHaveLength(2);
+  });
 });
