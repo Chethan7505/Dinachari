@@ -1,11 +1,10 @@
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { z } from "zod";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const currentDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
 // Load root .env in local development if present; Vercel injects env vars directly.
-dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+dotenv.config({ path: path.resolve(currentDir, "../../.env") });
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),

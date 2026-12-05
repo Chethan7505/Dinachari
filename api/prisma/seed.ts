@@ -1,12 +1,11 @@
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import dotenv from "dotenv";
 import { DEFAULT_EXERCISES } from "../src/domain/workouts.js";
 import { SEED_FOODS, SEED_NUTRIENTS } from "./seedFoodsData.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+const currentDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
+dotenv.config({ path: path.resolve(currentDir, "../../.env") });
 
 const seedUrl = process.env.DIRECT_URL || process.env.DATABASE_URL;
 if (!seedUrl) {

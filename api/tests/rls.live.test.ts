@@ -1,13 +1,12 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import dotenv from "dotenv";
 import { describe, expect, it } from "vitest";
 import { assertNonBypassRlsRole, withUserDb } from "../src/db.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+const currentDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
+dotenv.config({ path: path.resolve(currentDir, "../../.env") });
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL?.trim();
 

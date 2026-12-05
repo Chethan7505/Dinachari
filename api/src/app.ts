@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { PrismaClient } from "@prisma/client";
 import cookieParser from "cookie-parser";
 import express from "express";
@@ -31,12 +30,12 @@ import { createTargetsRouter } from "./routes/targets.js";
 import { createWearablesRouter } from "./routes/wearables.js";
 import { createWorkoutsRouter } from "./routes/workouts.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const currentDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
 
 function resolveWebDistDir(): string | null {
   const candidates = [
-    path.resolve(__dirname, "../../web/dist"),
-    path.resolve(__dirname, "../../../web/dist"),
+    path.resolve(currentDir, "../../web/dist"),
+    path.resolve(currentDir, "../../../web/dist"),
     path.resolve(process.cwd(), "web/dist"),
     path.resolve(process.cwd(), "../web/dist"),
   ];
