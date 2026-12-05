@@ -26,6 +26,7 @@ import {
   type MessMenuSlotRecord,
 } from "../lib/api";
 import { Button, Card, SelectField, Sheet, Skeleton, TextField } from "./ui";
+import { useI18n } from "../lib/i18n";
 
 const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const DAY_FULL = [
@@ -78,6 +79,7 @@ export function MessMenuSection({
   onEditBeforeSaving,
   onNotify,
 }: MessMenuSectionProps) {
+  const { tr, localizeMealType, localizeDay } = useI18n();
   const [data, setData] = useState<MessMenuResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -316,11 +318,14 @@ export function MessMenuSection({
           </span>
           <div className="space-y-1">
             <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
-              Set up your PG or hostel mess menu
+              {tr("Set up your PG or hostel mess menu", "ನಿಮ್ಮ ಪಿಜಿ ಅಥವಾ ಹಾಸ್ಟೆಲ್ ಮೆನು ಸೆಟ್ ಮಾಡಿ", "अपना पीजी या हॉस्टल मेस मेनू सेट करें")}
             </h2>
             <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-              Save your repeating weekly or monthly mess menu once, then log breakfast, lunch, or
-              dinner with a single tap — or tweak portions before saving.
+              {tr(
+                "Save your repeating weekly or monthly mess menu once, then log breakfast, lunch, or dinner with a single tap — or tweak portions before saving.",
+                "ನಿಮ್ಮ ವಾರದ ಅಥವಾ ತಿಂಗಳ ಮೆನುವನ್ನು ಒಮ್ಮೆ ಉಳಿಸಿ, ನಂತರ ಒಂದೇ ಟ್ಯಾಪ್‌ನಲ್ಲಿ ತಿಂಡಿ, ಊಟ ದಾಖಲಿಸಿ.",
+                "अपना साप्ताहिक या मासिक मेस मेनू एक बार सहेजें, फिर एक टैप में नाश्ता, दोपहर या रात का भोजन दर्ज करें।"
+              )}
             </p>
           </div>
         </div>
@@ -332,11 +337,13 @@ export function MessMenuSection({
             onClick={() => void handleSeedStarter()}
           >
             <Sparkles className="h-4 w-4" aria-hidden="true" />
-            {seeding ? "Setting up menu…" : "Load starter PG menu"}
+            {seeding
+              ? tr("Setting up menu…", "ಮೆನು ಸಿದ್ಧವಾಗುತ್ತಿದೆ…", "मेनू तैयार हो रहा है…")
+              : tr("Load starter PG menu", "ಸ್ಟಾರ್ಟರ್ ಪಿಜಿ ಮೆನು ಲೋಡ್ ಮಾಡಿ", "स्टार्टर पीजी मेनू लोड करें")}
           </Button>
           <Button variant="secondary" onClick={() => setSettingsOpen(true)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Start from scratch
+            {tr("Start from scratch", "ಹೊಸದಾಗಿ ಪ್ರಾರಂಭಿಸಿ", "शुरू से बनाएं")}
           </Button>
         </div>
 
@@ -413,16 +420,18 @@ export function MessMenuSection({
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
               {menu.cycleWeeks === 1
-                ? "Repeats weekly"
-                : `${menu.cycleWeeks}-week rotation`}{" "}
-              · Showing Week {selectedWeek + 1}, {DAY_FULL[selectedDay]}
-              {isViewingTodayCycle ? " (Active for selected date)" : ""}
+                ? tr("Repeats weekly", "ಪ್ರತಿ ವಾರ ಪುನರಾವರ್ತನೆ", "साप्ताहिक दोहराव")
+                : tr(`${menu.cycleWeeks}-week rotation`, `${menu.cycleWeeks} ವಾರಗಳ ಚಕ್ರ`, `${menu.cycleWeeks}-सप्ताह का चक्र`)}{" "}
+              · {tr("Week", "ವಾರ", "सप्ताह")} {selectedWeek + 1}, {localizeDay(DAY_FULL[selectedDay] ?? "")}
+              {isViewingTodayCycle
+                ? ` (${tr("Active for selected date", "ಆಯ್ದ ದಿನಾಂಕಕ್ಕೆ ಸಕ್ರಿಯ", "चयनित तिथि के लिए सक्रिय")})`
+                : ""}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
               <Settings2 className="h-4 w-4" aria-hidden="true" />
-              Settings
+              {tr("Settings", "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", "सेटिंग्स")}
             </Button>
           </div>
         </div>
@@ -445,7 +454,7 @@ export function MessMenuSection({
                       : "bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  Week {idx + 1}
+                  {tr("Week", "ವಾರ", "सप्ताह")} {idx + 1}
                 </button>
               );
             })}
@@ -475,7 +484,7 @@ export function MessMenuSection({
                     : "bg-[var(--bg-surface-muted)]/75 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
                 }`}
               >
-                <span>{label}</span>
+                <span>{localizeDay(label)}</span>
                 {isCycleToday && (
                   <span
                     className={`mt-0.5 h-1 w-1 rounded-full ${
@@ -502,19 +511,21 @@ export function MessMenuSection({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h3 className="font-display text-base font-semibold text-[var(--text-primary)]">
-                      {MEAL_TYPE_LABELS[mealType]}
+                      {localizeMealType(mealType)}
                     </h3>
                     {slot ? (
                       <p className="font-metric text-xs text-[var(--text-muted)]">
                         {slot.approxTotals.kcal != null
-                          ? `approx. ${slot.approxTotals.kcal} kcal`
-                          : "approx. calories unavailable"}
+                          ? `${tr("approx.", "ಅಂದಾಜು", "लगभग")} ${slot.approxTotals.kcal} kcal`
+                          : tr("approx. calories unavailable", "ಅಂದಾಜು ಕ್ಯಾಲೋರಿ ಲಭ್ಯವಿಲ್ಲ", "अनुमानित कैलोरी उपलब्ध नहीं")}
                         {slot.approxTotals.proteinG != null
-                          ? ` · ${slot.approxTotals.proteinG}g protein`
+                          ? ` · ${slot.approxTotals.proteinG}g ${tr("protein", "ಪ್ರೋಟೀನ್", "प्रोटीन")}`
                           : ""}
                       </p>
                     ) : (
-                      <p className="text-xs text-[var(--text-muted)]">Not planned yet</p>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        {tr("Not planned yet", "ಇನ್ನೂ ಯೋಜಿಸಿಲ್ಲ", "अभी तय नहीं है")}
+                      </p>
                     )}
                   </div>
                   <button
@@ -540,8 +551,11 @@ export function MessMenuSection({
                   </ul>
                 ) : (
                   <p className="text-xs text-[var(--text-muted)]">
-                    Add your PG&apos;s usual dishes for {DAY_FULL[selectedDay]}{" "}
-                    {MEAL_TYPE_LABELS[mealType].toLowerCase()}.
+                    {tr(
+                      `Add your PG's usual dishes for ${DAY_FULL[selectedDay] ?? ""} ${MEAL_TYPE_LABELS[mealType].toLowerCase()}.`,
+                      `${localizeDay(DAY_FULL[selectedDay] ?? "")} ${localizeMealType(mealType)} ಗಾಗಿ ನಿಮ್ಮ ಪಿಜಿ ಭಕ್ಷ್ಯಗಳನ್ನು ಸೇರಿಸಿ.`,
+                      `${localizeDay(DAY_FULL[selectedDay] ?? "")} के ${localizeMealType(mealType)} के लिए अपने पीजी के सामान्य व्यंजन जोड़ें।`
+                    )}
                   </p>
                 )}
               </div>
@@ -558,12 +572,14 @@ export function MessMenuSection({
                       {slot.alreadyLogged ? (
                         <>
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          Logged · Log again
+                          {tr("Logged · Log again", "ದಾಖಲಾಗಿದೆ · ಮತ್ತೆ ದಾಖಲಿಸಿ", "दर्ज · फिर से दर्ज करें")}
                         </>
                       ) : (
                         <>
                           <UtensilsCrossed className="h-3.5 w-3.5" aria-hidden="true" />
-                          {isLogging ? "Logging…" : "I ate this"}
+                          {isLogging
+                            ? tr("Logging…", "ದಾಖಲಿಸಲಾಗುತ್ತಿದೆ…", "दर्ज हो रहा है…")
+                            : tr("I ate this", "ಇದನ್ನು ತಿಂದೆ", "मैंने यह खाया")}
                         </>
                       )}
                     </Button>
@@ -584,7 +600,7 @@ export function MessMenuSection({
                         })
                       }
                     >
-                      Edit before saving
+                      {tr("Edit before saving", "ಉಳಿಸುವ ಮೊದಲು ಬದಲಿಸಿ", "सहेजने से पहले बदलें")}
                     </Button>
                   </>
                 ) : (
@@ -594,7 +610,7 @@ export function MessMenuSection({
                     onClick={() => openSlotEditor(mealType)}
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    Add dishes
+                    {tr("Add dishes", "ಭಕ್ಷ್ಯಗಳನ್ನು ಸೇರಿಸಿ", "व्यंजन जोड़ें")}
                   </Button>
                 )}
               </div>

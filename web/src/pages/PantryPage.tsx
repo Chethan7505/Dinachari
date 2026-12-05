@@ -61,6 +61,7 @@ import {
   Skeleton,
   TextField,
 } from "../components/ui";
+import { useI18n } from "../lib/i18n";
 
 type PantryTab = "stock" | "grocery" | "expenses";
 
@@ -101,6 +102,7 @@ function formatStockWithUnit(qty: number, unit: string): string {
 }
 
 export function PantryPage() {
+  const { tr } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get("tab") as PantryTab) || "stock";
   const [tab, setTab] = useState<PantryTab>(
@@ -572,26 +574,44 @@ export function PantryPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-semibold">Pantry &amp; Budget</h1>
+          <h1 className="text-2xl font-semibold">
+            {tr("Pantry & Budget", "ಪ್ಯಾಂಟ್ರಿ ಮತ್ತು ಬಜೆಟ್", "पैंट्री और बजट")}
+          </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Track food stock, grocery list, and monthly food expenses in clean, consistent units.
+            {tr(
+              "Track food stock, grocery list, and monthly food expenses in clean, consistent units.",
+              "ಆಹಾರ ದಾಸ್ತಾನು, ದಿನಸಿ ಪಟ್ಟಿ ಮತ್ತು ತಿಂಗಳ ಆಹಾರ ವೆಚ್ಚವನ್ನು ಸ್ಪಷ್ಟ ಘಟಕಗಳಲ್ಲಿ ದಾಖಲಿಸಿ.",
+              "खाद्य स्टॉक, किराना सूची और मासिक भोजन खर्च को सही इकाइयों में ट्रैक करें।"
+            )}
           </p>
         </div>
         <HelpGuideButton
-          ariaLabel="Pantry units and budget guide"
-          title="Pantry Units & Budget Guide"
-          intro="Dinachari keeps weights (g / kg), liquids (ml / L), and piece counts consistent across stock, groceries, and cost-per-protein analytics."
+          ariaLabel={tr("Pantry units and budget guide", "ಪ್ಯಾಂಟ್ರಿ ಘಟಕಗಳು ಮತ್ತು ಬಜೆಟ್ ಮಾರ್ಗದರ್ಶಿ", "पैंट्री इकाइयाँ और बजट गाइड")}
+          title={tr("Pantry Units & Budget Guide", "ಪ್ಯಾಂಟ್ರಿ ಘಟಕಗಳು ಮತ್ತು ಬಜೆಟ್", "पैंट्री इकाइयाँ और बजट गाइड")}
+          intro={tr(
+            "Dinachari keeps weights (g / kg), liquids (ml / L), and piece counts consistent across stock, groceries, and cost-per-protein analytics.",
+            "ದಿನಚರಿ ತೂಕ (g / kg), ದ್ರವ (ml / L) ಮತ್ತು ತುಂಡುಗಳ ಘಟಕಗಳನ್ನು ಸ್ಥಿರವಾಗಿ ನಿರ್ವಹಿಸುತ್ತದೆ.",
+            "दिनचरी वजन (g / kg), तरल (ml / L) और पीस की गिनती को स्टॉक और किराना सूची में सुसंगत रखता है।"
+          )}
           sections={[
             {
-              heading: "Metric units convert automatically",
+              heading: tr("Metric units convert automatically", "ಮೆಟ್ರಿಕ್ ಘಟಕಗಳು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಪರಿವರ್ತನೆಯಾಗುತ್ತವೆ", "मेट्रिक इकाइयाँ अपने आप बदल जाती हैं"),
               steps: [
-                "If you track oats in g and buy 1 kg from your grocery list (or switch an item between g and kg, or ml and L), Dinachari converts quantities automatically.",
+                tr(
+                  "If you track oats in g and buy 1 kg from your grocery list (or switch an item between g and kg, or ml and L), Dinachari converts quantities automatically.",
+                  "ನೀವು ಓಟ್ಸ್ ಅನ್ನು ಗ್ರಾಂನಲ್ಲಿ ಟ್ರ್ಯಾಕ್ ಮಾಡಿ 1 ಕೆಜಿ ಖರೀದಿಸಿದರೆ, ದಿನಚರಿ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಪರಿವರ್ತಿಸುತ್ತದೆ.",
+                  "यदि आप ओट्स को ग्राम में ट्रैक करते हैं और 1 किग्रा खरीदते हैं, तो दिनचरी मात्रा को अपने आप बदल देता है।"
+                ),
               ],
             },
             {
-              heading: "Link foods for accurate auto-deduction",
+              heading: tr("Link foods for accurate auto-deduction", "ಸ್ವಯಂ ಕಡಿತಕ್ಕಾಗಿ ಆಹಾರವನ್ನು ಲಿಂಕ್ ಮಾಡಿ", "सटीक ऑटो-कटौती के लिए भोजन लिंक करें"),
               steps: [
-                "Linking a stock item to a Food automatically selects its matching unit (g for solids, ml for milk/liquids) and unlocks cost-per-10g-protein value insights.",
+                tr(
+                  "Linking a stock item to a Food automatically selects its matching unit (g for solids, ml for milk/liquids) and unlocks cost-per-10g-protein value insights.",
+                  "ದಾಸ್ತಾನು ಪದಾರ್ಥವನ್ನು ಆಹಾರಕ್ಕೆ ಲಿಂಕ್ ಮಾಡುವುದರಿಂದ ಸರಿಯಾದ ಘಟಕ ಮತ್ತು ಪ್ರೋಟೀನ್ ಮೌಲ್ಯ ಮಾಹಿತಿ ಲಭ್ಯವಾಗುತ್ತದೆ.",
+                  "स्टॉक आइटम को भोजन से लिंक करने पर सही इकाई चुन ली जाती है और प्रति 10 ग्राम प्रोटीन लागत दिखती है।"
+                ),
               ],
             },
           ]}
@@ -599,12 +619,12 @@ export function PantryPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Pantry sections">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label={tr("Pantry sections", "ಪ್ಯಾಂಟ್ರಿ ವಿಭಾಗಗಳು", "पैंट्री अनुभाग")}>
         {(
           [
-            { id: "stock", label: "Stock", icon: Package },
-            { id: "grocery", label: "Grocery List", icon: ShoppingCart },
-            { id: "expenses", label: "Expenses", icon: Wallet },
+            { id: "stock", label: tr("Stock", "ದಾಸ್ತಾನು", "स्टॉक"), icon: Package },
+            { id: "grocery", label: tr("Grocery List", "ದಿನಸಿ ಪಟ್ಟಿ", "किराना सूची"), icon: ShoppingCart },
+            { id: "expenses", label: tr("Expenses", "ವೆಚ್ಚಗಳು", "खर्च"), icon: Wallet },
           ] as const
         ).map((t) => {
           const Icon = t.icon;
@@ -635,7 +655,7 @@ export function PantryPage() {
           <div className="flex justify-end">
             <Button onClick={openAddStockItem}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Add stock item
+              {tr("Add stock item", "ದಾಸ್ತಾನು ಸೇರಿಸಿ", "स्टॉक आइटम जोड़ें")}
             </Button>
           </div>
 
@@ -645,8 +665,12 @@ export function PantryPage() {
             <Skeleton className="h-40 w-full" />
           ) : items.length === 0 ? (
             <EmptyState
-              title="No pantry items yet"
-              description="Add staples like oats, paneer, eggs, or milk to track stock and predicted run-out dates."
+              title={tr("No pantry items yet", "ಇನ್ನೂ ಪ್ಯಾಂಟ್ರಿ ಪದಾರ್ಥಗಳಿಲ್ಲ", "अभी कोई पैंट्री आइटम नहीं है")}
+              description={tr(
+                "Add staples like oats, paneer, eggs, or milk to track stock and predicted run-out dates.",
+                "ದಾಸ್ತಾನು ಮತ್ತು ಖಾಲಿಯಾಗುವ ದಿನಾಂಕವನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಲು ಓಟ್ಸ್, ಪನೀರ್, ಮೊಟ್ಟೆ ಅಥವಾ ಹಾಲು ಸೇರಿಸಿ.",
+                "स्टॉक और खत्म होने की अनुमानित तिथि ट्रैक करने के लिए ओट्स, पनीर, अंडे या दूध जोड़ें।"
+              )}
             />
           ) : (
             <div className="space-y-3">
@@ -656,18 +680,23 @@ export function PantryPage() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-base font-semibold">{item.name}</span>
-                        {item.alerts.expired && <Badge tone="amber">Expired</Badge>}
-                        {!item.alerts.expired && item.alerts.expiringSoon && (
-                          <Badge tone="amber">Expiring soon</Badge>
+                        {item.alerts.expired && (
+                          <Badge tone="amber">{tr("Expired", "ಅವಧಿ ಮೀರಿದೆ", "समाप्त")}</Badge>
                         )}
-                        {item.alerts.lowStock && <Badge tone="amber">Low stock</Badge>}
+                        {!item.alerts.expired && item.alerts.expiringSoon && (
+                          <Badge tone="amber">{tr("Expiring soon", "ಶೀಘ್ರ ಅವಧಿ ಮೀರುತ್ತದೆ", "जल्द समाप्त होगा")}</Badge>
+                        )}
+                        {item.alerts.lowStock && (
+                          <Badge tone="amber">{tr("Low stock", "ಕಡಿಮೆ ದಾಸ್ತಾನು", "कम स्टॉक")}</Badge>
+                        )}
                       </div>
                       <div className="mt-1 font-metric text-sm font-medium text-[var(--accent-ink)] tabular-nums">
-                        {formatStockWithUnit(item.currentStock, item.unit)} in stock
+                        {formatStockWithUnit(item.currentStock, item.unit)} {tr("in stock", "ದಾಸ್ತಾನಿನಲ್ಲಿದೆ", "स्टॉक में")}
                       </div>
                       {item.depletionEstimate && (
                         <p className="text-xs text-[var(--text-secondary)]">
-                          approx. {item.depletionEstimate.estimatedDaysLeft} days left (est. run-out{" "}
+                          {tr("approx.", "ಅಂದಾಜು", "लगभग")} {item.depletionEstimate.estimatedDaysLeft}{" "}
+                          {tr("days left", "ದಿನಗಳು ಉಳಿದಿವೆ", "दिन शेष")} ({tr("est. run-out", "ಅಂದಾಜು ಮುಕ್ತಾಯ", "अनुमानित समाप्ति")}{" "}
                           {item.depletionEstimate.estimatedRunOutDate})
                         </p>
                       )}
@@ -686,7 +715,7 @@ export function PantryPage() {
                           setLedgerFormError(null);
                         }}
                       >
-                        + Purchase
+                        + {tr("Purchase", "ಖರೀದಿ", "खरीद")}
                       </Button>
                       <Button
                         size="sm"
@@ -700,7 +729,7 @@ export function PantryPage() {
                           setLedgerFormError(null);
                         }}
                       >
-                        - Consume
+                        - {tr("Consume", "ಬಳಕೆ", "उपयोग")}
                       </Button>
                       <button
                         type="button"
@@ -776,7 +805,9 @@ export function PantryPage() {
                 }}
               >
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
-                {generatingPlan ? "Checking…" : "Auto-fill from stock & recipes"}
+                {generatingPlan
+                  ? tr("Checking…", "ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ…", "जांच हो रही है…")
+                  : tr("Auto-fill from stock & recipes", "ದಾಸ್ತಾನು ಮತ್ತು ಪಾಕವಿಧಾನದಿಂದ ತುಂಬಿಸಿ", "स्टॉक और रेसिपी से भरें")}
               </Button>
               <Button
                 variant="ghost"
@@ -794,12 +825,12 @@ export function PantryPage() {
                 }}
               >
                 <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                Low-stock only
+                {tr("Low-stock only", "ಕಡಿಮೆ ದಾಸ್ತಾನು ಮಾತ್ರ", "केवल कम स्टॉक")}
               </Button>
             </div>
             <Button onClick={openAddGrocery}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Add item
+              {tr("Add item", "ಪದಾರ್ಥ ಸೇರಿಸಿ", "आइटम जोड़ें")}
             </Button>
           </div>
 
@@ -817,8 +848,12 @@ export function PantryPage() {
             <Skeleton className="h-40 w-full" />
           ) : pendingGroceries.length === 0 ? (
             <EmptyState
-              title="Grocery list is empty"
-              description="Add items to buy or pull in low-stock items from your pantry."
+              title={tr("Grocery list is empty", "ದಿನಸಿ ಪಟ್ಟಿ ಖಾಲಿಯಾಗಿದೆ", "किराना सूची खाली है")}
+              description={tr(
+                "Add items to buy or pull in low-stock items from your pantry.",
+                "ಖರೀದಿಸಬೇಕಾದ ಪದಾರ್ಥಗಳನ್ನು ಸೇರಿಸಿ ಅಥವಾ ಕಡಿಮೆ ದಾಸ್ತಾನು ಪದಾರ್ಥಗಳನ್ನು ತನ್ನಿ.",
+                "खरीदने के लिए आइटम जोड़ें या पैंट्री से कम स्टॉक वाले आइटम जोड़ें।"
+              )}
             />
           ) : (
             <Card>
@@ -845,7 +880,7 @@ export function PantryPage() {
                         }}
                       >
                         <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        Mark purchased
+                        {tr("Mark purchased", "ಖರೀದಿಸಿದೆ", "खरीद लिया")}
                       </Button>
                       <button
                         type="button"
@@ -860,7 +895,7 @@ export function PantryPage() {
                         onClick={() => {
                           setDeleteError(null);
                           setPendingDelete({
-                            title: "Remove grocery item?",
+                            title: tr("Remove grocery item?", "ದಿನಸಿ ಪದಾರ್ಥ ತೆಗೆಯುವುದೇ?", "किराना आइटम हटाएं?"),
                             description: `Remove "${g.name}" from your grocery list?`,
                             action: async () => {
                               await deleteGroceryItem(g.id);
@@ -890,12 +925,12 @@ export function PantryPage() {
               type="month"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
-              aria-label="Select month"
+              aria-label={tr("Select month", "ತಿಂಗಳು ಆಯ್ಕೆಮಾಡಿ", "महीना चुनें")}
               className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm"
             />
             <Button onClick={openAddExpense}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Log expense
+              {tr("Log expense", "ವೆಚ್ಚ ದಾಖಲಿಸಿ", "खर्च दर्ज करें")}
             </Button>
           </div>
 
@@ -907,7 +942,9 @@ export function PantryPage() {
             <>
               <Card>
                 <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-base font-semibold">Monthly spend ({expensesData.month})</h2>
+                  <h2 className="text-base font-semibold">
+                    {tr("Monthly spend", "ತಿಂಗಳ ವೆಚ್ಚ", "मासिक खर्च")} ({expensesData.month})
+                  </h2>
                   <span className="text-lg font-semibold">
                     ₹{expensesData.summary.totalSpentInr}
                   </span>
@@ -915,17 +952,17 @@ export function PantryPage() {
                 {expensesData.summary.monthlyBudgetInr !== null && (
                   <div className="mt-3 space-y-1.5">
                     <div className="flex justify-between text-xs text-[var(--text-secondary)]">
-                      <span>Budget: ₹{expensesData.summary.monthlyBudgetInr}</span>
+                      <span>{tr("Budget", "ಬಜೆಟ್", "बजट")}: ₹{expensesData.summary.monthlyBudgetInr}</span>
                       <span>
                         {expensesData.summary.remainingInr! >= 0
-                          ? `₹${expensesData.summary.remainingInr} remaining`
-                          : `₹${Math.abs(expensesData.summary.remainingInr!)} over budget`}
+                          ? `₹${expensesData.summary.remainingInr} ${tr("remaining", "ಉಳಿದಿದೆ", "शेष")}`
+                          : `₹${Math.abs(expensesData.summary.remainingInr!)} ${tr("over budget", "ಬಜೆಟ್ ಮೀರಿದೆ", "बजट से अधिक")}`}
                       </span>
                     </div>
                     <ProgressBar
                       value={expensesData.summary.totalSpentInr}
                       max={expensesData.summary.monthlyBudgetInr}
-                      label="Monthly food budget"
+                      label={tr("Monthly food budget", "ತಿಂಗಳ ಆಹಾರ ಬಜೆಟ್", "मासिक भोजन बजट")}
                     />
                   </div>
                 )}
@@ -954,7 +991,9 @@ export function PantryPage() {
 
               {expensesData.entries.length > 0 && (
                 <Card>
-                  <h2 className="mb-2 text-base font-semibold">Transactions</h2>
+                  <h2 className="mb-2 text-base font-semibold">
+                    {tr("Transactions", "ವಹಿವಾಟುಗಳು", "लेन-देन")}
+                  </h2>
                   <ul className="divide-y divide-[var(--border-subtle)] text-sm">
                     {expensesData.entries.map((e) => (
                       <li key={e.id} className="flex items-center justify-between gap-2 py-2">
@@ -980,7 +1019,7 @@ export function PantryPage() {
                             onClick={() => {
                               setDeleteError(null);
                               setPendingDelete({
-                                title: "Delete expense?",
+                                title: tr("Delete expense?", "ವೆಚ್ಚ ಅಳಿಸುವುದೇ?", "खर्च हटाएं?"),
                                 description: `Remove "${e.itemName}" (₹${e.amountInr}) logged on ${e.logDate}?`,
                                 action: async () => {
                                   await deleteExpense(e.id);
@@ -1009,10 +1048,16 @@ export function PantryPage() {
                       <Card>
                         <div className="flex items-center gap-2">
                           <TrendingUp className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
-                          <h2 className="text-base font-semibold">Best protein value (approx.)</h2>
+                          <h2 className="text-base font-semibold">
+                            {tr("Best protein value (approx.)", "ಉತ್ತಮ ಪ್ರೋಟೀನ್ ಮೌಲ್ಯ (ಅಂದಾಜು)", "सर्वोत्तम प्रोटीन मूल्य (लगभग)")}
+                          </h2>
                         </div>
                         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          Calculated from grocery purchases linked to foods with known protein.
+                          {tr(
+                            "Calculated from grocery purchases linked to foods with known protein.",
+                            "ಪ್ರೋಟೀನ್ ಮಾಹಿತಿ ಇರುವ ಆಹಾರಗಳಿಗೆ ಲಿಂಕ್ ಮಾಡಿದ ಖರೀದಿಗಳಿಂದ ಲೆಕ್ಕಹಾಕಲಾಗಿದೆ.",
+                            "प्रोटीन मान वाले खाद्य पदार्थों से जुड़ी किराना खरीद से गणना की गई।"
+                          )}
                         </p>
                         <ul className="mt-3 divide-y divide-[var(--border-subtle)] text-xs">
                           {valueInsights.proteinValueRanking.map((pv) => (
@@ -1044,9 +1089,15 @@ export function PantryPage() {
 
                     {valueInsights.priceHistory.length > 0 && (
                       <Card>
-                        <h2 className="text-base font-semibold">Item price history</h2>
+                        <h2 className="text-base font-semibold">
+                          {tr("Item price history", "ಪದಾರ್ಥದ ಬೆಲೆ ಇತಿಹಾಸ", "आइटम मूल्य इतिहास")}
+                        </h2>
                         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          Latest price vs. your previous purchase for recurring staples.
+                          {tr(
+                            "Latest price vs. your previous purchase for recurring staples.",
+                            "ನಿಯಮಿತ ಪದಾರ್ಥಗಳ ಇತ್ತೀಚಿನ ಬೆಲೆ ಮತ್ತು ಹಿಂದಿನ ಖರೀದಿಯ ಹೋಲಿಕೆ.",
+                            "नियमित वस्तुओं के लिए नवीनतम कीमत बनाम पिछली खरीद।"
+                          )}
                         </p>
                         <ul className="mt-3 divide-y divide-[var(--border-subtle)] text-xs">
                           {valueInsights.priceHistory.slice(0, 6).map((item) => (

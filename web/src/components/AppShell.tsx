@@ -26,7 +26,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/meals", label: "Meals", labelKey: "nav.meals", icon: UtensilsCrossed },
   { to: "/health", label: "Health", labelKey: "nav.health", icon: HeartPulse },
   { to: "/workouts", label: "Workouts", labelKey: "nav.workouts", icon: Dumbbell },
-  { to: "/supplements", label: "Supplements", icon: Pill },
+  { to: "/supplements", label: "Supplements", labelKey: "nav.supplements", icon: Pill },
   { to: "/pantry", label: "Pantry & Budget", labelKey: "nav.inventory", icon: Package },
   { to: "/insights", label: "Insights", labelKey: "nav.insights", icon: TrendingUp },
   { to: "/foods", label: "Foods", labelKey: "nav.foods", icon: Utensils },

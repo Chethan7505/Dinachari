@@ -57,7 +57,7 @@ function PageFallback() {
 
 function LandingPage() {
   useThemePreference();
-  const { t } = useI18n();
+  const { t, tr } = useI18n();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const errorParam = searchParams.get("error");
@@ -111,10 +111,18 @@ function LandingPage() {
           <div className="space-y-6 lg:col-span-6">
             <div className="space-y-3">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent-ink)]">
-                Personal daily rhythm · Indian &amp; PG ready
+                {tr(
+                  "Personal daily rhythm · Indian & PG ready",
+                  "ವೈಯಕ್ತಿಕ ದೈನಂದಿನ ದಿನಚರಿ · ಭಾರತೀಯ ಮತ್ತು ಪಿಜಿ ಸ್ನೇಹಿ",
+                  "व्यक्तिगत दैनिक दिनचर्या · भारतीय व पीजी अनुकूल"
+                )}
               </p>
               <h1 className="font-display text-3xl font-semibold leading-[1.12] tracking-tight text-[var(--text-primary)] sm:text-5xl">
-                A quieter way to keep your daily rhythm.
+                {tr(
+                  "A quieter way to keep your daily rhythm.",
+                  "ನಿಮ್ಮ ದೈನಂದಿನ ದಿನಚರಿಯನ್ನು ಶಾಂತವಾಗಿ ನಿರ್ವಹಿಸುವ ಮಾರ್ಗ.",
+                  "अपनी दैनिक दिनचर्या को शांत तरीके से संभालने का साधन।"
+                )}
               </h1>
               <p className="max-w-lg text-base leading-relaxed text-[var(--text-secondary)]">
                 {t("brand.tagline")}
@@ -126,7 +134,11 @@ function LandingPage() {
                 role="alert"
                 className="max-w-md rounded-[var(--radius-control)] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"
               >
-                Sign-in was cancelled or failed ({errorParam}). Please try again.
+                {tr(
+                  `Sign-in was cancelled or failed (${errorParam}). Please try again.`,
+                  `ಸೈನ್-ಇನ್ ರದ್ದಾಗಿದೆ ಅಥವಾ ವಿಫಲವಾಗಿದೆ (${errorParam}). ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.`,
+                  `साइन-इन रद्द हुआ या विफल रहा (${errorParam})। कृपया फिर से प्रयास करें।`
+                )}
               </div>
             )}
 
@@ -169,11 +181,16 @@ function LandingPage() {
                 {t("auth.exploreGuest")}
               </Button>
               <p className="text-xs text-[var(--text-muted)]">
-                Try the target calculator &amp; Indian food library as a guest. Sign in with Google
-                when you&apos;re ready to save meal &amp; health logs.
+                {tr(
+                  "Try the target calculator, guided workouts & Indian food library as a guest. Sign in with Google when you're ready to save meal & health logs.",
+                  "ಅತಿಥಿಯಾಗಿ ಗುರಿ ಕ್ಯಾಲ್ಕುಲೇಟರ್, ವ್ಯಾಯಾಮ ಮಾರ್ಗದರ್ಶಿ ಮತ್ತು ಭಾರತೀಯ ಆಹಾರ ಕೋಶವನ್ನು ಪ್ರಯತ್ನಿಸಿ. ಊಟ ಮತ್ತು ಆರೋಗ್ಯ ದಾಖಲೆ ಉಳಿಸಲು Google ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡಿ.",
+                  "अतिथि के रूप में लक्ष्य कैलकुलेटर, गाइडेड वर्कआउट और भारतीय फूड लाइब्रेरी आज़माएँ। भोजन और स्वास्थ्य लॉग सहेजने के लिए Google से साइन इन करें।"
+                )}
               </p>
               {checkingSession && (
-                <p className="text-xs text-[var(--text-muted)]">Checking existing session…</p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {tr("Checking existing session…", "ಸೆಷನ್ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ…", "सत्र जाँचा जा रहा है…")}
+                </p>
               )}
             </div>
 
@@ -181,28 +198,40 @@ function LandingPage() {
               <div className="space-y-1">
                 <dt className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
                   <CalendarClock className="h-4 w-4 text-[var(--accent-ink)]" aria-hidden="true" />
-                  PG Mess Menu
+                  {tr("PG Mess Menu", "ಪಿಜಿ ಮೆಸ್ ಮೆನು", "पीजी मेस मेनू")}
                 </dt>
                 <dd className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Save your repeating mess cycle and log meals in one tap.
+                  {tr(
+                    "Save your repeating mess cycle and log meals in one tap.",
+                    "ನಿಮ್ಮ ಪುನರಾವರ್ತಿತ ಮೆಸ್ ಮೆನು ಉಳಿಸಿ ಮತ್ತು ಒಂದೇ ಟ್ಯಾಪ್‌ನಲ್ಲಿ ಊಟ ದಾಖಲಿಸಿ.",
+                    "अपना साप्ताहिक मेस मेनू सहेजें और एक टैप में भोजन लॉग करें।"
+                  )}
                 </dd>
               </div>
               <div className="space-y-1">
                 <dt className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
                   <Sparkles className="h-4 w-4 text-[var(--secondary-ink)]" aria-hidden="true" />
-                  Eat-Next Guide
+                  {tr("Eat-Next Guide", "ಮುಂದೆ ಏನು ತಿನ್ನಬೇಕು", "आगे क्या खाएँ गाइड")}
                 </dt>
                 <dd className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Practical suggestions from your pantry, diet, and budget.
+                  {tr(
+                    "Practical suggestions from your pantry, diet, and budget.",
+                    "ನಿಮ್ಮ ಪ್ಯಾಂಟ್ರಿ, ಆಹಾರ ಪದ್ಧತಿ ಮತ್ತು ಬಜೆಟ್‌ಗೆ ತಕ್ಕ ಪ್ರಾಯೋಗಿಕ ಸಲಹೆಗಳು.",
+                    "आपकी पैंट्री, आहार और बजट के अनुसार व्यावहारिक सुझाव।"
+                  )}
                 </dd>
               </div>
               <div className="space-y-1">
                 <dt className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
                   <Lock className="h-4 w-4 text-[var(--accent-ink)]" aria-hidden="true" />
-                  Private &amp; Calm
+                  {tr("Private & Calm", "ಖಾಸಗಿ ಮತ್ತು ಶಾಂತ", "निजी और शांत")}
                 </dt>
                 <dd className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Row-level isolated data, gentle copy, no streak guilt.
+                  {tr(
+                    "Row-level isolated data, gentle copy, no streak guilt.",
+                    "ಸುರಕ್ಷಿತ ಖಾಸಗಿ ಡೇಟಾ, ಶಾಂತ ವಿನ್ಯಾಸ, ಸ್ಟ್ರೀಕ್ ಒತ್ತಡವಿಲ್ಲ.",
+                    "पूरी तरह निजी डेटा, शांत अनुभव, कोई स्ट्रीक दबाव नहीं।"
+                  )}
                 </dd>
               </div>
             </dl>
@@ -213,9 +242,11 @@ function LandingPage() {
             <Card padding="lg" className="relative overflow-hidden">
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
                 <div>
-                  <p className="text-xs font-medium text-[var(--text-muted)]">Today&apos;s rhythm</p>
+                  <p className="text-xs font-medium text-[var(--text-muted)]">
+                    {tr("Today's rhythm", "ಇಂದಿನ ದಿನಚರಿ", "आज की लय")}
+                  </p>
                   <p className="font-display text-lg font-semibold text-[var(--text-primary)]">
-                    Steady morning pace
+                    {tr("Steady morning pace", "ಸ್ಥಿರ ಬೆಳಗಿನ ವೇಗ", "सुबह की संतुलित शुरुआत")}
                   </p>
                 </div>
                 <svg viewBox="0 0 64 64" className="h-14 w-14 shrink-0">
@@ -253,8 +284,12 @@ function LandingPage() {
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-2xl bg-[var(--bg-surface-muted)]/70 p-3.5">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-xs font-medium text-[var(--text-secondary)]">Protein</span>
-                    <span className="font-metric text-xs text-[var(--text-muted)]">approx.</span>
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">
+                      {tr("Protein", "ಪ್ರೋಟೀನ್", "प्रोटीन")}
+                    </span>
+                    <span className="font-metric text-xs text-[var(--text-muted)]">
+                      {tr("approx.", "ಅಂದಾಜು", "लगभग")}
+                    </span>
                   </div>
                   <p className="font-metric mt-1 text-lg font-semibold text-[var(--text-primary)]">
                     54 <span className="text-xs font-normal text-[var(--text-muted)]">/ 75 g</span>
@@ -266,7 +301,9 @@ function LandingPage() {
 
                 <div className="rounded-2xl bg-[var(--bg-surface-muted)]/70 p-3.5">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-xs font-medium text-[var(--text-secondary)]">Hydration</span>
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">
+                      {tr("Hydration", "ನೀರಿನ ಸೇವನೆ", "हाइड्रेशन")}
+                    </span>
                     <span className="font-metric text-xs text-[var(--text-muted)]">72%</span>
                   </div>
                   <p className="font-metric mt-1 text-lg font-semibold text-[var(--text-primary)]">
@@ -280,20 +317,29 @@ function LandingPage() {
 
               <div className="mt-4 space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-[var(--text-secondary)]">Today&apos;s PG menu</span>
-                  <span className="text-[var(--text-muted)]">Week 1 · Thu</span>
+                  <span className="font-medium text-[var(--text-secondary)]">
+                    {tr("Today's PG menu", "ಇಂದಿನ ಪಿಜಿ ಮೆನು", "आज का पीजी मेनू")}
+                  </span>
+                  <span className="text-[var(--text-muted)]">
+                    {tr("Week 1 · Thu", "ವಾರ 1 · ಗುರು", "सप्ताह 1 · गुरु")}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-3.5 py-2.5">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                      Chapati, Dal Tadka &amp; Curd
+                      {tr("Chapati, Dal Tadka & Curd", "ಚಪಾತಿ, ದಾಲ್ ತಡ್ಕಾ ಮತ್ತು ಮೊಸರು", "चपाती, दाल तड़का और दही")}
                     </p>
                     <p className="text-xs text-[var(--text-muted)]">
-                      Lunch · approx. 560 kcal · 21g protein
+                      {tr(
+                        "Lunch · approx. 560 kcal · 21g protein",
+                        "ಮಧ್ಯಾಹ್ನ · ಅಂದಾಜು 560 kcal · 21g ಪ್ರೋಟೀನ್",
+                        "दोपहर · लगभग 560 kcal · 21g प्रोटीन"
+                      )}
                     </p>
                   </div>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)]">
-                    <CheckCircle2 className="h-3.5 w-3.5" />I ate this
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {tr("I ate this", "ಇದನ್ನು ತಿಂದೆ", "मैंने यह खाया")}
                   </span>
                 </div>
               </div>

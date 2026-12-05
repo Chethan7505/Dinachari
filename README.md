@@ -1,51 +1,65 @@
 # Dinachari
 
-**A calm, private personal routine, Indian/PG nutrition, fitness, pantry, and expense PWA — built to run at ₹0 forever.**
+**A calm, private personal routine, Indian/PG nutrition, fitness, pantry, and expense PWA.**
 
-Dinachari is designed for students, hostel/PG residents, and everyday Indian routines. It combines daily habits, hydration, Indian food & PG mess menu logging, rule-based meal guidance, health check-ins, workouts, supplements, pantry stock with FIFO expiry tracking, grocery budgets, wearable imports, and weekly/monthly insights in one fast, offline-ready mobile-first web app.
+Dinachari is designed for students, hostel/PG residents, and everyday Indian routines. It brings together daily habits, hydration, Indian food & PG mess menu logging, rule-based meal guidance, guided home/gym workouts with audio coaching, health check-ins, smartwatch sync, supplements, pantry stock with FIFO expiry tracking, optional food budgets, and weekly/monthly insights in one fast, offline-ready web app.
 
 ---
 
 ## Highlights & Features
 
-- **Multi-Language Support (`English`, `ಕನ್ನಡ`, `हिन्दी`) & Guest Exploration**: Switch seamlessly between English, Kannada, and Hindi across the UI and live workout voice coach. Try the nutrition target calculator, Indian food library (with Kannada & Hindi food aliases), and guided workout previews via **Explore as Guest**, then sign in with Google when ready to log and save private data.
-- **Daily Rhythm, Life Modes & Custom Habits (`Home`)**: Daily & weekly habit checklists with **Custom Habit Builder**, diet-aware starter packs, reversible pause/restore, neutral missed-habit context tags (`Busy / Exams`, `Out of stock`, `Not served in PG`), **Flexible Life Modes** (`Sick / Rest`, `Exam / Busy week`, `Travel`, `Home / Festival` with optional reminder pause), customizable **Water bottle presets**, 7-day consistency grid, and a single-transaction `/api/home-summary` backend.
-- **Activity-Aware Nutrition Targets & PG Mess Menu (`Meals`)**: Evidence-based protein estimates (`0.83–1.8 g/kg/day`, ICMR-NIN 2024 + ACSM/ISSN) with BMI `>= 30` adjustment and quick g/kg presets, rotating 1–4 week **PG / Hostel Mess Menu** with one-tap **"I ate this"** logging, and rule-based **"What Should I Eat Next?"** guidance matched to protein gaps, diet, allergies, PG setup, and expiring stock.
+- **Full Multi-Language Interface (`English`, `ಕನ್ನಡ`, `हिन्दी`) & Guest Exploration**:
+  - Switch seamlessly between English, Kannada, and Hindi across the entire application — navigation, landing screen, onboarding calculator, every workspace page, and the live workout audio coach.
+  - Explore the nutrition target calculator, Indian & PG food library (with Kannada & Hindi search + native browser voice search), and guided workout previews via **Explore as Guest**, then sign in with Google when ready to log and save private data.
+- **Daily Rhythm, Life Modes & Custom Habits (`Home`)**:
+  - Daily & weekly habit checklists with **Custom Habit Builder**, diet-aware starter packs, reversible pause/restore, neutral missed-habit context tags (`Busy / Exams`, `Out of stock`, `Not served in PG`), **Flexible Life Modes** (`Sick / Rest`, `Exam / Busy week`, `Travel`, `Home / Festival` with optional reminder pause), customizable **Water bottle presets**, 7-day consistency grid, and a single-transaction `/api/home-summary` backend.
+- **Activity-Aware Nutrition Targets & PG Mess Menu (`Meals`)**:
+  - Evidence-based protein estimates (`0.83–1.8 g/kg/day`, ICMR-NIN 2024 + ACSM/ISSN) with BMI `>= 30` adjustment and quick g/kg presets.
+  - Rotating 1–4 week **PG / Hostel Mess Menu** with one-tap **"I ate this"** logging, and rule-based **"What Should I Eat Next?"** guidance matched to protein gaps, diet, allergies, PG setup, and expiring pantry stock.
 - **Personalized Guided Workout Planner, Trainer Library & Live Audio Coach (`Workouts`)**:
   - Choose your setup (**Home — No equipment**, **Home — Dumbbells/Bands**, or **Full Gym**), training focus, duration, and days/week to generate a flexible weekly muscle-group split showing exact **time required** per session.
   - **Fully editable plan**: remove, swap, reorder, or add exercises and adjust sets/reps/rest with live completion time recalculation.
   - **Filterable Trainer Library** across **Strength, HIIT, Yoga, and Mobility** (filterable by style, duration, and equipment).
   - **Live Guided Workout Player**: animated biomechanical form SVGs, circular countdown timers, benefits, form rules/safety checkpoints, Inhale/Exhale breathing cadence, **Web Speech + Web Audio live voice coach** (EN/KN/HI), and **automatic workout logging** on completion (alongside manual logging, Personal Records, progression charts, and a built-in rest timer).
-- **Fast Multi-Add Meal Logging, Barcode Scanner & PG Recipes (`Meals` & `Foods & Recipes`)**:
+- **Fast Multi-Add Meal Logging, Voice Search, Barcode Scanner & PG Recipes (`Meals` & `Foods & Recipes`)**:
   - Multi-select multiple dishes in one pass across **Search**, **Favourites**, **Recent**, and **PG Easy (No-cook / Kettle)** tabs, plus one-tap **"Copy a recent meal"**.
-  - **Packaged Food Barcode Scanner** using your browser's native `BarcodeDetector` (with manual fallback) + free **Open Food Facts (ODbL)** lookup and confirmation review.
+  - **Native Browser Voice Search** inside the Food Library using Web Speech API matched to your selected language (`en-IN`, `kn-IN`, `hi-IN`).
+  - **Packaged Food Barcode Scanner** using your browser's native `BarcodeDetector` (with manual fallback) + **Open Food Facts (ODbL)** lookup and confirmation review.
   - **PG-Room & Kettle Recipe Builder**: Combine ingredients into reusable dishes with approximate per-serving nutrition that automatically sync to your Food Library.
   - Separate non-judgemental Satisfaction, Fullness, and Appetite ratings; optional habit-credit confirmation; optional Groq-powered text/voice/photo AI estimation (always confirmation-gated, zero photo retention).
-- **Health, Supplements & Live Watch Auto-Sync**: Track body weight (with weekly moving average & **gentle rolling-average checkpoints**), optional body measurement trend charts, overnight sleep, outdoor time, daily check-ins, **multi-dose supplement schedules with bottle refill countdown & 1-tap "Add to grocery"**, step-by-step `?` help guides for exporting/importing Google Fit, Health Connect, and NoiseFit JSON/CSV files, and **Live Watch Auto-Sync** (`POST /api/wearables/live-sync` with revocable hashed Bearer sync tokens).
-- **Pantry, Auto-Grocery Planner & Optional Budget (`Pantry & Budget`)**: Structured pantry & grocery units (`g`, `kg`, `ml`, `L`, `pcs`, `pack`, `scoops`, `bottle`, `dozen`) with automatic compatible metric conversion (`g ↔ kg`, `ml ↔ L`), FIFO expiry-lot tracking, low-stock alerts, one-tap **Auto-fill from stock & recipes** grocery planner, optional **Limited monthly food budget** tracking in ₹, recurring item **Price History**, and approximate **Cost per 10g Protein (`₹ / 10g P`)** rankings.
-- **Insights, Printable PDF Reports, Offline Queue & Privacy**: Weekly/monthly Recharts analytics (lazy-loaded), **Gentle Weekly Review & Reflection**, clean **Print / Save PDF** summary view, CSV/JSON exports, IndexedDB offline outbox with conflict/failure review, full account data export, and cascade-safe account deletion.
-- **Multi-User Security by Default**: Every user-owned PostgreSQL table enforces `ENABLE` & `FORCE ROW LEVEL SECURITY` using a restricted `app_user` role (verified by a startup role guard that refuses `SUPERUSER`/`BYPASSRLS`), HttpOnly signed sessions, hashed sync tokens, and CSRF protection.
+- **Health, Supplements & Smartwatch Sync (`Health` & `Supplements`)**:
+  - Track body weight (with weekly moving average & **gentle rolling-average checkpoints**), optional body measurement trend charts, overnight sleep, outdoor time, daily check-ins, and **multi-dose supplement schedules with bottle refill countdown & 1-tap "Add to grocery"**.
+  - **Smartwatch & Activity Integration**: step-by-step `?` help guides for exporting/importing Google Fit Takeout CSV (including automatic workout extraction & deduplication), Android Health Connect, and NoiseFit JSON/CSV files, plus **Live Watch Auto-Sync** (`POST /api/wearables/live-sync` with revocable hashed Bearer sync tokens).
+- **Pantry, Auto-Grocery Planner & Optional Budget (`Pantry & Budget`)**:
+  - Structured pantry & grocery units (`g`, `kg`, `ml`, `L`, `pcs`, `pack`, `scoops`, `bottle`, `dozen`) with automatic compatible metric conversion (`g ↔ kg`, `ml ↔ L`), FIFO expiry-lot tracking, low-stock alerts, and one-tap **Auto-fill from stock & recipes** grocery planner.
+  - Optional **Limited monthly food budget** tracking in ₹ (hidden unless explicitly enabled), recurring item **Price History**, and approximate **Cost per 10g Protein (`₹ / 10g P`)** rankings.
+- **Insights, Pattern Explorer, Backups, Offline Queue & Push Actions (`Insights` & `Settings`)**:
+  - Weekly/monthly Recharts analytics (lazy-loaded), **Descriptive Routine Pattern Explorer** (breakfast vs protein, workout vs hydration/energy, outside food spend share), **Gentle Weekly Review & Reflection**, clean **Print / Save PDF** summary view, and CSV/JSON exports.
+  - **JSON Backup Preview & Safe Restore** in Settings (idempotent merge that restores missing records without overwriting existing entries), plus full account export and cascade-safe account deletion.
+  - **Web Push Notification Action Buttons** (`+250 ml water` quick-log action and `Open checklist`) and an IndexedDB offline outbox with conflict/failure review.
+- **Multi-User Security by Default**:
+  - Every user-owned PostgreSQL table enforces `ENABLE` & `FORCE ROW LEVEL SECURITY` using a restricted `app_user` role (verified by a startup role guard that refuses `SUPERUSER`/`BYPASSRLS`), HttpOnly signed sessions, hashed sync tokens, and CSRF protection.
 
 ---
 
-## Tech Stack (₹0 Forever)
+## Tech Stack
 
 | Layer | Technology |
 | --- | --- |
 | Frontend PWA | React 19, Vite 6, TypeScript, Tailwind CSS v4, Service Worker + IndexedDB offline queue |
 | Backend API | Express 4, TypeScript, Zod validation |
-| Database & Auth | PostgreSQL (Neon Free), Prisma 6 (PostgreSQL RLS via `app_user`), Google OAuth 2.0 (OIDC) |
+| Database & Auth | PostgreSQL (Neon), Prisma 6 (PostgreSQL RLS via `app_user`), Google OAuth 2.0 (OIDC) |
 | Hosting | Vercel Hobby (static SPA + serverless Express handler) |
-| Optional Free Extras | Groq free tier (confirmation-gated AI estimates), native Web Push (VAPID, no third-party service) |
+| Optional Extras | Groq API (confirmation-gated AI estimates), native Web Push (VAPID) |
 
 ---
 
 ## Prerequisites
 
 - Node.js 20+ and npm 10+
-- A free [Neon](https://neon.tech) PostgreSQL project (optional for local in-memory preview)
-- A free [Google Cloud](https://console.cloud.google.com) OAuth 2.0 Web Client (optional for local preview)
-- A free [Vercel Hobby](https://vercel.com) account (for production deployment)
+- A [Neon](https://neon.tech) PostgreSQL project (optional for local in-memory preview)
+- A [Google Cloud](https://console.cloud.google.com) OAuth 2.0 Web Client (optional for local preview)
+- A [Vercel](https://vercel.com) account (for production deployment)
 
 ---
 
@@ -124,7 +138,7 @@ npm test
 npm run build
 ```
 
-Run the live PostgreSQL RLS isolation test (`api/tests/rls.live.test.ts`) against a free Neon branch configured with `app_user`:
+Run the live PostgreSQL RLS isolation test (`api/tests/rls.live.test.ts`) against a Neon branch configured with `app_user`:
 
 ```bash
 TEST_DATABASE_URL="postgresql://app_user:PASSWORD@ep-branch-pooler.region.aws.neon.tech/neondb?sslmode=require" npm test
@@ -132,10 +146,10 @@ TEST_DATABASE_URL="postgresql://app_user:PASSWORD@ep-branch-pooler.region.aws.ne
 
 ---
 
-## Deploying to Vercel Hobby
+## Deploying to Vercel
 
 1. Push the repository to GitHub.
-2. Import the repository into Vercel (Hobby plan).
+2. Import the repository into Vercel.
 3. Set environment variables in **Vercel Project Settings → Environment Variables**:
    - `DATABASE_URL` (Neon pooled `-pooler` URL using `app_user`)
    - `DIRECT_URL` (Neon direct/unpooled owner URL)
@@ -151,15 +165,15 @@ TEST_DATABASE_URL="postgresql://app_user:PASSWORD@ep-branch-pooler.region.aws.ne
 
 ## Web Push Notifications & Daily Reminder Setup
 
-1. Generate free local VAPID keys:
+1. Generate local VAPID keys:
 
    ```bash
    npx web-push generate-vapid-keys
    ```
 
 2. Add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (e.g. `mailto:you@example.com`), and `CRON_SECRET` (16+ random chars) to `.env` and Vercel Environment Variables.
-3. In **Settings → Notifications & Daily Reminders**, tap **Enable notifications** and use **Send test notification** to verify delivery.
-4. `vercel.json` schedules `15 15 * * *` (15:15 UTC = 20:45 `Asia/Kolkata`, within Vercel Hobby's 1/day cron limit).
+3. In **Settings → Notifications & Daily Reminders**, tap **Enable notifications** and use **Send test notification** to verify delivery. Notifications include quick action buttons (`+250 ml water` and `Open checklist`).
+4. `vercel.json` schedules `15 15 * * *` (15:15 UTC = 20:45 `Asia/Kolkata`).
 
 ---
 

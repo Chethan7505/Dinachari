@@ -1,5 +1,6 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useI18n } from "../lib/i18n";
 import {
   applyThemePreference,
   getStoredTheme,
@@ -27,6 +28,7 @@ export function useThemePreference() {
 }
 
 export function ThemeToggle() {
+  const { tr } = useI18n();
   const { preference, setPreference } = useThemePreference();
 
   function handleCycle() {
@@ -34,6 +36,13 @@ export function ThemeToggle() {
     const next = CYCLE_ORDER[(idx + 1) % CYCLE_ORDER.length]!;
     setPreference(next);
   }
+
+  const shortLabel =
+    preference === "light"
+      ? tr("Light", "ಲೈಟ್", "लाइट")
+      : preference === "dark"
+        ? tr("Dark", "ಡಾರ್ಕ್", "डार्क")
+        : tr("System", "ಸಿಸ್ಟಮ್", "सिस्टम");
 
   const label =
     preference === "light"
@@ -53,18 +62,19 @@ export function ThemeToggle() {
       {preference === "light" && <Sun className="h-4 w-4" aria-hidden="true" />}
       {preference === "dark" && <Moon className="h-4 w-4" aria-hidden="true" />}
       {preference === "system" && <Monitor className="h-4 w-4" aria-hidden="true" />}
-      <span className="hidden capitalize sm:inline">{preference}</span>
+      <span className="hidden sm:inline">{shortLabel}</span>
     </button>
   );
 }
 
 export function ThemeSelector() {
+  const { tr } = useI18n();
   const { preference, setPreference } = useThemePreference();
 
   const options: Array<{ value: ThemePreference; label: string; icon: typeof Sun }> = [
-    { value: "light", label: "Light", icon: Sun },
-    { value: "dark", label: "Dark", icon: Moon },
-    { value: "system", label: "System", icon: Monitor },
+    { value: "light", label: tr("Light", "ಲೈಟ್", "लाइट"), icon: Sun },
+    { value: "dark", label: tr("Dark", "ಡಾರ್ಕ್", "डार्क"), icon: Moon },
+    { value: "system", label: tr("System", "ಸಿಸ್ಟಮ್", "सिस्टम"), icon: Monitor },
   ];
 
   return (

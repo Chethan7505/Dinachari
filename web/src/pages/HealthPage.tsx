@@ -54,6 +54,7 @@ import {
   type WeightResponse,
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 
 type HealthTab = "body" | "sleep" | "outdoor" | "checkin" | "activity";
 
@@ -116,6 +117,7 @@ function ScaleSelector({
 }
 
 export function HealthPage() {
+  const { tr } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get("tab") as HealthTab) || "body";
   const [tab, setTab] = useState<HealthTab>(
@@ -552,21 +554,25 @@ export function HealthPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Health</h1>
+        <h1 className="text-2xl font-semibold">{tr("Health", "ಆರೋಗ್ಯ", "स्वास्थ्य")}</h1>
         <p className="text-sm text-[var(--text-secondary)]">
-          Track body weight, sleep, outdoor time, and daily check-ins.
+          {tr(
+            "Track body weight, sleep, outdoor time, and daily check-ins.",
+            "ದೇಹದ ತೂಕ, ನಿದ್ರೆ, ಹೊರಾಂಗಣ ಸಮಯ ಮತ್ತು ದೈನಂದಿನ ಚೆಕ್-ಇನ್ ದಾಖಲಿಸಿ.",
+            "शरीर का वजन, नींद, बाहरी समय और दैनिक चेक-इन ट्रैक करें।"
+          )}
         </p>
       </div>
 
       {/* Tab switcher */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Health sections">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label={tr("Health sections", "ಆರೋಗ್ಯ ವಿಭಾಗಗಳು", "स्वास्थ्य अनुभाग")}>
         {(
           [
-            { id: "body", label: "Body", icon: Scale },
-            { id: "sleep", label: "Sleep", icon: Moon },
-            { id: "outdoor", label: "Outdoor", icon: Sun },
-            { id: "checkin", label: "Check-in", icon: Smile },
-            { id: "activity", label: "Activity", icon: Activity },
+            { id: "body", label: tr("Body", "ದೇಹ", "शरीर"), icon: Scale },
+            { id: "sleep", label: tr("Sleep", "ನಿದ್ರೆ", "नींद"), icon: Moon },
+            { id: "outdoor", label: tr("Outdoor", "ಹೊರಾಂಗಣ", "बाहरी समय"), icon: Sun },
+            { id: "checkin", label: tr("Check-in", "ಚೆಕ್-ಇನ್", "चेक-इन"), icon: Smile },
+            { id: "activity", label: tr("Activity", "ಚಟುವಟಿಕೆ", "गतिविधि"), icon: Activity },
           ] as const
         ).map((t) => {
           const Icon = t.icon;
@@ -602,11 +608,13 @@ export function HealthPage() {
           ) : (
             <>
               <Card>
-                <h2 className="text-base font-semibold">Log weight</h2>
+                <h2 className="text-base font-semibold">
+                  {tr("Log weight", "ತೂಕ ದಾಖಲಿಸಿ", "वजन दर्ज करें")}
+                </h2>
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <NumberField
                     id="weight-kg-input"
-                    label="Weight"
+                    label={tr("Weight", "ತೂಕ", "वजन")}
                     unit="kg"
                     value={weightInput}
                     onValueChange={setWeightInput}
@@ -614,7 +622,7 @@ export function HealthPage() {
                   />
                   <div>
                     <label htmlFor="weight-dt" className="block text-sm font-medium">
-                      Date &amp; time
+                      {tr("Date & time", "ದಿನಾಂಕ ಮತ್ತು ಸಮಯ", "तिथि और समय")}
                     </label>
                     <input
                       id="weight-dt"
@@ -628,11 +636,11 @@ export function HealthPage() {
                 <div className="mt-3">
                   <TextField
                     id="weight-notes"
-                    label="Notes"
+                    label={tr("Notes", "ಟಿಪ್ಪಣಿ", "नोट्स")}
                     optional
                     value={weightNotes}
                     onChange={(e) => setWeightNotes(e.target.value)}
-                    placeholder="Morning fasted, after workout..."
+                    placeholder={tr("Morning fasted, after workout...", "ಬೆಳಗ್ಗೆ ಖಾಲಿ ಹೊಟ್ಟೆಯಲ್ಲಿ, ವ್ಯಾಯಾಮದ ನಂತರ...", "सुबह खाली पेट, व्यायाम के बाद...")}
                   />
                 </div>
                 {bodyError && (
@@ -646,27 +654,35 @@ export function HealthPage() {
                     size="sm"
                     onClick={() => setShowMeasureForm((s) => !s)}
                   >
-                    {showMeasureForm ? "Hide measurements" : "Add body measurements"}
+                    {showMeasureForm
+                      ? tr("Hide measurements", "ಅಳತೆಗಳನ್ನು ಮರೆಮಾಡಿ", "माप छिपाएं")
+                      : tr("Add body measurements", "ದೇಹದ ಅಳತೆ ಸೇರಿಸಿ", "शरीर के माप जोड़ें")}
                   </Button>
                   <Button onClick={() => void handleAddWeight()} disabled={savingWeight}>
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    {savingWeight ? "Saving..." : "Log weight"}
+                    {savingWeight
+                      ? tr("Saving...", "ಉಳಿಸಲಾಗುತ್ತಿದೆ...", "सहेजा जा रहा है...")
+                      : tr("Log weight", "ತೂಕ ದಾಖಲಿಸಿ", "वजन दर्ज करें")}
                   </Button>
                 </div>
               </Card>
 
               {showMeasureForm && (
                 <Card>
-                  <h2 className="text-base font-semibold">Optional measurements (cm)</h2>
+                  <h2 className="text-base font-semibold">
+                    {tr("Optional measurements (cm)", "ಐಚ್ಛಿಕ ಅಳತೆಗಳು (ಸೆಂ.ಮೀ)", "वैकल्पिक माप (सेमी)")}
+                  </h2>
                   <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <NumberField id="m-waist" label="Waist" unit="cm" placeholder="e.g. 80" value={waistInput} onValueChange={setWaistInput} />
-                    <NumberField id="m-chest" label="Chest" unit="cm" placeholder="e.g. 95" value={chestInput} onValueChange={setChestInput} />
-                    <NumberField id="m-arm" label="Arm" unit="cm" placeholder="e.g. 32" value={armInput} onValueChange={setArmInput} />
-                    <NumberField id="m-thigh" label="Thigh" unit="cm" placeholder="e.g. 54" value={thighInput} onValueChange={setThighInput} />
+                    <NumberField id="m-waist" label={tr("Waist", "ಸೊಂಟ", "कमर")} unit="cm" placeholder="e.g. 80" value={waistInput} onValueChange={setWaistInput} />
+                    <NumberField id="m-chest" label={tr("Chest", "ಎದೆ", "छाती")} unit="cm" placeholder="e.g. 95" value={chestInput} onValueChange={setChestInput} />
+                    <NumberField id="m-arm" label={tr("Arm", "ತೋಳು", "बांह")} unit="cm" placeholder="e.g. 32" value={armInput} onValueChange={setArmInput} />
+                    <NumberField id="m-thigh" label={tr("Thigh", "ತೊಡೆ", "जांघ")} unit="cm" placeholder="e.g. 54" value={thighInput} onValueChange={setThighInput} />
                   </div>
                   <div className="mt-3 flex justify-end">
                     <Button size="sm" onClick={() => void handleSaveMeasurement()} disabled={savingMeasure}>
-                      {savingMeasure ? "Saving..." : "Save measurements"}
+                      {savingMeasure
+                        ? tr("Saving...", "ಉಳಿಸಲಾಗುತ್ತಿದೆ...", "सहेजा जा रहा है...")
+                        : tr("Save measurements", "ಅಳತೆ ಉಳಿಸಿ", "माप सहेजें")}
                     </Button>
                   </div>
                 </Card>
@@ -677,7 +693,9 @@ export function HealthPage() {
                   {/* Stat cards */}
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <Card padding="sm">
-                      <div className="text-xs text-[var(--text-secondary)]">Weekly average</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {tr("Weekly average", "ವಾರದ ಸರಾಸರಿ", "साप्ताहिक औसत")}
+                      </div>
                       <div className="mt-1 text-lg font-semibold">
                         {weightData.stats.currentWeekAvgKg !== null
                           ? `${weightData.stats.currentWeekAvgKg} kg`
@@ -685,7 +703,9 @@ export function HealthPage() {
                       </div>
                     </Card>
                     <Card padding="sm">
-                      <div className="text-xs text-[var(--text-secondary)]">vs last week</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {tr("vs last week", "ಕಳೆದ ವಾರಕ್ಕೆ ಹೋಲಿಕೆ", "पिछले सप्ताह से")}
+                      </div>
                       <div className="mt-1 text-lg font-semibold">
                         {weightData.stats.changeFromPreviousWeekKg !== null
                           ? `${weightData.stats.changeFromPreviousWeekKg > 0 ? "+" : ""}${weightData.stats.changeFromPreviousWeekKg} kg`
@@ -693,15 +713,19 @@ export function HealthPage() {
                       </div>
                     </Card>
                     <Card padding="sm">
-                      <div className="text-xs text-[var(--text-secondary)]">From target</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {tr("From target", "ಗುರಿಯಿಂದ ವ್ಯತ್ಯಾಸ", "लक्ष्य से अंतर")}
+                      </div>
                       <div className="mt-1 text-lg font-semibold">
                         {weightData.stats.distanceFromTargetKg !== null
                           ? `${weightData.stats.distanceFromTargetKg > 0 ? "+" : ""}${weightData.stats.distanceFromTargetKg} kg`
-                          : "No target"}
+                          : tr("No target", "ಗುರಿ ಇಲ್ಲ", "कोई लक्ष्य नहीं")}
                       </div>
                     </Card>
                     <Card padding="sm">
-                      <div className="text-xs text-[var(--text-secondary)]">BMI (estimate)</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {tr("BMI (estimate)", "ಬಿಎಂಐ (ಅಂದಾಜು)", "बीएमआई (अनुमान)")}
+                      </div>
                       <div className="mt-1 text-lg font-semibold">
                         {weightData.stats.bmi ? weightData.stats.bmi.bmi : "—"}
                       </div>
@@ -717,11 +741,11 @@ export function HealthPage() {
                     <Card padding="sm" className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="font-display text-sm font-semibold">
-                          Gentle stepping stones
+                          {tr("Gentle stepping stones", "ಹಂತ-ಹಂತದ ಮೈಲಿಗಲ್ಲುಗಳು", "क्रमिक पड़ाव")}
                         </h3>
                         {weightData.weightCheckpoints.nextCheckpointKg !== null ? (
                           <Badge tone="accent">
-                            Next: {weightData.weightCheckpoints.nextCheckpointKg.toFixed(1)} kg
+                            {tr("Next", "ಮುಂದಿನದು", "अगला")}: {weightData.weightCheckpoints.nextCheckpointKg.toFixed(1)} kg
                           </Badge>
                         ) : weightData.weightCheckpoints.mode === "NO_TARGET" &&
                           weightData.targetWeightKg === null ? (
@@ -729,7 +753,7 @@ export function HealthPage() {
                             to="/settings"
                             className="text-xs font-medium text-[var(--accent-ink)] hover:underline"
                           >
-                            Set target →
+                            {tr("Set target →", "ಗುರಿ ನಿಗದಿಪಡಿಸಿ →", "लक्ष्य तय करें →")}
                           </Link>
                         ) : null}
                       </div>
@@ -766,11 +790,17 @@ export function HealthPage() {
 
                   {/* Weight chart */}
                   <Card>
-                    <h2 className="mb-3 text-base font-semibold">Weight trend</h2>
+                    <h2 className="mb-3 text-base font-semibold">
+                      {tr("Weight trend", "ತೂಕದ ಪ್ರವೃತ್ತಿ", "वजन का रुझान")}
+                    </h2>
                     {weightChartData.length === 0 ? (
                       <EmptyState
-                        title="No weight readings yet"
-                        description="Log your first weight above to see readings and weekly averages."
+                        title={tr("No weight readings yet", "ಇನ್ನೂ ತೂಕದ ದಾಖಲೆಗಳಿಲ್ಲ", "अभी कोई वजन दर्ज नहीं है")}
+                        description={tr(
+                          "Log your first weight above to see readings and weekly averages.",
+                          "ದಾಖಲೆಗಳು ಮತ್ತು ವಾರದ ಸರಾಸರಿಯನ್ನು ನೋಡಲು ಮೇಲೆ ನಿಮ್ಮ ಮೊದಲ ತೂಕವನ್ನು ದಾಖಲಿಸಿ.",
+                          "रीडिंग और साप्ताहिक औसत देखने के लिए ऊपर अपना पहला वजन दर्ज करें।"
+                        )}
                       />
                     ) : (
                       <Suspense fallback={<Skeleton className="h-64 w-full" />}>
@@ -785,7 +815,9 @@ export function HealthPage() {
                   {/* Recent entries */}
                   {weightData.entries.length > 0 && (
                     <Card>
-                      <h2 className="mb-2 text-base font-semibold">Recent readings</h2>
+                      <h2 className="mb-2 text-base font-semibold">
+                        {tr("Recent readings", "ಇತ್ತೀಚಿನ ದಾಖಲೆಗಳು", "हालिया रीडिंग")}
+                      </h2>
                       <ul className="divide-y divide-[var(--border-subtle)] text-sm">
                         {weightData.entries.slice(0, 10).map((e) => (
                           <li key={e.id} className="flex items-center justify-between gap-2 py-2">
@@ -930,7 +962,9 @@ export function HealthPage() {
             <>
               <Card>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold">Log sleep</h2>
+                  <h2 className="text-base font-semibold">
+                    {tr("Log sleep", "ನಿದ್ರೆ ದಾಖಲಿಸಿ", "नींद दर्ज करें")}
+                  </h2>
                   {calculatedSleepMinutes !== null && (
                     <Badge tone="accent">{formatDurationMinutes(calculatedSleepMinutes)}</Badge>
                   )}
@@ -939,7 +973,7 @@ export function HealthPage() {
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor="sleep-start" className="block text-sm font-medium">
-                      Bedtime
+                      {tr("Bedtime", "ಮಲಗುವ ಸಮಯ", "सोने का समय")}
                     </label>
                     <input
                       id="sleep-start"
@@ -951,7 +985,7 @@ export function HealthPage() {
                   </div>
                   <div>
                     <label htmlFor="sleep-wake" className="block text-sm font-medium">
-                      Wake time
+                      {tr("Wake time", "ಏಳುವ ಸಮಯ", "जागने का समय")}
                     </label>
                     <input
                       id="sleep-wake"
@@ -965,7 +999,9 @@ export function HealthPage() {
 
                 <div className="mt-4 space-y-2">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-sm font-medium">Self-rated sleep quality (optional)</span>
+                    <span className="text-sm font-medium">
+                      {tr("Self-rated sleep quality (optional)", "ನಿದ್ರೆಯ ಗುಣಮಟ್ಟ (ಐಚ್ಛಿಕ)", "नींद की गुणवत्ता (वैकल्पिक)")}
+                    </span>
                     {sleepQuality !== null && (
                       <span className="text-xs text-[var(--accent-ink)]">
                         {sleepQuality}/5 · {SLEEP_QUALITY_LABELS[sleepQuality]}
@@ -994,21 +1030,21 @@ export function HealthPage() {
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <NumberField
                     id="sleep-device-score"
-                    label="Device wellness score (0–100)"
+                    label={tr("Device wellness score (0–100)", "ವಾಚ್ ಸ್ಕೋರ್ (0–100)", "डिवाइस स्कोर (0–100)")}
                     optional
                     integerOnly
-                    hint="Optional wearable wellness score — not a medical measurement."
+                    hint={tr("Optional wearable wellness score — not a medical measurement.", "ಐಚ್ಛಿಕ ವಾಚ್ ಸ್ಕೋರ್ — ವೈದ್ಯಕೀಯ ಮಾಪನವಲ್ಲ.", "वैकल्पिक वॉच स्कोर — यह चिकित्सीय माप नहीं है।")}
                     value={deviceScoreInput}
                     onValueChange={setDeviceScoreInput}
                     placeholder="e.g. 78"
                   />
                   <TextField
                     id="sleep-notes"
-                    label="Notes"
+                    label={tr("Notes", "ಟಿಪ್ಪಣಿ", "नोट्स")}
                     optional
                     value={sleepNotes}
                     onChange={(e) => setSleepNotes(e.target.value)}
-                    placeholder="Woke up once, felt rested..."
+                    placeholder={tr("Woke up once, felt rested...", "ಒಮ್ಮೆ ಎಚ್ಚರವಾಯಿತು, ಚೆನ್ನಾಗಿ ವಿಶ್ರಾಂತಿ ಸಿಕ್ಕಿತು...", "एक बार जागे, अच्छा आराम मिला...")}
                   />
                 </div>
 
@@ -1021,7 +1057,9 @@ export function HealthPage() {
                 <div className="mt-4 flex justify-end">
                   <Button onClick={() => void handleAddSleep()} disabled={savingSleep}>
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    {savingSleep ? "Saving..." : "Log sleep"}
+                    {savingSleep
+                      ? tr("Saving...", "ಉಳಿಸಲಾಗುತ್ತಿದೆ...", "सहेजा जा रहा है...")
+                      : tr("Log sleep", "ನಿದ್ರೆ ದಾಖಲಿಸಿ", "नींद दर्ज करें")}
                   </Button>
                 </div>
               </Card>
@@ -1032,16 +1070,18 @@ export function HealthPage() {
                   <div className="min-w-[160px] flex-1">
                     <NumberField
                       id="sleep-goal-hours"
-                      label="Sleep duration goal (hours)"
+                      label={tr("Sleep duration goal (hours)", "ನಿದ್ರೆಯ ಗುರಿ (ಗಂಟೆಗಳು)", "नींद का लक्ष्य (घंटे)")}
                       optional
-                      hint="General adult reference is 7–9 hours; set your own personal goal (not medical advice)."
+                      hint={tr("General adult reference is 7–9 hours; set your own personal goal (not medical advice).", "ಸಾಮಾನ್ಯ ವಯಸ್ಕರ ನಿದ್ರೆ 7–9 ಗಂಟೆಗಳು; ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಗುರಿ ನಿಗದಿಪಡಿಸಿ.", "सामान्य वयस्क संदर्भ 7–9 घंटे है; अपना व्यक्तिगत लक्ष्य चुनें।")}
                       value={sleepGoalHoursInput}
                       onValueChange={setSleepGoalHoursInput}
                       placeholder="e.g. 7.5"
                     />
                   </div>
                   <Button variant="secondary" size="sm" onClick={() => void handleSaveSleepGoal()} disabled={savingSleepGoal}>
-                    {savingSleepGoal ? "Saving..." : "Save goal"}
+                    {savingSleepGoal
+                      ? tr("Saving...", "ಉಳಿಸಲಾಗುತ್ತಿದೆ...", "सहेजा जा रहा है...")
+                      : tr("Save goal", "ಗುರಿ ಉಳಿಸಿ", "लक्ष्य सहेजें")}
                   </Button>
                 </div>
               </Card>
@@ -1050,7 +1090,9 @@ export function HealthPage() {
                 <>
                   <div className="grid grid-cols-3 gap-3">
                     <Card padding="sm">
-                      <div className="text-xs text-[var(--text-secondary)]">Avg duration</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {tr("Avg duration", "ಸರಾಸರಿ ಅವಧಿ", "औसत अवधि")}
+                      </div>
                       <div className="mt-1 text-lg font-semibold">
                         {sleepData.stats.avgDurationMinutes !== null
                           ? formatDurationMinutes(sleepData.stats.avgDurationMinutes)
@@ -1058,13 +1100,17 @@ export function HealthPage() {
                       </div>
                     </Card>
                     <Card padding="sm">
-                      <div className="text-xs text-[var(--text-secondary)]">Avg bedtime</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {tr("Avg bedtime", "ಸರಾಸರಿ ಮಲಗುವ ಸಮಯ", "औसत सोने का समय")}
+                      </div>
                       <div className="mt-1 text-lg font-semibold">
                         {sleepData.stats.avgBedtime ?? "—"}
                       </div>
                     </Card>
                     <Card padding="sm">
-                      <div className="text-xs text-[var(--text-secondary)]">Avg wake</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {tr("Avg wake", "ಸರಾಸರಿ ಏಳುವ ಸಮಯ", "औसत जागने का समय")}
+                      </div>
                       <div className="mt-1 text-lg font-semibold">
                         {sleepData.stats.avgWakeTime ?? "—"}
                       </div>
@@ -1072,11 +1118,17 @@ export function HealthPage() {
                   </div>
 
                   <Card>
-                    <h2 className="mb-3 text-base font-semibold">Last 14 days</h2>
+                    <h2 className="mb-3 text-base font-semibold">
+                      {tr("Last 14 days", "ಕಳೆದ 14 ದಿನಗಳು", "पिछले 14 दिन")}
+                    </h2>
                     {sleepChartData.length === 0 ? (
                       <EmptyState
-                        title="No sleep entries yet"
-                        description="Log your sleep above to see duration trends."
+                        title={tr("No sleep entries yet", "ಇನ್ನೂ ನಿದ್ರೆ ದಾಖಲೆಗಳಿಲ್ಲ", "अभी कोई नींद दर्ज नहीं है")}
+                        description={tr(
+                          "Log your sleep above to see duration trends.",
+                          "ನಿದ್ರೆಯ ಪ್ರವೃತ್ತಿಯನ್ನು ನೋಡಲು ಮೇಲೆ ದಾಖಲಿಸಿ.",
+                          "अवधि के रुझान देखने के लिए ऊपर अपनी नींद दर्ज करें।"
+                        )}
                       />
                     ) : (
                       <Suspense fallback={<Skeleton className="h-56 w-full" />}>
@@ -1090,7 +1142,9 @@ export function HealthPage() {
 
                   {sleepData.entries.length > 0 && (
                     <Card>
-                      <h2 className="mb-2 text-base font-semibold">Recent sleep</h2>
+                      <h2 className="mb-2 text-base font-semibold">
+                        {tr("Recent sleep", "ಇತ್ತೀಚಿನ ನಿದ್ರೆ", "हालिया नींद")}
+                      </h2>
                       <ul className="divide-y divide-[var(--border-subtle)] text-sm">
                         {sleepData.entries.slice(0, 7).map((e) => (
                           <li key={e.id} className="flex items-center justify-between gap-2 py-2">
@@ -1141,9 +1195,11 @@ export function HealthPage() {
           ) : (
             <>
               <Card>
-                <h2 className="text-base font-semibold">Outdoor time</h2>
+                <h2 className="text-base font-semibold">
+                  {tr("Outdoor time", "ಹೊರಾಂಗಣ ಸಮಯ", "बाहरी समय")}
+                </h2>
                 <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  Track time spent outside in daylight.
+                  {tr("Track time spent outside in daylight.", "ಹಗಲಿನ ಬೆಳಕಿನಲ್ಲಿ ಹೊರಗೆ ಕಳೆದ ಸಮಯವನ್ನು ದಾಖಲಿಸಿ.", "दिन के उजाले में बाहर बिताया समय ट्रैक करें।")}
                 </p>
 
                 <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Time of day">
@@ -1153,7 +1209,13 @@ export function HealthPage() {
                       selected={outdoorTimeOfDay === tod}
                       onClick={() => setOutdoorTimeOfDay(tod)}
                     >
-                      {TIME_OF_DAY_LABELS[tod]}
+                      {tod === "MORNING"
+                        ? tr("Morning", "ಬೆಳಗ್ಗೆ", "सुबह")
+                        : tod === "MIDDAY"
+                          ? tr("Midday", "ಮಧ್ಯಾಹ್ನ", "दोपहर")
+                          : tod === "AFTERNOON"
+                            ? tr("Afternoon", "ಅಪರಾಹ್ನ", "दोपहर बाद")
+                            : tr("Evening", "ಸಂಜೆ", "शाम")}
                     </Chip>
                   ))}
                 </div>
@@ -1166,29 +1228,31 @@ export function HealthPage() {
                       disabled={savingOutdoor}
                       onClick={() => void handleQuickOutdoor(m)}
                     >
-                      +{m} min
+                      +{m} {tr("min", "ನಿಮಿಷ", "मिनट")}
                     </Button>
                   ))}
                 </div>
 
                 <div className="mt-4 flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-4 py-3">
                   <div>
-                    <div className="text-xs text-[var(--text-secondary)]">Outdoor timer</div>
+                    <div className="text-xs text-[var(--text-secondary)]">
+                      {tr("Outdoor timer", "ಹೊರಾಂಗಣ ಟೈಮರ್", "बाहरी टाइमर")}
+                    </div>
                     <div className="text-lg font-semibold tabular-nums">
                       {timerStartMs
                         ? `${Math.floor(timerElapsedSec / 60)}m ${String(timerElapsedSec % 60).padStart(2, "0")}s`
-                        : "Ready"}
+                        : tr("Ready", "ಸಿದ್ಧ", "तैयार")}
                     </div>
                   </div>
                   {timerStartMs ? (
                     <Button size="sm" onClick={() => void handleStopOutdoorTimer()} disabled={savingOutdoor}>
                       <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                      Stop &amp; save
+                      {tr("Stop & save", "ನಿಲ್ಲಿಸಿ ಮತ್ತು ಉಳಿಸಿ", "रोकें और सहेजें")}
                     </Button>
                   ) : (
                     <Button size="sm" variant="secondary" onClick={handleStartOutdoorTimer}>
                       <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      Start timer
+                      {tr("Start timer", "ಟೈಮರ್ ಪ್ರಾರಂಭಿಸಿ", "टाइमर शुरू करें")}
                     </Button>
                   )}
                 </div>
@@ -1204,18 +1268,28 @@ export function HealthPage() {
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <Card padding="sm">
-                      <div className="text-xs text-[var(--text-secondary)]">Today</div>
-                      <div className="mt-1 text-lg font-semibold">{outdoorData.todayTotalMinutes} min</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {tr("Today", "ಇಂದು", "आज")}
+                      </div>
+                      <div className="mt-1 text-lg font-semibold">
+                        {outdoorData.todayTotalMinutes} {tr("min", "ನಿಮಿಷ", "मिनट")}
+                      </div>
                     </Card>
                     <Card padding="sm">
-                      <div className="text-xs text-[var(--text-secondary)]">This week</div>
-                      <div className="mt-1 text-lg font-semibold">{outdoorData.weeklyTotalMinutes} min</div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {tr("This week", "ಈ ವಾರ", "इस सप्ताह")}
+                      </div>
+                      <div className="mt-1 text-lg font-semibold">
+                        {outdoorData.weeklyTotalMinutes} {tr("min", "ನಿಮಿಷ", "मिनट")}
+                      </div>
                     </Card>
                   </div>
 
                   {outdoorData.entries.length > 0 && (
                     <Card>
-                      <h2 className="mb-2 text-base font-semibold">Recent outdoor sessions</h2>
+                      <h2 className="mb-2 text-base font-semibold">
+                        {tr("Recent outdoor sessions", "ಇತ್ತೀಚಿನ ಹೊರಾಂಗಣ ಸಮಯ", "हालिया बाहरी सत्र")}
+                      </h2>
                       <ul className="divide-y divide-[var(--border-subtle)] text-sm">
                         {outdoorData.entries.slice(0, 10).map((e) => (
                           <li key={e.id} className="flex items-center justify-between gap-2 py-2">
@@ -1230,7 +1304,7 @@ export function HealthPage() {
                               onClick={() => {
                                 setDeleteError(null);
                                 setPendingDelete({
-                                  title: "Delete outdoor session?",
+                                  title: tr("Delete outdoor session?", "ಹೊರಾಂಗಣ ದಾಖಲೆ ಅಳಿಸುವುದೇ?", "बाहरी सत्र हटाएं?"),
                                   description: `Remove ${e.minutes} min logged on ${e.logDate}?`,
                                   action: async () => {
                                     await deleteOutdoor(e.id);
@@ -1263,25 +1337,29 @@ export function HealthPage() {
           ) : (
             <Card>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold">Today&apos;s check-in</h2>
-                {checkinData?.checkin && <Badge tone="accent">Logged today</Badge>}
+                <h2 className="text-base font-semibold">
+                  {tr("Today's check-in", "ಇಂದಿನ ಚೆಕ್-ಇನ್", "आज का चेक-इन")}
+                </h2>
+                {checkinData?.checkin && (
+                  <Badge tone="accent">{tr("Logged today", "ಇಂದು ದಾಖಲಾಗಿದೆ", "आज दर्ज")}</Badge>
+                )}
               </div>
 
               <div className="mt-4 space-y-5">
                 <ScaleSelector
-                  label="Energy"
+                  label={tr("Energy", "ಶಕ್ತಿ", "ऊर्जा")}
                   labels={CHECKIN_ENERGY_LABELS}
                   value={energy}
                   onChange={setEnergy}
                 />
                 <ScaleSelector
-                  label="Appetite"
+                  label={tr("Appetite", "ಹಸಿವು", "भूख")}
                   labels={CHECKIN_APPETITE_LABELS}
                   value={appetite}
                   onChange={setAppetite}
                 />
                 <ScaleSelector
-                  label="General wellness"
+                  label={tr("General wellness", "ಸಾಮಾನ್ಯ ಆರೋಗ್ಯ", "सामान्य स्वास्थ्य")}
                   labels={CHECKIN_WELLNESS_LABELS}
                   value={wellness}
                   onChange={setWellness}
@@ -1289,11 +1367,11 @@ export function HealthPage() {
 
                 <TextField
                   id="checkin-notes"
-                  label="Notes"
+                  label={tr("Notes", "ಟಿಪ್ಪಣಿ", "नोट्स")}
                   optional
                   value={checkinNotes}
                   onChange={(e) => setCheckinNotes(e.target.value)}
-                  placeholder="Anything notable today?"
+                  placeholder={tr("Anything notable today?", "ಇಂದು ಏನಾದರೂ ವಿಶೇಷವಿದೆಯೇ?", "आज कुछ विशेष?")}
                 />
               </div>
 
@@ -1310,7 +1388,11 @@ export function HealthPage() {
 
               <div className="mt-4 flex justify-end">
                 <Button onClick={() => void handleSaveCheckin()} disabled={savingCheckin}>
-                  {savingCheckin ? "Saving..." : checkinData?.checkin ? "Update check-in" : "Save check-in"}
+                  {savingCheckin
+                    ? tr("Saving...", "ಉಳಿಸಲಾಗುತ್ತಿದೆ...", "सहेजा जा रहा है...")
+                    : checkinData?.checkin
+                      ? tr("Update check-in", "ಚೆಕ್-ಇನ್ ನವೀಕರಿಸಿ", "चेक-इन अपडेट करें")
+                      : tr("Save check-in", "ಚೆಕ್-ಇನ್ ಉಳಿಸಿ", "चेक-इन सहेजें")}
                 </Button>
               </div>
             </Card>

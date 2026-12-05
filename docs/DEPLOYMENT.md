@@ -1,6 +1,6 @@
-# Dinachari Deployment Guide (Vercel Hobby + Neon Free, ₹0)
+# Dinachari Deployment Guide (Vercel Hobby + Neon)
 
-## 1. Neon PostgreSQL Setup (Free Tier)
+## 1. Neon PostgreSQL Setup
 
 1. Create a Neon project and copy the **owner** connection string (`DIRECT_URL`).
 2. Run all Prisma migrations and seed the shared foods & exercises:

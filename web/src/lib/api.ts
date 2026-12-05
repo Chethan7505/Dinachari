@@ -3077,6 +3077,30 @@ export interface PeriodAnalyticsSummary {
     sleepMinutes: number | null;
     spentInr: number;
   }>;
+  patterns?: {
+    breakfastVsProtein: {
+      breakfastDays: number;
+      nonBreakfastDays: number;
+      avgProteinWithBreakfastG: number | null;
+      avgProteinWithoutBreakfastG: number | null;
+      hasEnoughData: boolean;
+    };
+    workoutVsHydrationAndEnergy: {
+      workoutDays: number;
+      restDays: number;
+      avgWaterOnWorkoutDaysMl: number | null;
+      avgWaterOnRestDaysMl: number | null;
+      avgEnergyOnWorkoutDays: number | null;
+      avgEnergyOnRestDays: number | null;
+      hasEnoughData: boolean;
+    };
+    outsideFoodSpendShare: {
+      outsideFoodInr: number;
+      totalSpentInr: number;
+      outsideFoodPct: number | null;
+      hasEnoughData: boolean;
+    };
+  };
 }
 
 export interface AnalyticsComparisonDeltas {
@@ -3399,6 +3423,62 @@ export async function exportAccountData(): Promise<Record<string, unknown>> {
     headers: { Accept: "application/json" },
   });
   return parseJsonOrThrow<Record<string, unknown>>(res, "Could not export your data");
+}
+
+export interface BackupRestoreCounts {
+  weightEntries: number;
+  sleepEntries: number;
+  outdoorEntries: number;
+  dailyCheckins: number;
+  hydrationEntries: number;
+  expenseEntries: number;
+  groceryListItems: number;
+}
+
+export interface BackupRestorePreviewResponse {
+  ok: true;
+  mode: "preview";
+  exportedAt: string | null;
+  counts: BackupRestoreCounts;
+  totalItems: number;
+}
+
+export interface BackupRestoreResultResponse {
+  ok: true;
+  mode: "restore";
+  restored: BackupRestoreCounts;
+  skipped: BackupRestoreCounts;
+  totalRestored: number;
+  totalSkipped: number;
+}
+
+export async function restoreAccountBackup(
+  backup: Record<string, unknown>,
+  mode: "preview"
+): Promise<BackupRestorePreviewResponse>;
+export async function restoreAccountBackup(
+  backup: Record<string, unknown>,
+  mode: "restore"
+): Promise<BackupRestoreResultResponse>;
+export async function restoreAccountBackup(
+  backup: Record<string, unknown>,
+  mode: "preview" | "restore"
+): Promise<BackupRestorePreviewResponse | BackupRestoreResultResponse> {
+  const csrfToken = getCookie("dinachari_csrf") ?? "";
+  const res = await fetch("/api/account/restore", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify({ mode, backup }),
+  });
+  return parseJsonOrThrow<BackupRestorePreviewResponse | BackupRestoreResultResponse>(
+    res,
+    "Could not process backup file"
+  );
 }
 
 export async function deleteAccount(confirmText: string): Promise<{ ok: boolean }> {
@@ -4147,7 +4227,21 @@ export async function fetchPublicFoods(params?: {
   const res = await fetch(`/api/foods/public${query ? `?${query}` : ""}`, {
     headers: { Accept: "application/json" },
   });
-  return parseJsonOrThrow<{ foods: FoodListItem[] }>(res, "Failed to load food library");
+  const payload = await parseJsonOrThrow<{
+    foods?: Array<FoodListItem & { defaultServingNutrients?: { kcal: number | null; protein: number | null } }>;
+    items?: Array<FoodListItem & { defaultServingNutrients?: { kcal: number | null; protein: number | null } }>;
+  }>(res, "Failed to load food library");
+  const rawList = Array.isArray(payload.foods)
+    ? payload.foods
+    : Array.isArray(payload.items)
+      ? payload.items
+      : [];
+  const foods: FoodListItem[] = rawList.map((item) => ({
+    ...item,
+    perDefaultServing: item.perDefaultServing ??
+      item.defaultServingNutrients ?? { kcal: null, protein: null },
+  }));
+  return { foods };
 }
 
 // ─── Full-Stack Guided Workout Planner & Live Audio Coach ────────────────────

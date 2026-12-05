@@ -6,9 +6,9 @@
 - **Android Health Connect** is strictly **on-device** by design — Google provides no cloud REST API and web browsers / PWAs cannot read Health Connect directly.
 - **NoiseFit** does not offer a free public consumer cloud API.
 
-## How Dinachari Syncs Automatically at ₹0 Forever
+## How Dinachari Syncs Automatically
 
-Dinachari supports **two free ways** to sync your watch data:
+Dinachari supports **two ways** to sync your watch data:
 
 1. **Live Auto-Sync Endpoint (`POST /api/wearables/live-sync`)** — Automated background sync via a personal SHA-256 hashed Bearer sync token (`Health → Activity → Live Auto-Sync`). No manual JSON/CSV downloads needed once configured on your Android phone.
 2. **Manual JSON/CSV Import** (`Health → Activity → Import JSON/CSV`) — One-off imports whenever you want.
@@ -32,9 +32,9 @@ Dinachari supports **two free ways** to sync your watch data:
 
 ---
 
-## Step 3: Automate Background Sync on Android (₹0)
+## Step 3: Automate Background Sync on Android
 
-Point any free on-device Android Health Connect sync bridge or HTTP automation app (such as **Health Connect sync bridges**, **MacroDroid**, **Tasker**, or **HTTP Shortcuts**) to:
+Point any on-device Android Health Connect sync bridge or HTTP automation app (such as **Health Connect sync bridges**, **MacroDroid**, **Tasker**, or **HTTP Shortcuts**) to:
 
 - **Method & URL:** `POST https://<your-dinachari-url>/api/wearables/live-sync`
 - **Headers:**

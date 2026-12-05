@@ -64,6 +64,7 @@ import {
   type MessMenuSlotRecord,
 } from "../lib/api";
 import { formatQuantity, formatReadableDate } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { enqueueOfflineAction } from "../lib/offlineQueue";
 
 const HABIT_ICONS: Record<string, typeof Egg> = {
@@ -140,6 +141,7 @@ function DailyRhythmRing({ done, total }: { done: number; total: number }) {
 }
 
 export function HomePage({ user }: { user: AuthUser }) {
+  const { tr, localizeHabit, localizeMealType } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const highlightChecklist = searchParams.get("highlight") === "checklist";
   const quickWaterHandledRef = useRef(false);
@@ -537,11 +539,14 @@ export function HomePage({ user }: { user: AuthUser }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-            Hello, {firstName}
+            {tr(`Hello, ${firstName}`, `ನಮಸ್ಕಾರ, ${firstName}`, `नमस्ते, ${firstName}`)}
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            {formatDayLabel(data.date, data.today)}
-            {data.date === data.today ? ` · ${formatReadableDate(data.date)}` : ""}
+            {data.date === data.today
+              ? `${tr("Today", "ಇಂದು", "आज")} · ${formatReadableDate(data.date)}`
+              : data.date === shiftIsoDate(data.today, -1)
+                ? tr("Yesterday", "ನಿನ್ನೆ", "कल")
+                : formatDayLabel(data.date, data.today)}
           </p>
         </div>
 
@@ -566,7 +571,11 @@ export function HomePage({ user }: { user: AuthUser }) {
           role="status"
           className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]"
         >
-          Viewing read-only — days older than 14 days cannot be edited.
+          {tr(
+            "Viewing read-only — days older than 14 days cannot be edited.",
+            "ಓದಲು ಮಾತ್ರ — 14 ದಿನಗಳಿಗಿಂತ ಹಳೆಯ ದಿನಗಳನ್ನು ಬದಲಾಯಿಸಲಾಗುವುದಿಲ್ಲ.",
+            "केवल देखने के लिए — 14 दिनों से पुराने दिन संपादित नहीं किए जा सकते।"
+          )}
         </div>
       )}
 
@@ -579,17 +588,35 @@ export function HomePage({ user }: { user: AuthUser }) {
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 space-y-1">
                 <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[var(--accent-ink)]">
-                  {data.activeLifeMode?.softenTargets ? "Gentle rhythm" : "Daily rhythm"}
+                  {data.activeLifeMode?.softenTargets
+                    ? tr("Gentle rhythm", "ಶಾಂತ ಲಯ", "सौम्य लय")
+                    : tr("Daily rhythm", "ದೈನಂದಿನ ಲಯ", "दैनिक लय")}
                 </p>
                 <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
                   {data.daily.doneCount === data.daily.totalCount && data.daily.totalCount > 0
-                    ? "All daily habits ticked"
-                    : `${data.daily.doneCount} of ${data.daily.totalCount} habits done`}
+                    ? tr(
+                        "All daily habits ticked",
+                        "ಇಂದಿನ ಎಲ್ಲಾ ಅಭ್ಯಾಸಗಳು ಪೂರ್ಣಗೊಂಡಿವೆ",
+                        "आज की सभी दैनिक आदतें पूरी हो गईं"
+                      )
+                    : tr(
+                        `${data.daily.doneCount} of ${data.daily.totalCount} habits done`,
+                        `${data.daily.totalCount} ರಲ್ಲಿ ${data.daily.doneCount} ಅಭ್ಯಾಸಗಳು ಪೂರ್ಣ`,
+                        `${data.daily.totalCount} में से ${data.daily.doneCount} आदतें पूरी`
+                      )}
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
                   {data.activeLifeMode?.softenTargets
-                    ? `Taking it easy during ${data.activeLifeMode.shortLabel.toLowerCase()} — log whatever helps today.`
-                    : "Steady habits beat perfection — log whatever fits today."}
+                    ? tr(
+                        `Taking it easy during ${data.activeLifeMode.shortLabel.toLowerCase()} — log whatever helps today.`,
+                        `${data.activeLifeMode.shortLabel} ಸಮಯದಲ್ಲಿ ನಿಧಾನವಾಗಿರಿ — ಇಂದು ಸಾಧ್ಯವಾದಷ್ಟನ್ನು ದಾಖಲಿಸಿ.`,
+                        `${data.activeLifeMode.shortLabel} के दौरान आराम से चलें — आज जो संभव हो वही लॉग करें।`
+                      )
+                    : tr(
+                        "Steady habits beat perfection — log whatever fits today.",
+                        "ಪರಿಪೂರ್ಣತೆಗಿಂತ ನಿರಂತರ ಅಭ್ಯಾಸ ಮುಖ್ಯ — ಇಂದು ಸಾಧ್ಯವಾದದ್ದನ್ನು ದಾಖಲಿಸಿ.",
+                        "पूर्णता से बेहतर निरंतरता है — आज जो फिट बैठे वही लॉग करें।"
+                      )}
                 </p>
               </div>
               <DailyRhythmRing done={data.daily.doneCount} total={data.daily.totalCount} />
@@ -618,7 +645,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                 {dailyReview.completed ? (
                   <>
                     <span className="font-medium text-[var(--accent-ink)]">
-                      Today&apos;s records reviewed.
+                      {tr("Today's records reviewed.", "ಇಂದಿನ ದಾಖಲೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ.", "आज का रिकॉर्ड समीक्षा हो गया।")}
                     </span>
                     {data.isEditable && (
                       <Button
@@ -638,14 +665,18 @@ export function HomePage({ user }: { user: AuthUser }) {
                             .finally(() => setTogglingReview(false));
                         }}
                       >
-                        Reopen
+                        {tr("Reopen", "ಮತ್ತೆ ತೆರೆಯಿರಿ", "फिर से खोलें")}
                       </Button>
                     )}
                   </>
                 ) : (
                   <>
                     <span className="text-[var(--text-secondary)]">
-                      Daily review · Have you updated today&apos;s records?
+                      {tr(
+                        "Daily review · Have you updated today's records?",
+                        "ದೈನಂದಿನ ಪರಿಶೀಲನೆ · ಇಂದಿನ ದಾಖಲೆಗಳನ್ನು ನವೀಕರಿಸಿದ್ದೀರಾ?",
+                        "दैनिक समीक्षा · क्या आपने आज के रिकॉर्ड अपडेट कर लिए?"
+                      )}
                     </span>
                     {data.isEditable && (
                       <Button
@@ -665,7 +696,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                             .finally(() => setTogglingReview(false));
                         }}
                       >
-                        Today&apos;s data reviewed
+                        {tr("Today's data reviewed", "ಇಂದಿನ ಡೇಟಾ ಪರಿಶೀಲಿಸಲಾಗಿದೆ", "आज का डेटा जाँच लिया")}
                       </Button>
                     )}
                   </>
@@ -679,13 +710,17 @@ export function HomePage({ user }: { user: AuthUser }) {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CalendarClock className="h-4 w-4 text-[var(--accent-ink)]" aria-hidden="true" />
-                <h2 className="font-display text-base font-semibold">Today&apos;s PG menu</h2>
+                <h2 className="font-display text-base font-semibold">
+                  {tr("Today's PG menu", "ಇಂದಿನ PG ಮೆನು", "आज का PG मेन्यू")}
+                </h2>
               </div>
               <Link
                 to="/meals?tab=menu"
                 className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-ink)] hover:underline"
               >
-                {messMenuData?.menu ? "Full calendar" : "Set up PG menu"}
+                {messMenuData?.menu
+                  ? tr("Full calendar", "ಪೂರ್ಣ ಕ್ಯಾಲೆಂಡರ್", "पूरा कैलेंडर")
+                  : tr("Set up PG menu", "PG ಮೆನು ಹೊಂದಿಸಿ", "PG मेन्यू सेट करें")}
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
@@ -702,14 +737,22 @@ export function HomePage({ user }: { user: AuthUser }) {
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                          {MEAL_TYPE_LABELS[slot.mealType]} · {dishSummary}
+                          {localizeMealType(slot.mealType)} · {dishSummary}
                         </p>
                         <p className="font-metric text-xs text-[var(--text-muted)]">
                           {slot.approxTotals.kcal != null
-                            ? `approx. ${slot.approxTotals.kcal} kcal`
-                            : "approx. calories unavailable"}
+                            ? tr(
+                                `approx. ${slot.approxTotals.kcal} kcal`,
+                                `ಅಂದಾಜು ${slot.approxTotals.kcal} kcal`,
+                                `लगभग ${slot.approxTotals.kcal} kcal`
+                              )
+                            : tr("approx. calories unavailable", "ಕ್ಯಾಲೋರಿ ಲಭ್ಯವಿಲ್ಲ", "कैलोरी उपलब्ध नहीं")}
                           {slot.approxTotals.proteinG != null
-                            ? ` · ${slot.approxTotals.proteinG}g protein`
+                            ? tr(
+                                ` · ${slot.approxTotals.proteinG}g protein`,
+                                ` · ${slot.approxTotals.proteinG}g ಪ್ರೋಟೀನ್`,
+                                ` · ${slot.approxTotals.proteinG}g प्रोटीन`
+                              )
                             : ""}
                         </p>
                       </div>
@@ -723,12 +766,12 @@ export function HomePage({ user }: { user: AuthUser }) {
                           {slot.alreadyLogged ? (
                             <>
                               <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                              Logged
+                              {tr("Logged", "ದಾಖಲಾಗಿದೆ", "लॉग हो गया")}
                             </>
                           ) : busy ? (
-                            "Logging…"
+                            tr("Logging…", "ದಾಖಲಿಸಲಾಗುತ್ತಿದೆ…", "लॉग हो रहा है…")
                           ) : (
-                            "I ate this"
+                            tr("I ate this", "ನಾನು ಇದನ್ನು ತಿಂದೆ", "मैंने यह खाया")
                           )}
                         </Button>
                       )}
@@ -738,8 +781,11 @@ export function HomePage({ user }: { user: AuthUser }) {
               </div>
             ) : (
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                Save your repeating PG or hostel mess menu once to log breakfast, lunch, and dinner
-                in a single tap.
+                {tr(
+                  "Save your repeating PG or hostel mess menu once to log breakfast, lunch, and dinner in a single tap.",
+                  "ತಿಂಡಿ, ಮಧ್ಯಾಹ್ನದ ಊಟ ಮತ್ತು ರಾತ್ರಿಯ ಊಟವನ್ನು ಒಂದೇ ಟ್ಯಾಪ್‌ನಲ್ಲಿ ದಾಖಲಿಸಲು ನಿಮ್ಮ PG ಅಥವಾ ಹಾಸ್ಟೆಲ್ ಮೆಸ್ ಮೆನುವನ್ನು ಒಮ್ಮೆ ಉಳಿಸಿ.",
+                  "एक टैप में नाश्ता, लंच और डिनर लॉग करने के लिए अपना PG या हॉस्टल मेस मेन्यू एक बार सेव करें।"
+                )}
               </p>
             )}
           </Card>
@@ -747,7 +793,9 @@ export function HomePage({ user }: { user: AuthUser }) {
           {/* Today's checklist */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-base font-semibold">Today&apos;s checklist</h2>
+              <h2 className="font-display text-base font-semibold">
+                {tr("Today's checklist", "ಇಂದಿನ ಅಭ್ಯಾಸ ಪಟ್ಟಿ", "आज की चेकलिस्ट")}
+              </h2>
               {data.isEditable && (
                 <Button
                   size="sm"
@@ -755,17 +803,21 @@ export function HomePage({ user }: { user: AuthUser }) {
                   onClick={() => setManageHabitsOpen(true)}
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  Customize
+                  {tr("Customize", "ಬದಲಾಯಿಸಿ", "कस्टमाइज़")}
                 </Button>
               )}
             </div>
             {data.daily.habits.length === 0 ? (
               <EmptyState
-                title="No daily habits active"
-                description="Add a custom habit or restore defaults to build your checklist."
+                title={tr("No daily habits active", "ಯಾವುದೇ ದೈನಂದಿನ ಅಭ್ಯಾಸ ಸಕ್ರಿಯವಾಗಿಲ್ಲ", "कोई दैनिक आदत सक्रिय नहीं है")}
+                description={tr(
+                  "Add a custom habit or restore defaults to build your checklist.",
+                  "ನಿಮ್ಮ ಪಟ್ಟಿಯನ್ನು ರಚಿಸಲು ಹೊಸ ಅಭ್ಯಾಸ ಸೇರಿಸಿ ಅಥವಾ ಡೀಫಾಲ್ಟ್‌ಗಳನ್ನು ಮರುಸ್ಥಾಪಿಸಿ.",
+                  "अपनी चेकलिस्ट बनाने के लिए कस्टम आदत जोड़ें या डिफ़ॉल्ट वापस लाएँ।"
+                )}
                 action={
                   <Button size="sm" onClick={() => setManageHabitsOpen(true)}>
-                    Customize habits
+                    {tr("Customize habits", "ಅಭ್ಯಾಸ ಬದಲಾಯಿಸಿ", "आदतें बदलें")}
                   </Button>
                 }
               />
@@ -773,14 +825,19 @@ export function HomePage({ user }: { user: AuthUser }) {
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {data.daily.habits.map((habit) => {
                   const Icon = HABIT_ICONS[habit.icon] ?? Check;
+                  const habitDisplay = localizeHabit(habit.key, habit.label);
                   const statusText =
                     habit.requiredQuantity > 1
-                      ? `${habit.loggedQuantity} of ${formatQuantity(habit.requiredQuantity, "servings")}`
+                      ? tr(
+                          `${habit.loggedQuantity} of ${formatQuantity(habit.requiredQuantity, "servings")}`,
+                          `${habit.loggedQuantity} / ${habit.requiredQuantity} ಸೇವನೆ`,
+                          `${habit.loggedQuantity} / ${habit.requiredQuantity} सर्विंग`
+                        )
                       : habit.done
-                        ? "Done"
+                        ? tr("Done", "ಪೂರ್ಣ", "पूर्ण")
                         : habit.skipContext
                           ? habit.skipContext.reasonLabel
-                          : "Tap to log";
+                          : tr("Tap to log", "ದಾಖಲಿಸಲು ಒತ್ತಿ", "लॉग करने के लिए टैप करें");
 
                   return (
                     <div
@@ -810,7 +867,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                           <Icon className="h-5 w-5" aria-hidden="true" />
                         </span>
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold">{habit.label}</div>
+                          <div className="truncate text-sm font-semibold">{habitDisplay}</div>
                           <div className="font-metric flex items-center gap-1 text-xs text-[var(--text-secondary)]">
                             {habit.skipContext && !habit.done && (
                               <Tag className="h-3 w-3 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
@@ -825,7 +882,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                           <button
                             type="button"
                             onClick={() => setSkipSheetHabit(habit)}
-                            aria-label={`Add context note for ${habit.label}`}
+                            aria-label={`Add context note for ${habitDisplay}`}
                             title={habit.skipContext ? `Note: ${habit.skipContext.reasonLabel}` : "Add optional note"}
                             className={`rounded-lg px-2 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                               habit.skipContext
@@ -833,14 +890,14 @@ export function HomePage({ user }: { user: AuthUser }) {
                                 : "text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
                             }`}
                           >
-                            {habit.skipContext ? "Edit" : "Note"}
+                            {habit.skipContext ? tr("Edit", "ತಿದ್ದುಪಡಿ", "बदलें") : tr("Note", "ಟಿಪ್ಪಣಿ", "नोट")}
                           </button>
                         )}
                         <button
                           type="button"
                           disabled={!data.isEditable}
                           onClick={() => void handleDailyTap(habit)}
-                          aria-label={habit.done ? `Undo ${habit.label}` : `Log ${habit.label}`}
+                          aria-label={habit.done ? `Undo ${habitDisplay}` : `Log ${habitDisplay}`}
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition ${
                             habit.done
                               ? "border-[var(--accent)] bg-[var(--accent)] text-white"
@@ -860,7 +917,9 @@ export function HomePage({ user }: { user: AuthUser }) {
           {/* This week */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-base font-semibold">This week</h2>
+              <h2 className="font-display text-base font-semibold">
+                {tr("This week", "ಈ ವಾರ", "इस सप्ताह")}
+              </h2>
               <span className="font-metric text-xs text-[var(--text-muted)]">
                 {formatReadableDate(data.weekly.weekStart)} –{" "}
                 {formatReadableDate(data.weekly.weekEnd)}
@@ -870,6 +929,7 @@ export function HomePage({ user }: { user: AuthUser }) {
             <div className="grid gap-2.5 sm:grid-cols-2">
               {data.weekly.habits.map((habit) => {
                 const Icon = HABIT_ICONS[habit.icon] ?? Check;
+                const weeklyLabel = localizeHabit(habit.key, habit.label);
                 return (
                   <Card key={habit.key} padding="sm">
                     <div className="flex items-center justify-between gap-3">
@@ -878,9 +938,13 @@ export function HomePage({ user }: { user: AuthUser }) {
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </span>
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{habit.label}</div>
+                          <div className="truncate text-sm font-medium">{weeklyLabel}</div>
                           <div className="font-metric text-xs text-[var(--text-secondary)]">
-                            {habit.count} of {formatQuantity(habit.targetCount, "days")}
+                            {tr(
+                              `${habit.count} of ${formatQuantity(habit.targetCount, "days")}`,
+                              `${habit.count} / ${habit.targetCount} ದಿನಗಳು`,
+                              `${habit.count} / ${habit.targetCount} दिन`
+                            )}
                           </div>
                         </div>
                       </div>
@@ -889,8 +953,8 @@ export function HomePage({ user }: { user: AuthUser }) {
                         variant="secondary"
                         size="sm"
                         disabled={!data.isEditable}
-                        onClick={() => void handleLogWeekly(habit.key, habit.label)}
-                        aria-label={`Log ${habit.label}`}
+                        onClick={() => void handleLogWeekly(habit.key, weeklyLabel)}
+                        aria-label={`Log ${weeklyLabel}`}
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />1
                       </Button>
@@ -899,7 +963,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                       <ProgressBar
                         value={habit.count}
                         max={habit.targetCount}
-                        label={`${habit.label} weekly progress`}
+                        label={`${weeklyLabel} weekly progress`}
                       />
                     </div>
                   </Card>
@@ -911,13 +975,17 @@ export function HomePage({ user }: { user: AuthUser }) {
           {/* Last 7 days grid */}
           <Card>
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-display text-base font-semibold">Last 7 days</h2>
-              <span className="text-xs text-[var(--text-muted)]">Daily habits</span>
+              <h2 className="font-display text-base font-semibold">
+                {tr("Last 7 days", "ಕಳೆದ 7 ದಿನಗಳು", "पिछले 7 दिन")}
+              </h2>
+              <span className="text-xs text-[var(--text-muted)]">
+                {tr("Daily habits", "ದೈನಂದಿನ ಅಭ್ಯಾಸಗಳು", "दैनिक आदतें")}
+              </span>
             </div>
 
             <div className="mt-4 space-y-2.5 overflow-x-auto">
               <div className="grid grid-cols-[1fr_repeat(7,28px)] items-center gap-1.5 text-center text-[11px] font-medium text-[var(--text-muted)]">
-                <span className="text-left">Habit</span>
+                <span className="text-left">{tr("Habit", "ಅಭ್ಯಾಸ", "आदत")}</span>
                 {data.sevenDayGrid.dates.map((d) => (
                   <span key={d} title={d}>
                     {shortWeekday(d)}
@@ -931,12 +999,12 @@ export function HomePage({ user }: { user: AuthUser }) {
                   className="grid grid-cols-[1fr_repeat(7,28px)] items-center gap-1.5"
                 >
                   <span className="truncate text-xs font-medium text-[var(--text-primary)]">
-                    {row.label}
+                    {localizeHabit(row.key, row.label)}
                   </span>
                   {row.days.map((cell) => (
                     <span
                       key={cell.date}
-                      title={`${row.label} on ${cell.date}: ${cell.quantity}/${cell.requiredQuantity}`}
+                      title={`${localizeHabit(row.key, row.label)} on ${cell.date}: ${cell.quantity}/${cell.requiredQuantity}`}
                       className={`mx-auto h-5 w-5 rounded-md border transition-colors ${
                         cell.done
                           ? "border-[var(--accent)] bg-[var(--accent)]"
@@ -958,8 +1026,12 @@ export function HomePage({ user }: { user: AuthUser }) {
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-baseline gap-2">
-                <h2 className="font-display text-base font-semibold">Nutrition</h2>
-                <span className="font-metric text-xs text-[var(--text-muted)]">approx.</span>
+                <h2 className="font-display text-base font-semibold">
+                  {tr("Nutrition", "ಪೋಷಕಾಂಶ", "पोषण")}
+                </h2>
+                <span className="font-metric text-xs text-[var(--text-muted)]">
+                  {tr("approx.", "ಅಂದಾಜು", "लगभग")}
+                </span>
               </div>
               {data.isEditable && (
                 <Button
@@ -970,7 +1042,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                   }}
                 >
                   <UtensilsCrossed className="h-3.5 w-3.5" aria-hidden="true" />
-                  Log a meal
+                  {tr("Log a meal", "ಆಹಾರ ಸೇರಿಸಿ", "भोजन लॉग करें")}
                 </Button>
               )}
             </div>
@@ -989,7 +1061,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                   <>
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
-                        <span className="font-medium">Protein</span>
+                        <span className="font-medium">{tr("Protein", "ಪ್ರೋಟೀನ್", "प्रोटीन")}</span>
                         <span className="font-metric text-[var(--text-secondary)]">
                           {protein} / {proteinMax} g
                         </span>
@@ -999,7 +1071,7 @@ export function HomePage({ user }: { user: AuthUser }) {
 
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
-                        <span className="font-medium">Fibre</span>
+                        <span className="font-medium">{tr("Fibre", "ನಾರು (Fibre)", "फाइबर")}</span>
                         <span className="font-metric text-[var(--text-secondary)]">
                           {fibre} / {fibreMax} g
                         </span>
@@ -1009,7 +1081,7 @@ export function HomePage({ user }: { user: AuthUser }) {
 
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
-                        <span className="font-medium">Energy</span>
+                        <span className="font-medium">{tr("Energy", "ಕ್ಯಾಲೋರಿ (Energy)", "ऊर्जा (कैलोरी)")}</span>
                         <span className="font-metric text-[var(--text-secondary)]">
                           {Math.round(kcal)} / {Math.round(kcalMax)} kcal
                         </span>
@@ -1044,11 +1116,13 @@ export function HomePage({ user }: { user: AuthUser }) {
                   <Droplets className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="font-display text-base font-semibold">Water</h2>
+                  <h2 className="font-display text-base font-semibold">
+                    {tr("Water", "ನೀರು", "पानी")}
+                  </h2>
                   <p className="font-metric text-xs text-[var(--text-secondary)]">
                     {waterTarget
                       ? `${data.hydration.totalMl} / ${waterTarget} ml`
-                      : `${data.hydration.totalMl} ml logged`}
+                      : tr(`${data.hydration.totalMl} ml logged`, `${data.hydration.totalMl} ml ದಾಖಲಾಗಿದೆ`, `${data.hydration.totalMl} ml लॉग किया`)}
                   </p>
                 </div>
               </div>
@@ -1062,7 +1136,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                     aria-label="Undo last water entry"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Undo
+                    {tr("Undo", "ರದ್ದು", "वापस")}
                   </Button>
                 )}
                 <Button
@@ -1082,7 +1156,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                   aria-label="Customize water bottle presets"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  Bottles
+                  {tr("Bottles", "ಬಾಟಲಿಗಳು", "बोतलें")}
                 </Button>
               </div>
             </div>
@@ -1176,12 +1250,14 @@ export function HomePage({ user }: { user: AuthUser }) {
           {pantryAlerts.length > 0 && (
             <Card>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold">Pantry alerts</h2>
+                <h2 className="font-display text-base font-semibold">
+                  {tr("Pantry alerts", "ದಾಸ್ತಾನು ಎಚ್ಚರಿಕೆಗಳು", "पैंट्री अलर्ट")}
+                </h2>
                 <Link
                   to="/pantry"
                   className="text-xs font-medium text-[var(--accent-ink)] hover:underline"
                 >
-                  Open pantry
+                  {tr("Open pantry", "ದಾಸ್ತಾನು ತೆರೆಯಿರಿ", "पैंट्री खोलें")}
                 </Link>
               </div>
               <ul className="mt-2.5 divide-y divide-[var(--border-subtle)] text-xs">
@@ -1192,10 +1268,10 @@ export function HomePage({ user }: { user: AuthUser }) {
                     </span>
                     <span className="shrink-0 font-medium text-[var(--amber-ink)]">
                       {item.alerts.expired
-                        ? "Expired"
+                        ? tr("Expired", "ಅವಧಿ ಮುಗಿದಿದೆ", "एक्सपायर हो गया")
                         : item.alerts.expiringSoon
-                          ? "Expiring soon"
-                          : "Low stock"}
+                          ? tr("Expiring soon", "ಶೀಘ್ರದಲ್ಲಿ ಮುಗಿಯುತ್ತದೆ", "जल्द एक्सपायर")
+                          : tr("Low stock", "ಕಡಿಮೆ ದಾಸ್ತಾನು", "कम स्टॉक")}
                     </span>
                   </li>
                 ))}
@@ -1206,12 +1282,16 @@ export function HomePage({ user }: { user: AuthUser }) {
           {/* Compact Health Summary */}
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-base font-semibold">Health</h2>
+              <h2 className="font-display text-base font-semibold">
+                {tr("Health", "ಆರೋಗ್ಯ", "स्वास्थ्य")}
+              </h2>
               <Link
                 to="/health?tab=checkin"
                 className="text-xs font-medium text-[var(--accent-ink)] hover:underline"
               >
-                {healthSummary?.checkinToday ? "Edit check-in" : "Daily check-in"}
+                {healthSummary?.checkinToday
+                  ? tr("Edit check-in", "ಚೆಕ್-ಇನ್ ಬದಲಿಸಿ", "चेक-इन बदलें")
+                  : tr("Daily check-in", "ದೈನಂದಿನ ಚೆಕ್-ಇನ್", "दैनिक चेक-इन")}
               </Link>
             </div>
 
@@ -1223,20 +1303,24 @@ export function HomePage({ user }: { user: AuthUser }) {
               <div className="mt-3 grid grid-cols-2 gap-2.5">
                 {healthSummary.latestWeightKg !== null && (
                   <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/75 p-2.5">
-                    <div className="text-[11px] text-[var(--text-secondary)]">Weight</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {tr("Weight", "ತೂಕ", "वजन")}
+                    </div>
                     <div className="font-metric text-sm font-semibold">
                       {healthSummary.latestWeightKg} kg
                     </div>
                     {healthSummary.weeklyAvgWeightKg !== null && (
                       <div className="font-metric text-[11px] text-[var(--text-muted)]">
-                        Wk avg {healthSummary.weeklyAvgWeightKg} kg
+                        {tr("Wk avg", "ವಾರದ ಸರಾಸರಿ", "साप्ताहिक औसत")} {healthSummary.weeklyAvgWeightKg} kg
                       </div>
                     )}
                   </div>
                 )}
                 {healthSummary.lastSleepMinutes !== null && (
                   <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/75 p-2.5">
-                    <div className="text-[11px] text-[var(--text-secondary)]">Sleep</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {tr("Sleep", "ನಿದ್ರೆ", "नींद")}
+                    </div>
                     <div className="font-metric text-sm font-semibold">
                       {Math.floor(healthSummary.lastSleepMinutes / 60)}h{" "}
                       {healthSummary.lastSleepMinutes % 60}m
@@ -1245,24 +1329,32 @@ export function HomePage({ user }: { user: AuthUser }) {
                 )}
                 {healthSummary.outdoorMinutesToday !== null && (
                   <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/75 p-2.5">
-                    <div className="text-[11px] text-[var(--text-secondary)]">Outdoor</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {tr("Outdoor", "ಹೊರಾಂಗಣ", "बाहरी समय")}
+                    </div>
                     <div className="font-metric text-sm font-semibold">
-                      {healthSummary.outdoorMinutesToday} min
+                      {healthSummary.outdoorMinutesToday} {tr("min", "ನಿಮಿಷ", "मिनट")}
                     </div>
                   </div>
                 )}
                 {healthSummary.checkinToday && (
                   <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)]/75 p-2.5">
-                    <div className="text-[11px] text-[var(--text-secondary)]">Check-in</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {tr("Check-in", "ಚೆಕ್-ಇನ್", "चेक-इन")}
+                    </div>
                     <div className="font-metric text-sm font-semibold">
-                      Energy {healthSummary.checkinToday.energy}/5
+                      {tr("Energy", "ಶಕ್ತಿ", "ऊर्जा")} {healthSummary.checkinToday.energy}/5
                     </div>
                   </div>
                 )}
               </div>
             ) : (
               <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                Log weight, sleep, outdoor time, or a check-in on the Health tab.
+                {tr(
+                  "Log weight, sleep, outdoor time, or a check-in on the Health tab.",
+                  "ಆರೋಗ್ಯ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೂಕ, ನಿದ್ರೆ, ಬಿಸಿಲು ಅಥವಾ ಚೆಕ್-ಇನ್ ದಾಖಲಿಸಿ.",
+                  "स्वास्थ्य टैब में वजन, नींद, बाहरी समय या चेक-इन लॉग करें।"
+                )}
               </p>
             )}
           </Card>
@@ -1271,19 +1363,24 @@ export function HomePage({ user }: { user: AuthUser }) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
             <Card>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold">Supplements</h2>
+                <h2 className="font-display text-base font-semibold">
+                  {tr("Supplements", "ಪೂರಕಗಳು", "सप्लीमेंट्स")}
+                </h2>
                 <Link
                   to="/supplements"
                   className="text-xs font-medium text-[var(--accent-ink)] hover:underline"
                 >
-                  Manage
+                  {tr("Manage", "ನಿರ್ವಹಿಸಿ", "प्रबंधित करें")}
                 </Link>
               </div>
               {suppsDash && suppsDash.todayDoses.length > 0 ? (
                 <div className="mt-2.5 space-y-2">
                   <div className="font-metric text-xs text-[var(--text-secondary)]">
-                    {suppsDash.todayDoses.filter((d) => d.status === "TAKEN").length} of{" "}
-                    {suppsDash.todayDoses.length} scheduled doses taken
+                    {tr(
+                      `${suppsDash.todayDoses.filter((d) => d.status === "TAKEN").length} of ${suppsDash.todayDoses.length} scheduled doses taken`,
+                      `${suppsDash.todayDoses.length} ರಲ್ಲಿ ${suppsDash.todayDoses.filter((d) => d.status === "TAKEN").length} ಡೋಸ್ ತೆಗೆದುಕೊಳ್ಳಲಾಗಿದೆ`,
+                      `${suppsDash.todayDoses.length} में से ${suppsDash.todayDoses.filter((d) => d.status === "TAKEN").length} खुराक ली गई`
+                    )}
                   </div>
                   {suppsDash.todayDoses
                     .filter((d) => d.status === "PENDING")
@@ -1319,7 +1416,7 @@ export function HomePage({ user }: { user: AuthUser }) {
                                 )
                             }
                           >
-                            Take
+                            {tr("Take", "ತೆಗೆದುಕೊಳ್ಳಿ", "लिया")}
                           </Button>
                         )}
                       </div>
@@ -1327,35 +1424,37 @@ export function HomePage({ user }: { user: AuthUser }) {
                 </div>
               ) : (
                 <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                  No scheduled doses today.
+                  {tr("No scheduled doses today.", "ಇಂದು ನಿಗದಿತ ಡೋಸ್ ಇಲ್ಲ.", "आज कोई निर्धारित खुराक नहीं है।")}
                 </p>
               )}
             </Card>
 
             <Card>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold">Fitness</h2>
+                <h2 className="font-display text-base font-semibold">
+                  {tr("Fitness", "ವ್ಯಾಯಾಮ", "फिटनेस")}
+                </h2>
                 {data.isEditable && (
                   <Button size="sm" variant="secondary" onClick={() => setWorkoutSheetOpen(true)}>
                     <Dumbbell className="h-3.5 w-3.5" aria-hidden="true" />
-                    Log workout
+                    {tr("Log workout", "ವ್ಯಾಯಾಮ ದಾಖಲಿಸಿ", "वर्कआउट लॉग करें")}
                   </Button>
                 )}
               </div>
               {workoutsDash ? (
                 <div className="mt-2.5 space-y-1.5 text-xs text-[var(--text-secondary)]">
                   <div>
-                    Today:{" "}
+                    {tr("Today:", "ಇಂದು:", "आज:")}{" "}
                     <span className="font-medium text-[var(--text-primary)]">
                       {workoutsDash.todayWorkouts.length > 0
                         ? workoutsDash.todayWorkouts
                             .map((w) => WORKOUT_CATEGORY_LABELS[w.category])
                             .join(", ")
-                        : "No workout logged"}
+                        : tr("No workout logged", "ಯಾವುದೇ ವ್ಯಾಯಾಮ ದಾಖಲಾಗಿಲ್ಲ", "कोई वर्कआउट लॉग नहीं")}
                     </span>
                   </div>
                   <div>
-                    Weekly strength:{" "}
+                    {tr("Weekly strength:", "ವಾರದ ಶಕ್ತಿ ವ್ಯಾಯಾಮ:", "साप्ताहिक स्ट्रेंथ:")}{" "}
                     <span className="font-metric font-semibold text-[var(--accent-ink)]">
                       {workoutsDash.weeklySummary.strengthSessions} /{" "}
                       {workoutsDash.weeklySummary.strengthTarget}
@@ -1365,12 +1464,16 @@ export function HomePage({ user }: { user: AuthUser }) {
                     to="/workouts"
                     className="inline-block pt-1 font-medium text-[var(--accent-ink)] hover:underline"
                   >
-                    View workouts
+                    {tr("View workouts", "ವ್ಯಾಯಾಮಗಳನ್ನು ನೋಡಿ", "वर्कआउट देखें")}
                   </Link>
                 </div>
               ) : (
                 <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                  Log a workout to track weekly strength progress.
+                  {tr(
+                    "Log a workout to track weekly strength progress.",
+                    "ವಾರದ ಶಕ್ತಿ ಪ್ರಗತಿಯನ್ನು ನೋಡಲು ವ್ಯಾಯಾಮ ದಾಖಲಿಸಿ.",
+                    "साप्ताहिक स्ट्रेंथ प्रगति ट्रैक करने के लिए वर्कआउट लॉग करें।"
+                  )}
                 </p>
               )}
             </Card>

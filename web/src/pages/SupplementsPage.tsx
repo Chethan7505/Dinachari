@@ -31,9 +31,11 @@ import {
   type SupplementRecord,
   type SupplementsDashboardResponse,
 } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import { enqueueOfflineAction, flushOfflineQueue, getOfflineQueueAsync } from "../lib/offlineQueue";
 
 export function SupplementsPage() {
+  const { t, tr } = useI18n();
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [dash, setDash] = useState<SupplementsDashboardResponse | null>(null);
   const [supplements, setSupplements] = useState<SupplementRecord[]>([]);
@@ -239,9 +241,13 @@ export function SupplementsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Supplements</h1>
+          <h1 className="text-2xl font-semibold">{t("nav.supplements")}</h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Track your own supplements, schedules, and intake history.
+            {tr(
+              "Track your own supplements, schedules, and intake history.",
+              "ನಿಮ್ಮ ಸಪ್ಲಿಮೆಂಟ್‌ಗಳು, ವೇಳಾಪಟ್ಟಿ ಮತ್ತು ಸೇವನೆಯ ಇತಿಹಾಸವನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.",
+              "अपने सप्लीमेंट्स, शेड्यूल और सेवन इतिहास को ट्रैक करें।"
+            )}
           </p>
         </div>
 
@@ -259,7 +265,7 @@ export function SupplementsPage() {
             }}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Add supplement
+            {tr("Add supplement", "ಸಪ್ಲಿಮೆಂಟ್ ಸೇರಿಸಿ", "सप्लीमेंट जोड़ें")}
           </Button>
         </div>
       </div>
@@ -304,7 +310,7 @@ export function SupplementsPage() {
         <Card className="border-[var(--amber)]/40 bg-[var(--amber-soft)]/55">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--amber-ink)]">
             <Package className="h-4 w-4" aria-hidden="true" />
-            Refill heads-up
+            {tr("Refill heads-up", "ರೀಫಿಲ್ ಸೂಚನೆ", "रीफिल रिमाइंडर")}
           </div>
           <ul className="mt-2 divide-y divide-[var(--border-subtle)] text-xs">
             {dash.lowStockSupplements.map((item) => (
@@ -315,7 +321,8 @@ export function SupplementsPage() {
                 <div>
                   <span className="font-semibold text-[var(--text-primary)]">{item.name}</span>
                   <span className="ml-2 font-metric text-[var(--text-secondary)]">
-                    {item.servingsRemaining ?? 0} servings left
+                    {item.servingsRemaining ?? 0}{" "}
+                    {tr("servings left", "ಸರ್ವಿಂಗ್‌ಗಳು ಬಾಕಿ", "सर्विंग बाकी")}
                     {item.estimatedDaysLeft !== null ? ` (~${item.estimatedDaysLeft}d)` : ""}
                   </span>
                 </div>
@@ -328,7 +335,7 @@ export function SupplementsPage() {
                   }
                 >
                   <ShoppingBasket className="h-3.5 w-3.5" aria-hidden="true" />
-                  Add to grocery
+                  {tr("Add to grocery", "ದಿನಸಿಗೆ ಸೇರಿಸಿ", "किराना सूची में जोड़ें")}
                 </Button>
               </li>
             ))}
@@ -339,22 +346,29 @@ export function SupplementsPage() {
       {/* Consistency summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Card padding="sm">
-          <div className="text-xs text-[var(--text-secondary)]">Active</div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            {tr("Active", "ಸಕ್ರಿಯ", "सक्रिय")}
+          </div>
           <div className="mt-1 text-lg font-semibold">{dash.activeCount}</div>
         </Card>
         <Card padding="sm">
-          <div className="text-xs text-[var(--text-secondary)]">Weekly consistency</div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            {tr("Weekly consistency", "ವಾರದ ನಿರಂತರತೆ", "साप्ताहिक नियमितता")}
+          </div>
           <div className="mt-1 text-lg font-semibold">
             {dash.weeklyConsistency.completionPct !== null
               ? `${dash.weeklyConsistency.completionPct}%`
               : "—"}
           </div>
           <div className="text-[11px] text-[var(--text-muted)]">
-            {dash.weeklyConsistency.takenDoses}/{dash.weeklyConsistency.expectedDoses} doses
+            {dash.weeklyConsistency.takenDoses}/{dash.weeklyConsistency.expectedDoses}{" "}
+            {tr("doses", "ಡೋಸ್‌ಗಳು", "खुराक")}
           </div>
         </Card>
         <Card padding="sm">
-          <div className="text-xs text-[var(--text-secondary)]">Monthly consistency</div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            {tr("Monthly consistency", "ತಿಂಗಳ ನಿರಂತರತೆ", "मासिक नियमितता")}
+          </div>
           <div className="mt-1 text-lg font-semibold">
             {dash.monthlyConsistency.completionPct !== null
               ? `${dash.monthlyConsistency.completionPct}%`
@@ -362,17 +376,25 @@ export function SupplementsPage() {
           </div>
         </Card>
         <Card padding="sm">
-          <div className="text-xs text-[var(--text-secondary)]">Skipped (week)</div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            {tr("Skipped (week)", "ಬಿಟ್ಟಿದ್ದು (ವಾರ)", "छोड़ी गई (सप्ताह)")}
+          </div>
           <div className="mt-1 text-lg font-semibold">{dash.weeklyConsistency.skippedDoses}</div>
         </Card>
       </div>
 
       {/* Today's scheduled doses */}
       <Card>
-        <h2 className="text-base font-semibold">Scheduled doses</h2>
+        <h2 className="text-base font-semibold">
+          {tr("Scheduled doses", "ನಿಗದಿತ ಡೋಸ್‌ಗಳು", "निर्धारित खुराक")}
+        </h2>
         {dash.todayDoses.length === 0 ? (
           <p className="mt-2 text-xs text-[var(--text-secondary)]">
-            No scheduled doses for this date. Add a supplement with a schedule or log an ad-hoc dose below.
+            {tr(
+              "No scheduled doses for this date. Add a supplement with a schedule or log an ad-hoc dose below.",
+              "ಈ ದಿನಾಂಕಕ್ಕೆ ಯಾವುದೇ ನಿಗದಿತ ಡೋಸ್‌ಗಳಿಲ್ಲ. ವೇಳಾಪಟ್ಟಿಯೊಂದಿಗೆ ಸಪ್ಲಿಮೆಂಟ್ ಸೇರಿಸಿ ಅಥವಾ ಕೆಳಗೆ ತಕ್ಷಣದ ಡೋಸ್ ದಾಖಲಿಸಿ.",
+              "इस तारीख के लिए कोई निर्धारित खुराक नहीं है। शेड्यूल के साथ सप्लीमेंट जोड़ें या नीचे तुरंत खुराक लॉग करें।"
+            )}
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-[var(--border-subtle)]">
@@ -394,10 +416,10 @@ export function SupplementsPage() {
                       }
                     >
                       {dose.status === "TAKEN"
-                        ? "Taken"
+                        ? tr("Taken", "ತೆಗೆದುಕೊಳ್ಳಲಾಗಿದೆ", "ली गई")
                         : dose.status === "SKIPPED"
-                          ? "Skipped"
-                          : "Pending"}
+                          ? tr("Skipped", "ಬಿಡಲಾಗಿದೆ", "छोड़ी गई")
+                          : tr("Pending", "ಬಾಕಿ ಇದೆ", "बाकी")}
                     </Badge>
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
@@ -414,7 +436,7 @@ export function SupplementsPage() {
                       aria-label={`Mark ${dose.supplementName} as taken`}
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      Take
+                      {tr("Take", "ತೆಗೆದುಕೊಳ್ಳಿ", "लें")}
                     </Button>
                     <Button
                       size="sm"
@@ -423,7 +445,7 @@ export function SupplementsPage() {
                       aria-label={`Skip ${dose.supplementName}`}
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      Skip
+                      {tr("Skip", "ಬಿಡಿ", "छोड़ें")}
                     </Button>
                   </div>
                 )}
@@ -437,16 +459,28 @@ export function SupplementsPage() {
       {(dash.ingredientSummary.totals.length > 0 || dash.ingredientSummary.overlaps.length > 0) && (
         <Card>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">Supplement ingredients (this week)</h2>
-            <Badge tone="neutral">Separate from food</Badge>
+            <h2 className="text-base font-semibold">
+              {tr(
+                "Supplement ingredients (this week)",
+                "ಸಪ್ಲಿಮೆಂಟ್ ಘಟಕಗಳು (ಈ ವಾರ)",
+                "सप्लीमेंट तत्व (इस सप्ताह)"
+              )}
+            </h2>
+            <Badge tone="neutral">
+              {tr("Separate from food", "ಆಹಾರದಿಂದ ಪ್ರತ್ಯೇಕ", "भोजन से अलग")}
+            </Badge>
           </div>
           {dash.ingredientSummary.overlaps.length > 0 && (
             <div className="mt-2.5 rounded-[var(--radius-control)] border border-[var(--amber)]/40 bg-[var(--amber-soft)] px-3 py-2 text-xs text-[var(--amber-ink)]">
-              Overlapping ingredients across active supplements:{" "}
+              {tr(
+                "Overlapping ingredients across active supplements: ",
+                "ಸಕ್ರಿಯ ಸಪ್ಲಿಮೆಂಟ್‌ಗಳಲ್ಲಿ ಪುನರಾವರ್ತಿತ ಘಟಕಗಳು: ",
+                "सक्रिय सप्लीमेंट्स में समान तत्व: "
+              )}
               {dash.ingredientSummary.overlaps
                 .map((o) => `${o.ingredientName} (${o.supplementNames.join(", ")})`)
                 .join("; ")}
-              . Please review your product labels.
+              .
             </div>
           )}
           {dash.ingredientSummary.totals.length > 0 && (
@@ -469,11 +503,17 @@ export function SupplementsPage() {
 
       {/* Supplements library */}
       <section className="space-y-3">
-        <h2 className="text-base font-semibold">Your supplements</h2>
+        <h2 className="text-base font-semibold">
+          {tr("Your supplements", "ನಿಮ್ಮ ಸಪ್ಲಿಮೆಂಟ್‌ಗಳು", "आपके सप्लीमेंट्स")}
+        </h2>
         {supplements.length === 0 ? (
           <EmptyState
-            title="No supplements added yet"
-            description="Add a supplement to record its composition, schedule, and daily intake."
+            title={tr("No supplements added yet", "ಇನ್ನೂ ಸಪ್ಲಿಮೆಂಟ್‌ಗಳನ್ನು ಸೇರಿಸಿಲ್ಲ", "अभी तक कोई सप्लीमेंट नहीं जोड़ा गया")}
+            description={tr(
+              "Add a supplement to record its composition, schedule, and daily intake.",
+              "ಸಪ್ಲಿಮೆಂಟ್‌ನ ಘಟಕಗಳು, ವೇಳಾಪಟ್ಟಿ ಮತ್ತು ದೈನಂದಿನ ಸೇವನೆಯನ್ನು ದಾಖಲಿಸಲು ಅದನ್ನು ಸೇರಿಸಿ.",
+              "इसकी सामग्री, शेड्यूल और दैनिक सेवन रिकॉर्ड करने के लिए एक सप्लीमेंट जोड़ें।"
+            )}
             action={
               <Button
                 onClick={() => {
@@ -482,7 +522,7 @@ export function SupplementsPage() {
                 }}
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                Add your first supplement
+                {tr("Add your first supplement", "ಮೊದಲ ಸಪ್ಲಿಮೆಂಟ್ ಸೇರಿಸಿ", "पहला सप्लीमेंट जोड़ें")}
               </Button>
             }
           />
@@ -495,7 +535,9 @@ export function SupplementsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-base font-semibold">{supp.name}</span>
                       <Badge tone={supp.isActive ? "accent" : "neutral"}>
-                        {supp.isActive ? "Active" : "Inactive"}
+                        {supp.isActive
+                          ? tr("Active", "ಸಕ್ರಿಯ", "सक्रिय")
+                          : tr("Inactive", "ನಿಷ್ಕ್ರಿಯ", "निष्क्रिय")}
                       </Badge>
                     </div>
                     <p className="text-xs text-[var(--text-secondary)]">
@@ -508,7 +550,7 @@ export function SupplementsPage() {
                     {supp.isActive && dash.isEditable && (
                       <Button size="sm" variant="secondary" onClick={() => void handleAdHocTake(supp)}>
                         <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        Log dose
+                        {tr("Log dose", "ಡೋಸ್ ದಾಖಲಿಸಿ", "खुराक लॉग करें")}
                       </Button>
                     )}
                     <button
@@ -556,15 +598,17 @@ export function SupplementsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Package className="h-3.5 w-3.5 text-[var(--text-secondary)]" aria-hidden="true" />
                       <span className="font-metric font-medium text-[var(--text-primary)]">
-                        {supp.refillStatus.servingsRemaining} servings left
+                        {supp.refillStatus.servingsRemaining}{" "}
+                        {tr("servings left", "ಸರ್ವಿಂಗ್‌ಗಳು ಬಾಕಿ", "सर्विंग बाकी")}
                       </span>
                       {supp.refillStatus.estimatedDaysLeft !== null && (
                         <span className="font-metric text-[var(--text-secondary)]">
-                          · ~{supp.refillStatus.estimatedDaysLeft} days
+                          · ~{supp.refillStatus.estimatedDaysLeft}{" "}
+                          {tr("days", "ದಿನಗಳು", "दिन")}
                         </span>
                       )}
                       {supp.refillStatus.isLowStock && (
-                        <Badge tone="amber">Low stock</Badge>
+                        <Badge tone="amber">{tr("Low stock", "ಕಡಿಮೆ ದಾಸ್ತಾನು", "कम स्टॉक")}</Badge>
                       )}
                     </div>
                     <Button
@@ -576,7 +620,7 @@ export function SupplementsPage() {
                       }
                     >
                       <ShoppingBasket className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add to grocery
+                      {tr("Add to grocery", "ದಿನಸಿಗೆ ಸೇರಿಸಿ", "किराना सूची में जोड़ें")}
                     </Button>
                   </div>
                 )}
@@ -596,7 +640,7 @@ export function SupplementsPage() {
                 <div className="mt-3 space-y-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[var(--text-secondary)]">
-                      Dose schedules ({supp.schedules.length})
+                      {tr("Dose schedules", "ಡೋಸ್ ವೇಳಾಪಟ್ಟಿ", "खुराक शेड्यूल")} ({supp.schedules.length})
                     </span>
                     <button
                       type="button"
@@ -616,7 +660,9 @@ export function SupplementsPage() {
                       className="inline-flex items-center gap-1 font-medium text-[var(--accent-ink)] hover:underline"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      {addingSchedForId === supp.id ? "Close" : "Add dose time"}
+                      {addingSchedForId === supp.id
+                        ? t("common.close")
+                        : tr("Add dose time", "ಡೋಸ್ ಸಮಯ ಸೇರಿಸಿ", "खुराक का समय जोड़ें")}
                     </button>
                   </div>
 
@@ -741,7 +787,9 @@ export function SupplementsPage() {
       {/* Recent intake history */}
       {dash.recentIntakes.length > 0 && (
         <Card>
-          <h2 className="mb-2 text-base font-semibold">Recent intake history</h2>
+          <h2 className="mb-2 text-base font-semibold">
+            {tr("Recent intake history", "ಇತ್ತೀಚಿನ ಸೇವನೆಯ ಇತಿಹಾಸ", "हाल का सेवन इतिहास")}
+          </h2>
           <ul className="divide-y divide-[var(--border-subtle)] text-sm">
             {dash.recentIntakes.map((item) => (
               <li key={item.id} className="flex items-center justify-between gap-2 py-2">
@@ -749,7 +797,9 @@ export function SupplementsPage() {
                   <span className="font-medium">{item.supplementName}</span>
                   <span className="ml-2 text-xs text-[var(--text-secondary)]">
                     {item.logDate} · {item.quantity} {item.unit} ·{" "}
-                    {item.status === "TAKEN" ? "Taken" : "Skipped"}
+                    {item.status === "TAKEN"
+                      ? tr("Taken", "ತೆಗೆದುಕೊಳ್ಳಲಾಗಿದೆ", "ली गई")
+                      : tr("Skipped", "ಬಿಡಲಾಗಿದೆ", "छोड़ी गई")}
                   </span>
                 </div>
                 {dash.isEditable && (

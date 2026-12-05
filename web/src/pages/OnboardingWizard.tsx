@@ -197,7 +197,7 @@ export function OnboardingWizard({
   const [specialisedNeedsFlag, setSpecialisedNeedsFlag] = useState(false);
 
   // Step 5: Situation — hide monthly budget unless user explicitly opts into "limited budget"
-  const { t } = useI18n();
+  const { t, tr } = useI18n();
   const [hasLimitedBudget, setHasLimitedBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState("");
   const [livesInHostelOrPg, setLivesInHostelOrPg] = useState<boolean | null>(null);
@@ -564,14 +564,29 @@ export function OnboardingWizard({
     }
   }
 
+  const localizedStepTitles = [
+    tr("About you", "ನಿಮ್ಮ ಬಗ್ಗೆ", "आपके बारे में"),
+    tr("Your body", "ನಿಮ್ಮ ದೇಹ", "आपका शरीर"),
+    tr("Activity & goal", "ಚಟುವಟಿಕೆ ಮತ್ತು ಗುರಿ", "गतिविधि और लक्ष्य"),
+    tr("Food preferences", "ಆಹಾರ ಆದ್ಯತೆಗಳು", "आहार प्राथमिकताएँ"),
+    tr("Your situation", "ನಿಮ್ಮ ಪರಿಸ್ಥಿತಿ", "आपकी स्थिति"),
+    tr("Review estimates", "ಅಂದಾಜು ಪರಿಶೀಲಿಸಿ", "अनुमान समीक्षा"),
+  ];
+
   return (
     <main className="min-h-dvh bg-[var(--bg-canvas)] px-4 py-6 text-[var(--text-primary)]">
       <div className="mx-auto w-full max-w-md">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <BrandMark size="sm" />
-            <span className="font-display text-base font-semibold tracking-tight">Dinachari</span>
-            {guestMode && <Badge tone="neutral">Guest estimator</Badge>}
+            <span className="font-display text-base font-semibold tracking-tight">
+              {t("brand.name")}
+            </span>
+            {guestMode && (
+              <Badge tone="neutral">
+                {tr("Guest estimator", "ಅತಿಥಿ ಕ್ಯಾಲ್ಕುಲೇಟರ್", "अतिथि कैलकुलेटर")}
+              </Badge>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher compact />
@@ -590,9 +605,13 @@ export function OnboardingWizard({
         <div className="mb-5">
           <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
             <span>
-              Step {step} of {TOTAL_STEPS}
+              {tr(
+                `Step ${step} of ${TOTAL_STEPS}`,
+                `ಹಂತ ${step} / ${TOTAL_STEPS}`,
+                `चरण ${step} / ${TOTAL_STEPS}`
+              )}
             </span>
-            <span>{STEP_TITLES[step - 1]}</span>
+            <span>{localizedStepTitles[step - 1] ?? STEP_TITLES[step - 1]}</span>
           </div>
           <div className="mt-2">
             <ProgressBar value={step} max={TOTAL_STEPS} label="Onboarding progress" />
@@ -605,19 +624,29 @@ export function OnboardingWizard({
               {step === 1 && (
                 <>
                   <div>
-                    <h1 className="text-xl font-semibold">About you</h1>
+                    <h1 className="text-xl font-semibold">
+                      {tr("About you", "ನಿಮ್ಮ ಬಗ್ಗೆ", "आपके बारे में")}
+                    </h1>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">
                       {guestMode
-                        ? "Try the calculator without signing in. Nothing is saved until you sign in with Google."
-                        : "Enter your details so we can calculate your starting energy, protein, and hydration estimates."}
+                        ? tr(
+                            "Try the calculator without signing in. Nothing is saved until you sign in with Google.",
+                            "ಸೈನ್ ಇನ್ ಇಲ್ಲದೆ ಕ್ಯಾಲ್ಕುಲೇಟರ್ ಪ್ರಯತ್ನಿಸಿ. ನೀವು Google ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡುವವರೆಗೆ ಏನನ್ನೂ ಉಳಿಸಲಾಗುವುದಿಲ್ಲ.",
+                            "बिना साइन इन के कैलकुलेटर आज़माएँ। Google से साइन इन करने से पहले कुछ भी सहेजा नहीं जाता।"
+                          )
+                        : tr(
+                            "Enter your details so we can calculate your starting energy, protein, and hydration estimates.",
+                            "ನಿಮ್ಮ ಆರಂಭಿಕ ಶಕ್ತಿ, ಪ್ರೋಟೀನ್ ಮತ್ತು ನೀರಿನ ಅಂದಾಜುಗಳನ್ನು ಲೆಕ್ಕಾಚಾರ ಮಾಡಲು ನಿಮ್ಮ ವಿವರಗಳನ್ನು ನಮೂದಿಸಿ.",
+                            "अपने शुरुआती ऊर्जा, प्रोटीन और पानी के अनुमान निकालने के लिए अपना विवरण दर्ज करें।"
+                          )}
                     </p>
                   </div>
 
                   <TextField
                     id="displayName"
-                    label="Your name"
+                    label={tr("Your name", "ನಿಮ್ಮ ಹೆಸರು", "आपका नाम")}
                     optional={guestMode}
-                    placeholder="e.g. Your name"
+                    placeholder={tr("e.g. Your name", "ಉದಾ. ನಿಮ್ಮ ಹೆಸರು", "उदा. आपका नाम")}
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     error={fieldErrors.displayName}
@@ -625,7 +654,7 @@ export function OnboardingWizard({
 
                   <DateField
                     id="dateOfBirth"
-                    label="Date of birth"
+                    label={tr("Date of birth", "ಜನ್ಮ ದಿನಾಂಕ", "जन्म तिथि")}
                     min={minDobIso}
                     max={todayIso}
                     value={dateOfBirth}
@@ -636,32 +665,41 @@ export function OnboardingWizard({
 
                   <TextField
                     id="genderIdentity"
-                    label="Gender identity"
+                    label={tr("Gender identity", "ಲಿಂಗ ಗುರುತು", "लिंग पहचान")}
                     optional
-                    placeholder="e.g. Woman, Man, Non-binary"
+                    placeholder={tr("e.g. Woman, Man, Non-binary", "ಉದಾ. ಮಹಿಳೆ, ಪುರುಷ", "उदा. महिला, पुरुष")}
                     value={genderIdentity}
                     onChange={(e) => setGenderIdentity(e.target.value)}
                   />
 
                   <fieldset>
                     <legend className="text-sm font-medium">
-                      Sex used for energy equations{" "}
-                      <span className="font-normal text-[var(--text-muted)]">(optional)</span>
+                      {tr(
+                        "Sex used for energy equations",
+                        "ಶಕ್ತಿ ಲೆಕ್ಕಾಚಾರಕ್ಕೆ ಬಳಸುವ ಲಿಂಗ",
+                        "ऊर्जा समीकरण के लिए लिंग"
+                      )}{" "}
+                      <span className="font-normal text-[var(--text-muted)]">
+                        ({t("common.optional")})
+                      </span>
                     </legend>
                     <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                      Used only for the Mifflin-St Jeor energy equation; choosing &ldquo;Prefer not
-                      to say&rdquo; gives an estimate range instead.
+                      {tr(
+                        'Used only for the Mifflin-St Jeor energy equation; choosing "Prefer not to say" gives an estimate range instead.',
+                        'Mifflin-St Jeor ಶಕ್ತಿ ಲೆಕ್ಕಾಚಾರಕ್ಕೆ ಮಾತ್ರ ಬಳಸಲಾಗುತ್ತದೆ; "ಹೇಳಲು ಇಚ್ಛಿಸುವುದಿಲ್ಲ" ಆಯ್ಕೆ ಮಾಡಿದರೆ ಅಂದಾಜು ವ್ಯಾಪ್ತಿ ತೋರಿಸಲಾಗುತ್ತದೆ.',
+                        'केवल Mifflin-St Jeor ऊर्जा समीकरण के लिए; "नहीं बताना चाहते" चुनने पर अनुमान सीमा दी जाती है।'
+                      )}
                     </p>
                     <div className="mt-2 grid grid-cols-3 gap-2">
                       {(
                         [
-                          { value: "FEMALE", label: "Female" },
-                          { value: "MALE", label: "Male" },
-                          { value: "", label: "Prefer not to say" },
+                          { value: "FEMALE", label: tr("Female", "ಮಹಿಳೆ", "महिला") },
+                          { value: "MALE", label: tr("Male", "ಪುರುಷ", "पुरुष") },
+                          { value: "", label: tr("Prefer not to say", "ಹೇಳಲು ಇಚ್ಛಿಸಲ್ಲ", "नहीं बताना") },
                         ] as const
                       ).map((opt) => (
                         <Chip
-                          key={opt.label}
+                          key={opt.value || "skip"}
                           selected={sexForEquations === opt.value}
                           onClick={() => setSexForEquations(opt.value)}
                           className="text-xs"
@@ -677,15 +715,21 @@ export function OnboardingWizard({
               {step === 2 && (
                 <>
                   <div>
-                    <h1 className="text-xl font-semibold">Body measurements</h1>
+                    <h1 className="text-xl font-semibold">
+                      {tr("Body measurements", "ದೇಹದ ಅಳತೆಗಳು", "शरीर के माप")}
+                    </h1>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                      Used only to calculate rough starting energy and protein estimates.
+                      {tr(
+                        "Used only to calculate rough starting energy and protein estimates.",
+                        "ಆರಂಭಿಕ ಶಕ್ತಿ ಮತ್ತು ಪ್ರೋಟೀನ್ ಅಂದಾಜುಗಳನ್ನು ಲೆಕ್ಕಾಚಾರ ಮಾಡಲು ಮಾತ್ರ ಬಳಸಲಾಗುತ್ತದೆ.",
+                        "केवल शुरुआती ऊर्जा और प्रोटीन अनुमान निकालने के लिए उपयोग किया जाता है।"
+                      )}
                     </p>
                   </div>
 
                   <div>
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium">Height</span>
+                      <span className="text-sm font-medium">{tr("Height", "ಎತ್ತರ", "ऊँचाई")}</span>
                       <div className="inline-flex rounded-lg border border-[var(--border-strong)] p-0.5 text-xs">
                         <button
                           type="button"
@@ -716,7 +760,7 @@ export function OnboardingWizard({
                       <div className="mt-1.5">
                         <NumberField
                           id="heightCm"
-                          label="Height in centimetres"
+                          label={tr("Height in centimetres", "ಸೆಂಟಿಮೀಟರ್‌ಗಳಲ್ಲಿ ಎತ್ತರ", "सेंटीमीटर में ऊँचाई")}
                           value={heightCmInput}
                           onValueChange={setHeightCmInput}
                           unit="cm"
@@ -729,7 +773,7 @@ export function OnboardingWizard({
                         <div className="grid grid-cols-2 gap-3">
                           <NumberField
                             id="heightFeet"
-                            label="Feet"
+                            label={tr("Feet", "ಅಡಿ", "फीट")}
                             integerOnly
                             value={heightFeet}
                             onValueChange={setHeightFeet}
@@ -738,7 +782,7 @@ export function OnboardingWizard({
                           />
                           <NumberField
                             id="heightInches"
-                            label="Inches"
+                            label={tr("Inches", "ಇಂಚು", "इंच")}
                             integerOnly
                             value={heightInches}
                             onValueChange={setHeightInches}
@@ -757,7 +801,7 @@ export function OnboardingWizard({
 
                   <NumberField
                     id="weightKg"
-                    label="Current weight"
+                    label={tr("Current weight", "ಪ್ರಸ್ತುತ ತೂಕ", "वर्तमान वज़न")}
                     value={weightKgInput}
                     onValueChange={setWeightKgInput}
                     unit="kg"
@@ -768,7 +812,7 @@ export function OnboardingWizard({
                   <div className="grid grid-cols-2 gap-3">
                     <NumberField
                       id="targetWeightKg"
-                      label="Target weight"
+                      label={tr("Target weight", "ಗುರಿ ತೂಕ", "लक्ष्य वज़न")}
                       optional
                       value={targetWeightKgInput}
                       onValueChange={setTargetWeightKgInput}
@@ -778,7 +822,7 @@ export function OnboardingWizard({
                     />
                     <NumberField
                       id="waistCm"
-                      label="Waist"
+                      label={tr("Waist", "ಸೊಂಟ", "कमर")}
                       optional
                       value={waistCmInput}
                       onValueChange={setWaistCmInput}
@@ -793,17 +837,64 @@ export function OnboardingWizard({
               {step === 3 && (
                 <>
                   <div>
-                    <h1 className="text-xl font-semibold">Activity &amp; goal</h1>
+                    <h1 className="text-xl font-semibold">
+                      {tr("Activity & goal", "ಚಟುವಟಿಕೆ ಮತ್ತು ಗುರಿ", "गतिविधि और लक्ष्य")}
+                    </h1>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                      Pick what matches your typical week — your daily energy, protein, and water
-                      estimates adjust automatically.
+                      {tr(
+                        "Pick what matches your typical week — your daily energy, protein, and water estimates adjust automatically.",
+                        "ನಿಮ್ಮ ಸಾಮಾನ್ಯ ವಾರಕ್ಕೆ ಹೊಂದುವ ಆಯ್ಕೆಯನ್ನು ಆರಿಸಿ — ನಿಮ್ಮ ಶಕ್ತಿ, ಪ್ರೋಟೀನ್ ಮತ್ತು ನೀರಿನ ಅಂದಾಜುಗಳು ತಾನಾಗಿಯೇ ಹೊಂದಿಕೊಳ್ಳುತ್ತವೆ.",
+                        "अपने सामान्य सप्ताह के अनुसार चुनें — आपके ऊर्जा, प्रोटीन और पानी के अनुमान अपने आप समायोजित हो जाएँगे।"
+                      )}
                     </p>
                   </div>
 
                   <fieldset className="space-y-2">
-                    <legend className="text-sm font-medium">Daily activity level</legend>
+                    <legend className="text-sm font-medium">
+                      {tr("Daily activity level", "ದೈನಂದಿನ ಚಟುವಟಿಕೆಯ ಮಟ್ಟ", "दैनिक गतिविधि स्तर")}
+                    </legend>
                     {ACTIVITY_OPTIONS.map((opt) => {
                       const selected = activityLevel === opt.value;
+                      const localizedTitle =
+                        opt.value === "SEDENTARY"
+                          ? tr("Sedentary", "ಕಡಿಮೆ ಚಟುವಟಿಕೆ", "कम सक्रिय")
+                          : opt.value === "LIGHT"
+                            ? tr("Lightly active", "ಲಘು ಚಟುವಟಿಕೆ", "हल्का सक्रिय")
+                            : opt.value === "MODERATE"
+                              ? tr("Moderately active", "ಮಧ್ಯಮ ಚಟುವಟಿಕೆ", "मध्यम सक्रिय")
+                              : opt.value === "VERY"
+                                ? tr("Very active", "ಹೆಚ್ಚು ಸಕ್ರಿಯ", "अत्यधिक सक्रिय")
+                                : tr("Extra active", "ಅತಿ ಹೆಚ್ಚು ಸಕ್ರಿಯ", "अति सक्रिय");
+                      const localizedExample =
+                        opt.value === "SEDENTARY"
+                          ? tr(
+                              opt.example,
+                              "ಹೆಚ್ಚಾಗಿ ಕುಳಿತುಕೊಳ್ಳುವ ಕೆಲಸ, ಕಾಲೇಜು ತರಗತಿಗಳು, ಸಣ್ಣ ನಡಿಗೆ ಮಾತ್ರ",
+                              "अधिकतर बैठकर काम या पढ़ाई, केवल हल्की सैर"
+                            )
+                          : opt.value === "LIGHT"
+                            ? tr(
+                                opt.example,
+                                "ಕ್ಯಾಂಪಸ್ ನಡಿಗೆ ಅಥವಾ ವಾರಕ್ಕೆ 1–3 ದಿನ ಲಘು ವ್ಯಾಯಾಮ",
+                                "कैंपस/ऑफ़िस में चलना या सप्ताह में 1–3 दिन हल्का व्यायाम"
+                              )
+                            : opt.value === "MODERATE"
+                              ? tr(
+                                  opt.example,
+                                  "ವೇಗದ ನಡಿಗೆ, ಕ್ರೀಡೆ ಅಥವಾ ವಾರಕ್ಕೆ 3–5 ದಿನ ವ್ಯಾಯಾಮ",
+                                  "तेज़ चलना, खेल या सप्ताह में 3–5 दिन वर्कआउट"
+                                )
+                              : opt.value === "VERY"
+                                ? tr(
+                                    opt.example,
+                                    "ವಾರಕ್ಕೆ 6–7 ದಿನ ಕಠಿಣ ಜಿಮ್ ತರಬೇತಿ ಅಥವಾ ದೈಹಿಕ ಕೆಲಸ",
+                                    "सप्ताह में 6–7 दिन कठिन जिम या शारीरिक प्रशिक्षण"
+                                  )
+                                : tr(
+                                    opt.example,
+                                    "ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ ಕಠಿಣ ತರಬೇತಿ ಅಥವಾ ಅತಿ ಶ್ರಮದ ಕೆಲಸ",
+                                    "दिन में दो बार प्रशिक्षण या बहुत कठिन शारीरिक कार्य"
+                                  );
                       return (
                         <button
                           key={opt.value}
@@ -816,9 +907,9 @@ export function OnboardingWizard({
                               : "border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)]"
                           }`}
                         >
-                          <div className="text-sm font-medium">{opt.title}</div>
+                          <div className="text-sm font-medium">{localizedTitle}</div>
                           <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                            {opt.example}
+                            {localizedExample}
                           </div>
                         </button>
                       );
@@ -826,13 +917,15 @@ export function OnboardingWizard({
                   </fieldset>
 
                   <fieldset>
-                    <legend className="text-sm font-medium">Weight direction</legend>
+                    <legend className="text-sm font-medium">
+                      {tr("Weight direction", "ತೂಕದ ಗುರಿ", "वज़न का लक्ष्य")}
+                    </legend>
                     <div className="mt-2 grid grid-cols-3 gap-2">
                       {(
                         [
-                          { value: "GAIN", label: "Gain" },
-                          { value: "MAINTAIN", label: "Maintain" },
-                          { value: "LOSE", label: "Lose" },
+                          { value: "GAIN", label: tr("Gain", "ಹೆಚ್ಚಿಸಿ", "बढ़ाना") },
+                          { value: "MAINTAIN", label: tr("Maintain", "ಕಾಪಾಡಿ", "बनाए रखना") },
+                          { value: "LOSE", label: tr("Lose", "ಇಳಿಸಿ", "घटाना") },
                         ] as const
                       ).map((opt) => (
                         <Chip
@@ -848,8 +941,10 @@ export function OnboardingWizard({
 
                   <fieldset>
                     <legend className="text-sm font-medium">
-                      What matters most to you?{" "}
-                      <span className="font-normal text-[var(--text-muted)]">(optional)</span>
+                      {tr("What matters most to you?", "ನಿಮಗೆ ಯಾವುದು ಮುಖ್ಯ?", "आपके लिए सबसे ज़रूरी क्या है?")}{" "}
+                      <span className="font-normal text-[var(--text-muted)]">
+                        ({t("common.optional")})
+                      </span>
                     </legend>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {GOAL_TAG_OPTIONS.map((tag) => (
@@ -860,7 +955,19 @@ export function OnboardingWizard({
                           onClick={() => toggleGoal(tag.value)}
                           className="text-xs"
                         >
-                          {tag.label}
+                          {tag.value === "CONSISTENT_ROUTINE"
+                            ? tr("Consistent routine", "ಸ್ಥಿರ ದಿನಚರಿ", "नियमित दिनचर्या")
+                            : tag.value === "BUILD_MUSCLE"
+                              ? tr("Build strength / muscle", "ಶಕ್ತಿ / ಸ್ನಾಯು ಬೆಳವಣಿಗೆ", "ताकत / मांसपेशी बढ़ाना")
+                              : tag.value === "IMPROVE_ENERGY"
+                                ? tr("Steady daily energy", "ಸ್ಥಿರ ದೈನಂದಿನ ಶಕ್ತಿ", "संतुलित दैनिक ऊर्जा")
+                                : tag.value === "BETTER_DIGESTION"
+                                  ? tr("Better digestion", "ಉತ್ತಮ ಜೀರ್ಣಕ್ರಿಯೆ", "बेहतर पाचन")
+                                  : tag.value === "WEIGHT_MANAGEMENT"
+                                    ? tr("Weight management", "ತೂಕ ನಿರ್ವಹಣೆ", "वज़न प्रबंधन")
+                                    : tag.value === "HYDRATION"
+                                      ? tr("Better hydration", "ಉತ್ತಮ ನೀರಿನ ಸೇವನೆ", "बेहतर हाइड्रेशन")
+                                      : tr("General fitness", "ಸಾಮಾನ್ಯ ಫಿಟ್‌ನೆಸ್", "सामान्य फिटनेस")}
                         </Chip>
                       ))}
                     </div>
@@ -871,14 +978,22 @@ export function OnboardingWizard({
               {step === 4 && (
                 <>
                   <div>
-                    <h1 className="text-xl font-semibold">Food &amp; preferences</h1>
+                    <h1 className="text-xl font-semibold">
+                      {tr("Food & preferences", "ಆಹಾರ ಮತ್ತು ಆದ್ಯತೆಗಳು", "आहार और प्राथमिकताएँ")}
+                    </h1>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                      Helps keep meal ideas practical for what you actually eat.
+                      {tr(
+                        "Helps keep meal ideas practical for what you actually eat.",
+                        "ನೀವು ನಿಜವಾಗಿ ತಿನ್ನುವ ಆಹಾರಕ್ಕೆ ತಕ್ಕ ಪ್ರಾಯೋಗಿಕ ಸಲಹೆಗಳನ್ನು ನೀಡಲು ಸಹಾಯ ಮಾಡುತ್ತದೆ.",
+                        "आप जो वास्तव में खाते हैं, उसके अनुसार व्यावहारिक भोजन सुझाव देने में मदद करता है।"
+                      )}
                     </p>
                   </div>
 
                   <fieldset>
-                    <legend className="text-sm font-medium">Diet type</legend>
+                    <legend className="text-sm font-medium">
+                      {tr("Diet type", "ಆಹಾರದ ಪ್ರಕಾರ", "आहार प्रकार")}
+                    </legend>
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       {DIET_OPTIONS.map((opt) => (
                         <Chip
@@ -886,7 +1001,15 @@ export function OnboardingWizard({
                           selected={dietType === opt.value}
                           onClick={() => setDietType(opt.value)}
                         >
-                          {opt.label}
+                          {opt.value === "VEGETARIAN"
+                            ? tr("Vegetarian", "ಸಸ್ಯಾಹಾರಿ", "शाकाहारी")
+                            : opt.value === "EGGETARIAN"
+                              ? tr("Eggetarian", "ಮೊಟ್ಟೆ ಸೇವಿಸುವವರು", "एगेटेरियन")
+                              : opt.value === "NON_VEGETARIAN"
+                                ? tr("Non-vegetarian", "ಮಾಂಸಾಹಾರಿ", "मांसाहारी")
+                                : opt.value === "VEGAN"
+                                  ? tr("Vegan", "ವೀಗನ್", "वीगन")
+                                  : tr("Other", "ಇತರೆ", "अन्य")}
                         </Chip>
                       ))}
                     </div>
@@ -894,9 +1017,9 @@ export function OnboardingWizard({
 
                   <TextField
                     id="allergies"
-                    label="Allergies"
+                    label={tr("Allergies", "ಅಲರ್ಜಿಗಳು", "एलर्जी")}
                     optional
-                    hint="Comma-separated"
+                    hint={tr("Comma-separated", "ಕಾಮಾ ಬಳಸಿ ಬೇರ್ಪಡಿಸಿ", "कॉमा से अलग करें")}
                     placeholder="e.g. peanuts, shellfish"
                     value={allergiesText}
                     onChange={(e) => setAllergiesText(e.target.value)}
@@ -904,9 +1027,9 @@ export function OnboardingWizard({
 
                   <TextField
                     id="foodsAvoided"
-                    label="Foods avoided"
+                    label={tr("Foods avoided", "ತಪ್ಪಿಸುವ ಆಹಾರಗಳು", "जिन खाद्य पदार्थों से बचते हैं")}
                     optional
-                    hint="Comma-separated"
+                    hint={tr("Comma-separated", "ಕಾಮಾ ಬಳಸಿ ಬೇರ್ಪಡಿಸಿ", "कॉमा से अलग करें")}
                     placeholder="e.g. bitter gourd, mushrooms"
                     value={foodsAvoidedText}
                     onChange={(e) => setFoodsAvoidedText(e.target.value)}
@@ -921,9 +1044,17 @@ export function OnboardingWizard({
                         className="mt-0.5 h-5 w-5 rounded border-[var(--border-strong)] accent-[var(--accent)]"
                       />
                       <span className="text-sm text-[var(--text-primary)]">
-                        I have a medical condition, am pregnant, or follow a doctor-advised diet.
+                        {tr(
+                          "I have a medical condition, am pregnant, or follow a doctor-advised diet.",
+                          "ನನಗೆ ವೈದ್ಯಕೀಯ ಸ್ಥಿತಿ ಇದೆ, ಗರ್ಭಿಣಿಯಾಗಿದ್ದೇನೆ ಅಥವಾ ವೈದ್ಯರು ಸೂಚಿಸಿದ ಆಹಾರ ಪದ್ಧತಿ ಅನುಸರಿಸುತ್ತೇನೆ.",
+                          "मुझे कोई चिकित्सा स्थिति है, मैं गर्भवती हूँ या डॉक्टर द्वारा सुझाया गया आहार लेती/लेता हूँ।"
+                        )}
                         <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">
-                          We only store yes/no — never any medical details.
+                          {tr(
+                            "We only store yes/no — never any medical details.",
+                            "ನಾವು ಹೌದು/ಇಲ್ಲ ಮಾತ್ರ ಉಳಿಸುತ್ತೇವೆ — ಯಾವುದೇ ವೈದ್ಯಕೀಯ ವಿವರಗಳಲ್ಲ.",
+                            "हम केवल हाँ/नहीं सहेजते हैं — कोई चिकित्सा विवरण नहीं।"
+                          )}
                         </span>
                       </span>
                     </label>
@@ -934,9 +1065,15 @@ export function OnboardingWizard({
               {step === 5 && (
                 <>
                   <div>
-                    <h1 className="text-xl font-semibold">Your situation</h1>
+                    <h1 className="text-xl font-semibold">
+                      {tr("Your situation", "ನಿಮ್ಮ ಪರಿಸ್ಥಿತಿ", "आपकी स्थिति")}
+                    </h1>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                      Optional context for PG/hostel living and budget-friendly suggestions.
+                      {tr(
+                        "Optional context for PG/hostel living and budget-friendly suggestions.",
+                        "ಪಿಜಿ/ಹಾಸ್ಟೆಲ್ ವಾಸ ಮತ್ತು ಬಜೆಟ್-ಸ್ನೇಹಿ ಸಲಹೆಗಳಿಗಾಗಿ ಐಚ್ಛಿಕ ಮಾಹಿತಿ.",
+                        "पीजी/हॉस्टल जीवन और बजट-अनुकूल सुझावों के लिए वैकल्पिक जानकारी।"
+                      )}
                     </p>
                   </div>
 
@@ -979,17 +1116,29 @@ export function OnboardingWizard({
                   {(
                     [
                       {
-                        label: "Do you live in a PG or hostel?",
+                        label: tr(
+                          "Do you live in a PG or hostel?",
+                          "ನೀವು ಪಿಜಿ ಅಥವಾ ಹಾಸ್ಟೆಲ್‌ನಲ್ಲಿ ವಾಸಿಸುತ್ತಿದ್ದೀರಾ?",
+                          "क्या आप पीजी या हॉस्टल में रहते हैं?"
+                        ),
                         value: livesInHostelOrPg,
                         setValue: setLivesInHostelOrPg,
                       },
                       {
-                        label: "Do you have access to a fridge?",
+                        label: tr(
+                          "Do you have access to a fridge?",
+                          "ನಿಮಗೆ ಫ್ರಿಡ್ಜ್ ಸೌಲಭ್ಯವಿದೆಯೇ?",
+                          "क्या आपके पास फ़्रिज की सुविधा है?"
+                        ),
                         value: hasFridge,
                         setValue: setHasFridge,
                       },
                       {
-                        label: "Do you have a kettle or cooking access?",
+                        label: tr(
+                          "Do you have a kettle or cooking access?",
+                          "ನಿಮಗೆ ಕೆಟಲ್ ಅಥವಾ ಅಡುಗೆ ಸೌಲಭ್ಯವಿದೆಯೇ?",
+                          "क्या आपके पास केटल या खाना पकाने की सुविधा है?"
+                        ),
                         value: hasKettleOrCooking,
                         setValue: setHasKettleOrCooking,
                       },
@@ -1000,13 +1149,13 @@ export function OnboardingWizard({
                       <div className="mt-2 grid grid-cols-3 gap-2">
                         {(
                           [
-                            { val: true, label: "Yes" },
-                            { val: false, label: "No" },
-                            { val: null, label: "Skip" },
+                            { val: true, label: tr("Yes", "ಹೌದು", "हाँ") },
+                            { val: false, label: tr("No", "ಇಲ್ಲ", "नहीं") },
+                            { val: null, label: tr("Skip", "ಬಿಡಿ", "छोड़ें") },
                           ] as const
                         ).map((opt) => (
                           <Chip
-                            key={opt.label}
+                            key={String(opt.val)}
                             selected={item.value === opt.val}
                             onClick={() => item.setValue(opt.val)}
                           >
@@ -1039,7 +1188,7 @@ export function OnboardingWizard({
                       setStep((s) => s - 1);
                     }}
                   >
-                    Back
+                    {tr("Back", "ಹಿಂದೆ", "पीछे")}
                   </Button>
                 ) : (
                   <div />
@@ -1052,17 +1201,17 @@ export function OnboardingWizard({
                       disabled={submitting}
                       onClick={handleSkipOptional}
                     >
-                      Skip
+                      {tr("Skip", "ಬಿಡಿ", "छोड़ें")}
                     </Button>
                   )}
                   <Button type="submit" disabled={submitting}>
                     {submitting
-                      ? "Calculating…"
+                      ? tr("Calculating…", "ಲೆಕ್ಕಾಚಾರ ಮಾಡಲಾಗುತ್ತಿದೆ…", "गणना हो रही है…")
                       : step === 5
                         ? submitError
-                          ? "Retry"
-                          : "Calculate my estimates"
-                        : "Next"}
+                          ? tr("Retry", "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ", "पुनः प्रयास करें")
+                          : tr("Calculate my estimates", "ನನ್ನ ಅಂದಾಜು ಲೆಕ್ಕಾಚಾರ ಮಾಡಿ", "मेरे अनुमान निकालें")
+                        : tr("Next", "ಮುಂದೆ", "आगे")}
                   </Button>
                 </div>
               </div>
@@ -1073,10 +1222,15 @@ export function OnboardingWizard({
             <div className="space-y-5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h1 className="text-xl font-semibold">Your starting estimates</h1>
+                  <h1 className="text-xl font-semibold">
+                    {tr("Your starting estimates", "ನಿಮ್ಮ ಆರಂಭಿಕ ಅಂದಾಜುಗಳು", "आपके शुरुआती अनुमान")}
+                  </h1>
                   <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                    These are tracking goals and rough estimates, not medical advice or a
-                    prescription. You can adjust any target below.
+                    {tr(
+                      "These are tracking goals and rough estimates, not medical advice or a prescription. You can adjust any target below.",
+                      "ಇವು ಟ್ರ್ಯಾಕಿಂಗ್ ಗುರಿಗಳು ಮತ್ತು ಅಂದಾಜುಗಳಷ್ಟೇ, ವೈದ್ಯಕೀಯ ಸಲಹೆಯಲ್ಲ. ಕೆಳಗಿನ ಯಾವುದೇ ಗುರಿಯನ್ನು ನೀವು ಬದಲಾಯಿಸಬಹುದು.",
+                      "ये केवल ट्रैकिंग लक्ष्य और अनुमान हैं, चिकित्सा सलाह नहीं। आप नीचे कोई भी लक्ष्य बदल सकते हैं।"
+                    )}
                   </p>
                 </div>
                 <HelpGuideButton
@@ -1259,7 +1413,11 @@ export function OnboardingWizard({
                     href="/api/auth/google"
                     className="flex min-h-[48px] w-full items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 text-sm font-medium text-white shadow-sm transition hover:bg-[var(--accent-hover)]"
                   >
-                    Sign in with Google to save &amp; start logging
+                    {tr(
+                      "Sign in with Google to save & start logging",
+                      "ಉಳಿಸಲು ಮತ್ತು ಲಾಗಿಂಗ್ ಪ್ರಾರಂಭಿಸಲು Google ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡಿ",
+                      "सहेजने और लॉगिंग शुरू करने के लिए Google से साइन इन करें"
+                    )}
                   </a>
                   <Button
                     variant="secondary"
@@ -1267,7 +1425,7 @@ export function OnboardingWizard({
                     className="w-full"
                     onClick={() => navigate("/app")}
                   >
-                    Continue exploring as guest
+                    {t("auth.continueGuest")}
                   </Button>
                 </div>
               ) : (
@@ -1276,7 +1434,7 @@ export function OnboardingWizard({
                   className="w-full"
                   onClick={() => navigate("/app", { replace: true })}
                 >
-                  Continue to home
+                  {tr("Continue to home", "ಮುಖಪುಟಕ್ಕೆ ಮುಂದುವರಿಯಿರಿ", "होम पर आगे बढ़ें")}
                 </Button>
               )}
             </div>

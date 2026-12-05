@@ -332,6 +332,17 @@ export function parseWearableCsv(
   const activitySummaries: WearableJsonPayload["activitySummaries"] = [];
   const weightEntries: WearableJsonPayload["weightEntries"] = [];
   const sleepSessions: WearableJsonPayload["sleepSessions"] = [];
+  const workoutSessions: WearableJsonPayload["workoutSessions"] = [];
+
+  const isGoogleFitTakeout =
+    headers.includes("step count") ||
+    headers.includes("move minutes count") ||
+    headers.includes("walking duration (ms)");
+
+  const effectiveProvider: WearableProviderType =
+    options.provider ?? (isGoogleFitTakeout ? "HEALTH_CONNECT" : "GENERIC_CSV");
+  const effectiveDeviceName =
+    options.deviceName ?? (isGoogleFitTakeout ? "Google Fit Takeout" : null);
 
   for (let i = 1; i < lines.length; i++) {
     const cols = parseCsvLine(lines[i]!);
@@ -345,50 +356,54 @@ export function parseWearableCsv(
     const dateVal = row["date"] ?? row["logdate"] ?? row["log_date"];
     const extId = row["externalid"] ?? row["external_id"];
 
+    const stepsRaw = row["steps"] ?? row["step count"];
+    const distRaw = row["distancemeters"] ?? row["distance_meters"] ?? row["distance (m)"];
+    const kcalRaw =
+      row["activecalorieskcal"] ?? row["calories"] ?? row["calories (kcal)"];
+    const restHrRaw = row["restingheartratebpm"] ?? row["resting_hr"];
+    const avgHrRaw =
+      row["avgheartratebpm"] ?? row["avg_hr"] ?? row["average heart rate (bpm)"];
+    const spo2Raw = row["spo2pct"] ?? row["spo2"];
+
     if (
       dateVal &&
-      (row["steps"] ||
-        row["distancemeters"] ||
-        row["distance_meters"] ||
-        row["activecalorieskcal"] ||
-        row["calories"] ||
-        row["restingheartratebpm"] ||
-        row["resting_hr"] ||
-        row["avgheartratebpm"] ||
-        row["avg_hr"] ||
-        row["spo2pct"] ||
-        row["spo2"])
+      (stepsRaw || distRaw || kcalRaw || restHrRaw || avgHrRaw || spo2Raw)
     ) {
-      activitySummaries.push({
-        externalId: extId,
-        date: dateVal,
-        steps: row["steps"] ? Number(row["steps"]) : undefined,
-        distanceMeters:
-          row["distancemeters"] ?? row["distance_meters"]
-            ? Number(row["distancemeters"] ?? row["distance_meters"])
-            : undefined,
-        activeCaloriesKcal:
-          row["activecalorieskcal"] ?? row["calories"]
-            ? Number(row["activecalorieskcal"] ?? row["calories"])
-            : undefined,
-        restingHeartRateBpm:
-          row["restingheartratebpm"] ?? row["resting_hr"]
-            ? Number(row["restingheartratebpm"] ?? row["resting_hr"])
-            : undefined,
-        avgHeartRateBpm:
-          row["avgheartratebpm"] ?? row["avg_hr"]
-            ? Number(row["avgheartratebpm"] ?? row["avg_hr"])
-            : undefined,
-        spo2Pct:
-          row["spo2pct"] ?? row["spo2"]
-            ? Number(row["spo2pct"] ?? row["spo2"])
-            : undefined,
-        notes: row["notes"] ?? undefined,
-      });
+      const stepsNum = stepsRaw ? Math.round(Number(stepsRaw)) : undefined;
+      const distNum = distRaw ? Number(distRaw) : undefined;
+      const kcalNum = kcalRaw ? Number(kcalRaw) : undefined;
+      const restHrNum = restHrRaw ? Math.round(Number(restHrRaw)) : undefined;
+      const avgHrNum = avgHrRaw ? Math.round(Number(avgHrRaw)) : undefined;
+      const spo2Num = spo2Raw ? Number(spo2Raw) : undefined;
+
+      if (
+        (stepsNum !== undefined && Number.isFinite(stepsNum)) ||
+        (distNum !== undefined && Number.isFinite(distNum)) ||
+        (kcalNum !== undefined && Number.isFinite(kcalNum)) ||
+        (restHrNum !== undefined && Number.isFinite(restHrNum)) ||
+        (avgHrNum !== undefined && Number.isFinite(avgHrNum)) ||
+        (spo2Num !== undefined && Number.isFinite(spo2Num))
+      ) {
+        activitySummaries.push({
+          externalId: extId,
+          date: dateVal,
+          steps: stepsNum !== undefined && Number.isFinite(stepsNum) ? stepsNum : undefined,
+          distanceMeters: distNum !== undefined && Number.isFinite(distNum) ? distNum : undefined,
+          activeCaloriesKcal:
+            kcalNum !== undefined && Number.isFinite(kcalNum) ? kcalNum : undefined,
+          restingHeartRateBpm:
+            restHrNum !== undefined && Number.isFinite(restHrNum) ? restHrNum : undefined,
+          avgHeartRateBpm:
+            avgHrNum !== undefined && Number.isFinite(avgHrNum) ? avgHrNum : undefined,
+          spo2Pct: spo2Num !== undefined && Number.isFinite(spo2Num) ? spo2Num : undefined,
+          notes: row["notes"] ?? undefined,
+        });
+      }
     }
 
-    const weightStr = row["weightkg"] ?? row["weight_kg"];
-    if (weightStr) {
+    const weightStr =
+      row["weightkg"] ?? row["weight_kg"] ?? row["average weight (kg)"];
+    if (weightStr && Number.isFinite(Number(weightStr))) {
       // Use 12:00:00Z for date-only CSV rows so local calendar date matches dateVal across timezones
       const measuredAt =
         row["measuredat"] ??
@@ -412,16 +427,77 @@ export function parseWearableCsv(
         wakeAt,
       });
     }
+
+    // Google Fit Takeout workout durations (ms) or explicit workout CSV columns
+    if (dateVal) {
+      const googleFitWorkoutCols: Array<{
+        col: string;
+        category: WearableWorkoutCategory;
+        title: string;
+      }> = [
+        { col: "walking duration (ms)", category: "WALKING", title: "Google Fit Walk" },
+        { col: "running duration (ms)", category: "RUNNING", title: "Google Fit Run" },
+        { col: "cycling duration (ms)", category: "CYCLING", title: "Google Fit Cycling" },
+        {
+          col: "strength training duration (ms)",
+          category: "STRENGTH",
+          title: "Google Fit Strength",
+        },
+      ];
+
+      for (const spec of googleFitWorkoutCols) {
+        const msStr = row[spec.col];
+        if (!msStr) continue;
+        const mins = Math.round(Number(msStr) / 60000);
+        if (Number.isFinite(mins) && mins >= 5 && mins <= 1440) {
+          workoutSessions.push({
+            externalId: extId
+              ? `${extId}:wo:${spec.category.toLowerCase()}`
+              : buildDeterministicExternalId(
+                  effectiveProvider,
+                  "workout",
+                  `gfit:${dateVal}:${spec.category}`
+                ),
+            category: spec.category,
+            title: spec.title,
+            startedAt: `${dateVal}T07:00:00.000Z`,
+            durationMinutes: mins,
+          });
+        }
+      }
+
+      const customWoMin = row["workout_minutes"] ?? row["workoutminutes"];
+      if (customWoMin) {
+        const mins = Math.round(Number(customWoMin));
+        const rawCat = (
+          row["workout_category"] ??
+          row["workoutcategory"] ??
+          "OTHER"
+        ).toUpperCase();
+        const category = (WORKOUT_CATEGORIES as readonly string[]).includes(rawCat)
+          ? (rawCat as WearableWorkoutCategory)
+          : "OTHER";
+        if (Number.isFinite(mins) && mins >= 1 && mins <= 1440) {
+          workoutSessions.push({
+            externalId: extId ? `${extId}:wo` : undefined,
+            category,
+            title: row["workout_title"] ?? row["workouttitle"] ?? undefined,
+            startedAt: row["workout_started_at"] ?? `${dateVal}T07:00:00.000Z`,
+            durationMinutes: mins,
+          });
+        }
+      }
+    }
   }
 
   return normalizeWearableJson(
     {
-      provider,
-      deviceName: options.deviceName ?? null,
+      provider: effectiveProvider,
+      deviceName: effectiveDeviceName,
       activitySummaries,
       weightEntries,
       sleepSessions,
-      workoutSessions: [],
+      workoutSessions,
     },
     tz
   );

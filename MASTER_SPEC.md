@@ -8,7 +8,7 @@ A zero-cost, multi-user, mobile-first PWA for personal nutrition, health, fitnes
 Goal: make a healthy routine easier, more consistent and cheaper. It is NOT a calorie-counting app and NOT a medical tool.
 
 ## 2. Non-negotiables
-1. **Rs 0 forever.** No paid services, no credit card, no pay-as-you-go. Before adding any dependency or service, state: why it is needed, the free alternative, its limits, whether it needs billing details, and whether the app works without it. If a free quota runs out, the feature degrades to manual entry.
+1. **Open-source and no paid services.** No paid services, no credit card, no pay-as-you-go. Before adding any dependency or service, state: why it is needed, the free alternative, its limits, whether it needs billing details, and whether the app works without it. If a free quota runs out, the feature degrades to manual entry.
 2. **Secrets live only in server environment variables.** Never in frontend code, the repo, logs or error messages. `.env.example` has placeholders only.
 3. **Estimates are not facts.** AI, wearable and calculated values are labelled with their source and marked approximate. AI output never completes a target or creates a record until the user confirms it.
 4. **No medical advice.** No diagnosis, no supplement recommendations. Targets are configurable tracking goals, not prescriptions. Calculated, standard-reference, AI-suggested and user-set values are shown as different kinds of value.

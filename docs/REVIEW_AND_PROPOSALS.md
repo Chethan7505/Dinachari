@@ -85,7 +85,7 @@ Dinachari is a TypeScript monorepo (`@dinachari/api` + `@dinachari/web`) built o
 
 ## 3. Feature & Improvement Proposals (25 Proposals)
 
-Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no pay-as-you-go), preserves the **React + Vite + Tailwind + Express + Prisma + Neon PostgreSQL + Vercel Hobby** stack, enforces **`user_id` + `ENABLE`/`FORCE ROW LEVEL SECURITY` + `app_user` grants + live RLS tests** for every new table, and uses **gentle, honest, non-medical language**.
+Every proposal below avoids paid APIs or pay-as-you-go services, preserves the **React + Vite + Tailwind + Express + Prisma + Neon PostgreSQL + Vercel Hobby** stack, enforces **`user_id` + `ENABLE`/`FORCE ROW LEVEL SECURITY` + `app_user` grants + live RLS tests** for every new table, and uses **gentle, honest, non-medical language**.
 
 ---
 
@@ -94,7 +94,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Fix all Critical & High findings (C1–C3, H1–H9) and high-impact Medium bugs (M1–M4, M10, M14): batched `GET /api/home-summary`, optimistic water/habit taps, lazy-loaded Recharts with themed tooltips, fixed offline queue with IndexedDB + 401/403 preservation, PG-safe meal update, fixed AI food picker & liquid units, FIFO pantry expiry, and full 35-table live RLS coverage.
 - **Data model changes:** Optional `remainingQty` or FIFO view calculation on `inventory_ledger_entries` (no breaking schema change); `foods.isActive` (already exists or additive boolean) for safe custom-food soft-delete. No new user table required.
 - **Privacy impact:** None; improves data safety by preventing silent offline data loss and closing the SW redirect edge case.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies. Reduces Neon CU-hours and Vercel serverless invocations by ~70% on Home interactions.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies. Reduces Neon CU-hours and Vercel serverless invocations by ~70% on Home interactions.
 - **Effort:** M | **Value:** High
 - **Risks:** Refactoring Home data fetching requires care to keep date switching and offline sync states consistent; cover with API + Vitest tests.
 
@@ -105,7 +105,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Add `PATCH /api/profile` and a clean "Profile & Setup" section in Settings. When body/activity/goal changes, show a non-destructive preview ("Would you like to update your calculated targets?") instead of silently overwriting `USER_SET` targets. Also allow adding any unset target (e.g., Target Weight, Sleep Goal) directly in Settings.
 - **Data model changes:** None (uses existing `user_profiles`, `users`, `nutrition_targets`).
 - **Privacy impact:** Low — user edits their own profile within RLS. Respects `specialisedNeedsFlag` (still yes/no only, zero medical details).
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** High
 - **Risks:** Ensure recalculating targets never removes `specialisedNeedsFlag` suppression or overwrites manual `USER_SET` targets without explicit opt-in.
 
@@ -116,7 +116,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** A repeating weekly or monthly calendar (`Mon–Sun` or `Week 1–4` cycle) where users map Breakfast/Lunch/Evening Snack/Dinner to Dinachari foods or templates. Each day on Home/Meals shows today's expected mess meal with a **one-tap "I ate this"** button, plus instant **"Edit before saving"** (swap an item, adjust portion, or mark "Skipped / Ate outside").
 - **Data model changes:** New user-owned tables: `mess_menus` (`id`, `user_id`, `name`, `cycle_weeks`, `is_active`), `mess_menu_slots` (`id`, `user_id`, `menu_id`, `week_index`, `day_of_week`, `meal_type`, `notes`), `mess_menu_slot_items` (`id`, `user_id`, `slot_id`, `food_id`, `serving_id`, `quantity`). Every table gets `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policies, `app_user` grants, and live RLS tests.
 - **Privacy impact:** Low — strictly per-user mess schedule; no location or PG name required.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies, works offline once cached.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies, works offline once cached.
 - **Effort:** M | **Value:** High
 - **Risks:** PG menus change unexpectedly — keep editing effortless (one tap to swap a dish without changing the master menu) and never auto-log meals without user tap.
 
@@ -127,7 +127,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** A deterministic, zero-AI decision card on Home/Meals that reads today's remaining protein/kcal/fibre gaps, the user's `dietType`, `allergies`, `foodsAvoided`, `hasFridge`/`hasKettleOrCooking`, current pantry stock (prioritising items expiring soon!), upcoming PG menu meal (if configured), and remaining monthly food budget. Suggests 3–5 practical options (e.g., "2 boiled eggs + 200 ml milk — uses pantry stock, approx. +18 g protein, +280 kcal") with one-tap "Log this". Optional "Ask AI for a kettle combo" button reuses existing Groq quota only when tapped.
 - **Data model changes:** Optional metadata columns on `foods`: `prep_type` (`NO_COOK`, `KETTLE`, `STOVE`, `READY_TO_EAT`), `approx_cost_inr_per_100` (nullable estimate) — additive only.
 - **Privacy impact:** None for rule-based mode (all computed on own server from own RLS data). Optional AI tip only sends anonymized numeric gaps + diet tag + stock names, never PII.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies. Works 100% without Groq API key.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies. Works 100% without Groq API key.
 - **Effort:** M | **Value:** High
 - **Risks:** Must stay gentle and non-prescriptive ("Ideas based on your remaining estimates and stock — choose what sounds good"), avoid suggesting restricted foods when `specialisedNeedsFlag = true`, and never treat unknown nutrient values as zero.
 
@@ -140,7 +140,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
   2. **Nutrition-label photo reader:** Reuses the existing Groq Vision endpoint with a dedicated nutrition-table prompt to pre-fill per-100 g/ml kcal/protein/carbs/fat/fibre + serving size for user review before saving.
 - **Data model changes:** Additive nullable `barcode` (`VARCHAR(32)`) and `source_attribution` (`TEXT`) on `foods` (with partial unique index per user `(owner_user_id, barcode)` so users can save scanned custom foods).
 - **Privacy impact:** Barcode digits (non-personal product IDs) are sent to Open Food Facts via backend proxy (so user IP is not exposed to third party). Label photos are resized client-side, sent to Groq only on explicit user tap, and never stored.
-- **Free-tier & dependency impact:** ₹0, no card/billing.
+- **Free-tier & dependency impact:** Zero new paid services; no card/billing.
   - **Open Food Facts:** Free public ODbL 1.0 database; no API key required for reads; requires custom `User-Agent` (`Dinachari/1.0 (...)`) and clear ODbL attribution; polite rate limit (~10–15 req/min per IP — mitigated via per-barcode caching). App works fully without OFF via manual entry or label OCR.
   - **Fallback scanner lib:** `@zxing/browser` (MIT) + `@zxing/library` (Apache-2.0), lazy-loaded *only* when `'BarcodeDetector' in window` is false (~0 KB on Android Chrome!).
 - **Effort:** M | **Value:** High
@@ -153,7 +153,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Build multi-ingredient recipes from existing Dinachari foods, specify yield/servings (e.g., 1 bowl or 2 servings), and optionally attach ingredient prices. Automatically computes approximate per-serving macros/micros (preserving unknown-nutrient flags cleanly), estimated cost per serving (₹), and **cost per 10 g of protein**. Saved recipes appear as selectable items in Meal logging and can optionally deduct underlying pantry ingredients.
 - **Data model changes:** New user-owned tables: `recipes` (`id`, `user_id`, `name`, `servings_count`, `prep_type`, `notes`, `linked_food_id`, `deleted_at`), `recipe_ingredients` (`id`, `user_id`, `recipe_id`, `food_id`, `serving_id`, `quantity`, `basis_amount`). Both get `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policies, `app_user` grants, and live RLS tests.
 - **Privacy impact:** Low — user-private recipes under RLS.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** M | **Value:** High
 - **Risks:** If an underlying custom food is edited later, decide clearly whether recipe totals recalculate live (recommended for the recipe card) while logged `MealItem` snapshots remain frozen for historical accuracy.
 
@@ -164,7 +164,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Plan next week's extra/PG-supplemental meals (or copy a previous week), subtract current pantry stock, and generate a categorized grocery list with estimated total ₹ based on each item's **price history** (recorded automatically whenever a grocery item or expense is logged). Adds a "Value for Money" view showing ₹ per 10 g protein across the user's bought foods (e.g., soya chunks vs eggs vs paneer vs whey) and price trend per vendor (DMart vs local kirana vs Zepto).
 - **Data model changes:** New user-owned tables: `meal_plan_entries` (`id`, `user_id`, `plan_date`, `meal_type`, `food_id`, `recipe_id`, `template_id`, `quantity`, `status`) and `item_price_history` (`id`, `user_id`, `inventory_item_id`, `food_id`, `item_name`, `quantity`, `unit`, `price_inr`, `vendor`, `recorded_date`). Both get `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policies, `app_user` grants, and live RLS tests.
 - **Privacy impact:** Low — purely personal grocery/price logs under RLS.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** L | **Value:** High
 - **Risks:** Keep planning completely optional so Dinachari never feels like homework — users can still log ad-hoc groceries and expenses directly.
 
@@ -175,7 +175,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** One-tap "Mode" banner on Home (with optional start/end dates and gentle presets: **Sick / Rest**, **Exam Week**, **Travel**, **Home / Festival**). Modes can optionally: (a) pause or soften daily targets and reminders (e.g., focus only on hydration + sleep during Sick mode), (b) display a gentle calm badge on Home, and (c) tag those days in Weekly/Monthly Insights so users can optionally exclude rest/travel days from consistency averages without erasing their real history.
 - **Data model changes:** New user-owned table `life_mode_periods` (`id`, `user_id`, `mode`, `start_date`, `end_date`, `pause_reminders`, `soften_targets`, `note`, `deleted_at`) with `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policies, `app_user` grants, and live RLS tests.
 - **Privacy impact:** Low — user-chosen general context labels (avoid storing medical diagnoses; keep `note` optional and user-owned).
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** High
 - **Risks:** Must never offer medical advice during Sick mode (show a gentle neutral note: "Rest comes first — targets are paused; consult a doctor if unwell").
 
@@ -186,7 +186,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** When reviewing a day or week, allow optional one-tap neutral context tags on skipped habits (`Busy / Exams`, `Not available in PG`, `Out of stock`, `Low appetite`, `Travelling`, `Resting`) — never framed as excuses or failures. On Sunday evening (or anytime in Insights), show a **Gentle Weekly Review** card summarizing top consistent habits, recurring blockers (purely descriptive: *"Fruits were mostly skipped on Mon/Wed when tagged 'Out of stock'"*), and one tiny optional focus for next week.
 - **Data model changes:** New user-owned tables: `habit_skip_contexts` (`id`, `user_id`, `habit_id`, `log_date`, `reason_tag`, `note`) and `weekly_reflections` (`id`, `user_id`, `week_start_date`, `highlight`, `blocker_note`, `next_week_focus`). Both with `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policies, `app_user` grants, and live RLS tests.
 - **Privacy impact:** Low — strictly private reflection text under RLS.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** High
 - **Risks:** Tone must stay warm and non-judgemental — zero streak-broken warnings or red failure badges.
 
@@ -200,7 +200,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
   - **Built-in Rest Timer:** Lightweight 60s / 90s / 120s countdown pill inside `LogWorkoutSheet` with optional gentle vibration (`navigator.vibrate`).
 - **Data model changes:** New user-owned table `milestones` (`id`, `user_id`, `kind`, `title`, `exercise_id`, `target_value`, `unit`, `achieved_at`, `deleted_at`) with `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policies, `app_user` grants, and live RLS tests. PRs are computed from existing `workout_sets`.
 - **Privacy impact:** Low — user-private fitness goals under RLS.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies (native `setInterval` + `navigator.vibrate`).
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies (native `setInterval` + `navigator.vibrate`).
 - **Effort:** M | **Value:** High
 - **Risks:** For users with `LOSE` goal or `specialisedNeedsFlag = true`, suppress aggressive rate-of-loss milestones and keep celebration copy strictly supportive and neutral.
 
@@ -214,7 +214,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
   3. **Notification action buttons:** Add Android Chrome Web Push actions like `"Log +250 ml"` or `"Open checklist"` / `"Snooze 30m"` handled directly in `sw.ts`.
 - **Data model changes:** New user-owned table `weekday_schedules` (`id`, `user_id`, `day_of_week`, `wake_time`, `sleep_time`, `quiet_start`, `quiet_end`, `meal_windows_json`, `is_workout_day`) + additive `snoozed_until` on `reminders`. RLS + `app_user` grants + live RLS tests.
 - **Privacy impact:** `cron-job.org` only hits the URL with a bearer secret and receives a tiny aggregate `{ ok, sentCount }` JSON — zero user data leaves the server.
-- **Free-tier & dependency impact:** ₹0, no credit card.
+- **Free-tier & dependency impact:** Zero new paid services; no credit card.
   - **`cron-job.org`:** 100% free (donation-funded, no paid tier), allows up to 1-min frequency (we only need every 15 min = 96/day), 30s timeout, 64 KB response limit. *(Note: GitHub Actions `on: schedule` is NOT recommended for private repos because GitHub disables scheduled workflows on free private repos and has 15–60 min queue drift.)*
   - **Graceful degradation:** App still works without `cron-job.org` (falls back to Vercel Hobby's once-daily evening review cron + in-app daily review banner).
 - **Effort:** M | **Value:** High
@@ -227,7 +227,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Add Android PWA `shortcuts` in `web/vite.config.ts` manifest (**"Log meal"** → `/meals?action=log`, **"+250 ml water"** → `/app?quickWater=250`, **"Daily check-in"** → `/health?tab=checkin`, **"Log workout"** → `/workouts?action=log`). Upgrade `sw.ts` to cache-first for immutable hashed `/assets/*` and add a clean offline-status pill with a one-tap "Sync now" button and visible failed-sync review drawer.
 - **Data model changes:** None.
 - **Privacy impact:** None (shortcuts are local launcher intents; no health data stored in manifest or unauthenticated cache).
-- **Free-tier & dependency impact:** ₹0, zero new dependencies (native `vite-plugin-pwa` manifest + Service Worker).
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies (native `vite-plugin-pwa` manifest + Service Worker).
 - **Effort:** S | **Value:** High
 - **Risks:** Ensure `/app?quickWater=250` cleans the URL param immediately via `replaceState` so refreshing the page doesn't double-log water.
 
@@ -240,7 +240,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
   2. **Browser Voice Logging:** Mic button in Food Search and AI Meal Input using the browser's built-in `SpeechRecognition` / `webkitSpeechRecognition` with a language chip (`EN-IN`, `ಕನ್ನಡ`, `हिन्दी`). Transcribed text populates the search or AI estimate text box — user always reviews and confirms before saving.
 - **Data model changes:** Additive `aliases` (`TEXT[]` or JSONB) column on `foods` (searchable via GIN/ILIKE) and `preferred_language` (`en` / `kn` / `hi`, default `en`) on `user_profiles`.
 - **Privacy impact:** **Important disclosure required:** On Android Chrome, Web Speech API typically streams voice audio to Google's speech servers unless on-device packs are active. Show a clear one-time notice beside the mic button ("Voice input uses your browser's speech service; type instead if you prefer to stay offline") and never record audio automatically.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies (browser native Web Speech API). Gracefully hidden on browsers without `SpeechRecognition` support (e.g., Firefox); typing always works.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies (browser native Web Speech API). Gracefully hidden on browsers without `SpeechRecognition` support (e.g., Firefox); typing always works.
 - **Effort:** M | **Value:** Medium-High
 - **Risks:** Kannada voice accuracy varies with accent/noise; pre-filling an editable text box (rather than auto-logging) avoids wrong entries.
 
@@ -251,7 +251,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Replace the naive CSV splitter with an RFC-4180 quote-aware parser, add dedicated auto-detection presets for **Google Fit Takeout (`Daily activity metrics.csv` + `Activities/*.csv`)** and **Health Connect CSV/JSON**, support importing cardio/walking workout sessions (with deduplication against manual `WorkoutSession`s by date + start time + duration so workouts are never double-counted!), and surface steps/active minutes/resting HR in Insights.
 - **Data model changes:** Additive nullable `external_id` and `import_source` columns on `workout_sessions` (with partial unique index `(user_id, external_id)` for idempotent wearable workout imports).
 - **Privacy impact:** Files are parsed in-memory or client-side previewed; raw uploaded CSV/JSON files are never stored on disk or third-party storage.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies (a clean 40-line RFC-4180 CSV parser in `domain/wearables.ts` beats adding an npm package).
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies (a clean 40-line RFC-4180 CSV parser in `domain/wearables.ts` beats adding an npm package).
 - **Effort:** M | **Value:** Medium-High
 - **Risks:** Double-counting walks logged manually + imported from a watch — detect same-day overlapping sessions during the preview step and let the user uncheck duplicates before confirming.
 
@@ -262,7 +262,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Add unit conversion helpers (`kg ↔ g`, `L ↔ ml`, and `pcs`/`scoop`/`pack` via `unit_weight_in_basis` or linked `FoodServing`) so meal logging accurately deducts pantry stock across units. Track remaining quantity per purchase batch (FIFO) so once an older batch is consumed, its expiry alert clears automatically and the next batch's expiry becomes active.
 - **Data model changes:** Additive nullable `unit_to_basis_factor` (`DOUBLE PRECISION`) on `inventory_items` and `remaining_quantity` (`DOUBLE PRECISION`) on `inventory_ledger_entries` (for `PURCHASE` rows).
 - **Privacy impact:** None.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** M | **Value:** High
 - **Risks:** Manual stock `ADJUSTMENT` entries must reconcile batch `remaining_quantity` deterministically so stock total and batch sums never drift apart; test thoroughly in `inventory-domain.test.ts`.
 
@@ -275,7 +275,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
   2. **Quick copy:** Add `"Copy from yesterday"` / `"Copy recent meal"` pills at the top of `LogMealSheet` (filtered by the selected meal type, e.g., last 3 breakfasts) to clone all items in one tap. Also parallelize `fetchFoodDetail` calls when loading templates or editing meals.
 - **Data model changes:** None.
 - **Privacy impact:** None.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** High
 - **Risks:** Ensure copied meals never copy old `habitLogs` or stale dates — they create a fresh draft for the currently selected date.
 
@@ -286,7 +286,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Allow users to create custom daily/weekly habits (name, target count, icon, optional food-category auto-credit), archive/hide irrelevant defaults, and reorder habits. During onboarding (or in Settings), offer goal/diet-aware starting packs (e.g., auto-hide `chicken_or_fish` for `VEGETARIAN`/`EGGETARIAN`, swap `dairy` for `VEGAN`).
 - **Data model changes:** Additive `is_custom` (`BOOLEAN`), `sort_order` (already exists), and `archived_at` (`TIMESTAMPTZ`) on `habits` (already has `is_active`, so minimal additive migration).
 - **Privacy impact:** None — user-private habits under RLS.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** High
 - **Risks:** Archiving a habit must preserve historical `habit_logs` so past weekly/monthly Insights remain accurate.
 
@@ -297,7 +297,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Add full schedule editing inside `SupplementsPage` (add/edit/delete multiple doses per day, weekday selection, meal-timing tags like "with breakfast"), fix the custom-unit text field bug, and add an optional **bottle count / refill countdown** (e.g., "60 capsules opened → approx. 12 days left") with a one-tap "Add to grocery list" button when low.
 - **Data model changes:** Additive nullable columns on `supplements`: `servings_remaining` (`DOUBLE PRECISION`), `low_stock_threshold` (`DOUBLE PRECISION`), `linked_grocery_name` (`TEXT`).
 - **Privacy impact:** None — neutral user-entered tracking only; never recommends supplements or dosages.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** Medium
 - **Risks:** Keep supplement copy strictly neutral (no health claims, no dosage advice).
 
@@ -308,7 +308,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** A "Print / Save PDF Summary" view in `InsightsPage` powered purely by clean semantic HTML + `@media print` CSS (uses the browser's built-in Save as PDF). Shows 7-day or 30-day averages, weight trend table, top foods, supplement schedule, sleep/activity averages, missing-nutrient counts, and a prominent **"Personal self-tracked estimates — not a medical record or diagnosis"** header.
 - **Data model changes:** None.
 - **Privacy impact:** Generated 100% client-side in the browser; never uploaded or shared unless the user chooses to export/print the PDF themselves.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies (no server-side Puppeteer/PDF library needed).
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies (no server-side Puppeteer/PDF library needed).
 - **Effort:** S | **Value:** Medium
 - **Risks:** Verify print layout in both Light and Dark modes (`@media print` should always force light ink on white paper to save ink and ensure readability).
 
@@ -319,7 +319,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Add a schema-validated **"Import Dinachari Backup (JSON)"** flow (preview counts before merging, idempotent by `clientRequestId`/natural keys, strictly scoped to the signed-in user's RLS session) plus optional cleanup actions ("Clear wearable import history", "Clear old notification logs").
 - **Data model changes:** None.
 - **Privacy impact:** High positive privacy value — true data portability and user control. Validate file size (≤ 5 MB) and Zod schema strictly to prevent payload abuse.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** M | **Value:** Medium
 - **Risks:** Re-importing IDs across tables with foreign keys requires remapping UUIDs cleanly inside a transaction and enforcing size/rate limits to stay inside Vercel Hobby's 10s execution budget.
 
@@ -330,7 +330,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Add a lazy-loaded, optional measurement trend chart (toggle between Waist, Chest, Arm, Thigh) paired with a simple "First logged vs Latest" summary card. Keep it strictly optional, neutral, and non-judgemental (no "ideal ratio" or body-shaming labels).
 - **Data model changes:** None (reads existing `body_measurements`).
 - **Privacy impact:** None.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies (reuses lazy-loaded Recharts).
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies (reuses lazy-loaded Recharts).
 - **Effort:** S | **Value:** Medium
 - **Risks:** Hide by default until ≥ 2 entries exist so new users aren't pushed to take body measurements.
 
@@ -341,7 +341,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Let users customize their 3 quick-add hydration presets in Settings or via a small gear icon next to the water card (e.g., `250 ml glass`, `750 ml college bottle`, `1000 ml hostel bottle`), plus an optional lightweight "-250 ml / undo last" button right on the Home water card.
 - **Data model changes:** Additive `water_presets_ml` (`INT[]`, default `{250, 500, 750}`) on `user_profiles`.
 - **Privacy impact:** None.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** Medium
 - **Risks:** Minimal; keep sensible bounds (`50–2000 ml` per preset).
 
@@ -352,7 +352,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Add **Star / Favorite** toggling on foods, surface **"Recent & Favorites"** tabs at the top of `LogMealSheet` and `FoodsPage`, add a **"PG / No-Cook / Kettle"** filter chip, and allow safe soft-deleting/restoring of custom foods (fixing M4).
 - **Data model changes:** New user-owned table `user_favorite_foods` (`id`, `user_id`, `food_id`, `created_at`) with `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policies, `app_user` grants, and live RLS tests + additive `is_active` / `prep_type` on `foods`.
 - **Privacy impact:** None.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** High
 - **Risks:** None; small index on `(user_id, food_id)` keeps lookups instant.
 
@@ -366,7 +366,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
   - Fix WCAG AA gaps (`aria-describedby`/`aria-invalid` in `Fields.tsx`, `aria-labelledby` in `Overlays.tsx`, "Skip to content" link, active indicator on "More" nav button).
 - **Data model changes:** None.
 - **Privacy impact:** None.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** High
 - **Risks:** Ensure Undo toasts trigger the delete on timeout *or* perform a clean soft-delete + `PATCH /restore` so closing the app mid-toast never leaves UI and DB out of sync.
 
@@ -377,7 +377,7 @@ Every proposal below respects **₹0 forever** (no paid APIs, no credit card, no
 - **Description:** Add 2–3 purely descriptive, rule-based pattern cards in `InsightsPage` (only displayed when ≥ 14 logged days exist to avoid noisy stats): (1) Breakfast-logged days vs average daily protein, (2) Workout days vs hydration/energy check-in average, (3) Outside-food spend share vs total monthly spend. Always labelled *"Personal patterns from your logs — not causes or medical advice."*
 - **Data model changes:** None (computed in `api/src/domain/analytics.ts` from existing tables).
 - **Privacy impact:** None.
-- **Free-tier & dependency impact:** ₹0, zero new dependencies.
+- **Free-tier & dependency impact:** Zero new paid services; zero new dependencies.
 - **Effort:** S | **Value:** Medium
 - **Risks:** Strictly guard against small-sample misleading statements (require ≥ 7 days in each comparison group) and avoid any causal or clinical wording.
 

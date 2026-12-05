@@ -1,5 +1,5 @@
-import { Plus, ScanBarcode, Search, Star, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Mic, MicOff, Plus, ScanBarcode, Search, Star, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { BarcodeScanSheet } from "../components/BarcodeScanSheet";
 import { RecipesSection } from "../components/RecipesSection";
 import { GuestSignInSheet } from "../components/GuestModeComponents";
@@ -34,6 +34,27 @@ import {
   type FoodPrepType,
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
+import { useI18n } from "../lib/i18n";
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+function getSpeechRecognitionCtor(): (new () => BrowserSpeechRecognition) | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    SpeechRecognition?: new () => BrowserSpeechRecognition;
+    webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
 
 const CATEGORY_OPTIONS: Array<{ value: FoodCategory | "ALL"; label: string }> = [
   { value: "ALL", label: "All" },
@@ -63,14 +84,73 @@ function dietLabel(diet: FoodDietType): string {
 }
 
 export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
+  const { tr, speechLocale } = useI18n();
   const [activeTab, setActiveTab] = useState<"library" | "recipes">("library");
   const [barcodeOpen, setBarcodeOpen] = useState(false);
   const [guestGateAction, setGuestGateAction] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const voiceSupported = Boolean(getSpeechRecognitionCtor());
   const [category, setCategory] = useState<FoodCategory | "ALL">("ALL");
   const [prepFilter, setPrepFilter] = useState<FoodPrepType | "ALL">("ALL");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+
+  const toggleVoiceSearch = useCallback(() => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = speechLocale;
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+      if (transcript) {
+        setQuery(transcript);
+      }
+      setListening(false);
+    };
+    rec.onerror = () => {
+      setListening(false);
+      setVoiceNote(
+        tr(
+          "Could not capture voice — check microphone permission or type instead.",
+          "ಧ್ವನಿ ಗುರುತಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ — ಮೈಕ್ರೋಫೋನ್ ಅನುಮತಿ ಪರಿಶೀಲಿಸಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ.",
+          "आवाज़ नहीं सुनी जा सकी — माइक्रोफ़ोन अनुमति जांचें या टाइप करें।"
+        )
+      );
+    };
+    rec.onend = () => {
+      setListening(false);
+    };
+    recognitionRef.current = rec;
+    setVoiceNote(
+      tr(
+        "Voice search uses your browser's speech recognition.",
+        "ಧ್ವನಿ ಹುಡುಕಾಟವು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನ ಸ್ಪೀಚ್ ರೆಕಗ್ನಿಷನ್ ಬಳಸುತ್ತದೆ.",
+        "वॉइस सर्च आपके ब्राउज़र की स्पीच रिकग्निशन का उपयोग करता है।"
+      )
+    );
+    setListening(true);
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+    }
+  }, [listening, speechLocale, tr]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
 
   const [foods, setFoods] = useState<FoodListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -297,26 +377,56 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="font-display text-2xl font-semibold tracking-tight">Foods &amp; Recipes</h1>
+            <h1 className="font-display text-2xl font-semibold tracking-tight">
+              {tr("Foods & Recipes", "ಆಹಾರ ಮತ್ತು ಪಾಕವಿಧಾನಗಳು", "खाद्य और व्यंजन")}
+            </h1>
             <HelpGuideButton
-              ariaLabel="How to search foods and add custom labels"
-              title="Using the Food Library"
-              intro="Search everyday Indian dishes, protein staples, and PG-friendly foods in English, Kannada, or Hindi."
+              ariaLabel={tr("How to search foods and add custom labels", "ಆಹಾರ ಹುಡುಕುವುದು ಮತ್ತು ಲೇಬಲ್ ಸೇರಿಸುವುದು ಹೇಗೆ", "खाद्य पदार्थ कैसे खोजें और कस्टम लेबल जोड़ें")}
+              title={tr("Using the Food Library", "ಆಹಾರ ಪಟ್ಟಿ ಬಳಸುವ ವಿಧಾನ", "खाद्य लाइब्रेरी का उपयोग")}
+              intro={tr(
+                "Search everyday Indian dishes, protein staples, and PG-friendly foods in English, Kannada, or Hindi.",
+                "ದೈನಂದಿನ ಭಾರತೀಯ ಭಕ್ಷ್ಯಗಳು, ಪ್ರೋಟೀನ್ ಆಹಾರಗಳನ್ನು ಇಂಗ್ಲಿಷ್, ಕನ್ನಡ ಅಥವಾ ಹಿಂದಿಯಲ್ಲಿ ಹುಡುಕಿ.",
+                "अंग्रेजी, कन्नड़ या हिंदी में दैनिक भारतीय व्यंजन और प्रोटीन खाद्य पदार्थ खोजें।"
+              )}
               sections={[
                 {
-                  heading: "Finding foods fast",
+                  heading: tr("Finding foods fast", "ಆಹಾರವನ್ನು ವೇಗವಾಗಿ ಹುಡುಕಿ", "खाद्य पदार्थ जल्दी खोजें"),
                   steps: [
-                    "Type English, Kannada (e.g. ಮೊಟ್ಟೆ, ರಾಗಿ ಮುದ್ದೆ), or Hindi (e.g. पनीर, सत्तू) names in the search box.",
-                    "Filter by No-cook or Kettle to find PG/hostel-friendly snacks and protein options.",
-                    "Star foods you eat regularly so they appear at the top of the meal logger.",
+                    tr(
+                      "Type or speak English, Kannada (e.g. ಮೊಟ್ಟೆ, ರಾಗಿ ಮುದ್ದೆ), or Hindi (e.g. पनीर, सत्तू) names in the search box.",
+                      "ಹುಡುಕಾಟ ಪೆಟ್ಟಿಗೆಯಲ್ಲಿ ಇಂಗ್ಲಿಷ್, ಕನ್ನಡ (ಉದಾ. ಮೊಟ್ಟೆ, ರಾಗಿ ಮುದ್ದೆ) ಅಥವಾ ಹಿಂದಿಯಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಮಾತನಾಡಿ.",
+                      "खोज बॉक्स में अंग्रेजी, कन्नड़ या हिंदी (जैसे पनीर, सत्तू) में लिखें या बोलें।"
+                    ),
+                    tr(
+                      "Filter by No-cook or Kettle to find PG/hostel-friendly snacks and protein options.",
+                      "ಪಿಜಿ/ಹಾಸ್ಟೆಲ್ ಸ್ನೇಹಿ ತಿಂಡಿಗಳಿಗೆ 'ಅಡುಗೆ ಇಲ್ಲ' ಅಥವಾ 'ಕೆಟಲ್' ಫಿಲ್ಟರ್ ಬಳಸಿ.",
+                      "पीजी/हॉस्टल के अनुकूल नाश्ते के लिए 'बिना पकाए' या 'केटल' फ़िल्टर का उपयोग करें।"
+                    ),
+                    tr(
+                      "Star foods you eat regularly so they appear at the top of the meal logger.",
+                      "ನಿಯಮಿತ ಆಹಾರಗಳಿಗೆ ಸ್ಟಾರ್ ಹಾಕಿ, ಅವು ಊಟದ ದಾಖಲೆಯಲ್ಲಿ ಮೇಲ್ಭಾಗದಲ್ಲಿ ಕಾಣುತ್ತವೆ.",
+                      "नियमित खाद्य पदार्थों को स्टार करें ताकि वे भोजन लॉगर में ऊपर दिखें।"
+                    ),
                   ],
                 },
                 {
-                  heading: "Adding packaged foods & recipes",
+                  heading: tr("Adding packaged foods & recipes", "ಪ್ಯಾಕೇಜ್ ಆಹಾರ ಮತ್ತು ಪಾಕವಿಧಾನ ಸೇರಿಸಿ", "पैकेज्ड फ़ूड और रेसिपी जोड़ें"),
                   steps: [
-                    "Tap 'Scan barcode' to look up packaged foods via Open Food Facts.",
-                    "Tap 'Add custom food' to save any package nutrition label per 100 g/ml.",
-                    "Switch to 'My Recipes' to combine ingredients (like a protein shake or kettle oats) into a 1-tap dish.",
+                    tr(
+                      "Tap 'Scan barcode' to look up packaged foods via Open Food Facts.",
+                      "ಪ್ಯಾಕೇಜ್ ಆಹಾರಗಳನ್ನು ಹುಡುಕಲು 'ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್' ಒತ್ತಿ.",
+                      "पैकेज्ड खाद्य पदार्थों के लिए 'बारकोड स्कैन करें' दबाएं।"
+                    ),
+                    tr(
+                      "Tap 'Add custom food' to save any package nutrition label per 100 g/ml.",
+                      "ಯಾವುದೇ ಪ್ಯಾಕೇಜ್ ಪೋಷಕಾಂಶ ಲೇಬಲ್ ಉಳಿಸಲು 'ಹೊಸ ಆಹಾರ ಸೇರಿಸಿ' ಒತ್ತಿ.",
+                      "किसी भी पैकेज का पोषण लेबल सहेजने के लिए 'कस्टम फ़ूड जोड़ें' दबाएं।"
+                    ),
+                    tr(
+                      "Switch to 'My Recipes' to combine ingredients (like a protein shake or kettle oats) into a 1-tap dish.",
+                      "ಪದಾರ್ಥಗಳನ್ನು ಸೇರಿಸಿ 1-ಟ್ಯಾಪ್ ಭಕ್ಷ್ಯ ರಚಿಸಲು 'ನನ್ನ ಪಾಕವಿಧಾನಗಳು' ಟ್ಯಾಬ್ ಬಳಸಿ.",
+                      "सामग्री मिलाकर 1-टैप व्यंजन बनाने के लिए 'मेरी रेसिपी' पर जाएं।"
+                    ),
                   ],
                 },
               ]}
@@ -324,8 +434,16 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
           </div>
           <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
             {guestMode
-              ? "Browse the Indian & PG food library. Sign in with Google to star favourites, scan barcodes, or save recipes."
-              : "Pin favourites, scan packaged food barcodes, or build PG-room kettle recipes."}
+              ? tr(
+                  "Browse the Indian & PG food library. Sign in with Google to star favourites, scan barcodes, or save recipes.",
+                  "ಭಾರತೀಯ ಮತ್ತು ಪಿಜಿ ಆಹಾರ ಪಟ್ಟಿಯನ್ನು ವೀಕ್ಷಿಸಿ. ನೆಚ್ಚಿನವುಗಳನ್ನು ಉಳಿಸಲು ಅಥವಾ ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಲು Google ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡಿ.",
+                  "भारतीय और पीजी खाद्य लाइब्रेरी देखें। पसंदीदा सहेजने या बारकोड स्कैन करने के लिए Google से साइन इन करें।"
+                )
+              : tr(
+                  "Pin favourites, scan packaged food barcodes, or build PG-room kettle recipes.",
+                  "ನೆಚ್ಚಿನವುಗಳನ್ನು ಪಿನ್ ಮಾಡಿ, ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಅಥವಾ ಕೆಟಲ್ ಪಾಕವಿಧಾನಗಳನ್ನು ರಚಿಸಿ.",
+                  "पसंदीदा पिन करें, बारकोड स्कैन करें या पीजी-रूम केटल रेसिपी बनाएं।"
+                )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -337,7 +455,7 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
             }
           >
             <ScanBarcode className="h-4 w-4" aria-hidden="true" />
-            Scan barcode
+            {tr("Scan barcode", "ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್", "बारकोड स्कैन")}
           </Button>
           <Button
             size="sm"
@@ -346,7 +464,7 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
             }
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Add custom food
+            {tr("Add custom food", "ಹೊಸ ಆಹಾರ ಸೇರಿಸಿ", "कस्टम फ़ूड जोड़ें")}
           </Button>
         </div>
       </div>
@@ -355,13 +473,13 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
       {!guestMode && (
         <div
           role="tablist"
-          aria-label="Food library sections"
+          aria-label={tr("Food library sections", "ಆಹಾರ ಪಟ್ಟಿ ವಿಭಾಗಗಳು", "खाद्य लाइब्रेरी अनुभाग")}
           className="inline-flex rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1"
         >
           {(
             [
-              { id: "library", label: "Food Library" },
-              { id: "recipes", label: "My Recipes" },
+              { id: "library", label: tr("Food Library", "ಆಹಾರ ಪಟ್ಟಿ", "खाद्य लाइब्रेरी") },
+              { id: "recipes", label: tr("My Recipes", "ನನ್ನ ಪಾಕವಿಧಾನಗಳು", "मेरी रेसिपी") },
             ] as const
           ).map((tab) => {
             const selected = activeTab === tab.id;
@@ -390,45 +508,93 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
       ) : (
         <>
 
-      {/* Search + Favourites toggle */}
-      <div className="flex flex-col gap-2.5 sm:flex-row">
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[var(--text-muted)]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            aria-label="Search foods"
-            placeholder="Search idli, bele saru, egg, paneer…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2.5 pr-3.5 pl-10 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25"
-          />
-        </div>
+      {/* Search + Voice Search + Favourites toggle */}
+      <div className="space-y-1.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label={tr("Search foods", "ಆಹಾರ ಹುಡುಕಿ", "खाद्य पदार्थ खोजें")}
+              placeholder={tr(
+                "Search idli, bele saru, egg, paneer…",
+                "ಇಡ್ಲಿ, ಬೇಳೆ ಸಾರು, ಮೊಟ್ಟೆ, ಪನೀರ್ ಹುಡುಕಿ…",
+                "इडली, दाल, अंडा, पनीर, सत्तू खोजें…"
+              )}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className={`min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2.5 pl-10 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25 ${
+                voiceSupported ? "pr-12" : "pr-3.5"
+              }`}
+            />
+            {voiceSupported && (
+              <button
+                type="button"
+                onClick={toggleVoiceSearch}
+                aria-label={
+                  listening
+                    ? tr("Stop voice search", "ಧ್ವನಿ ಹುಡುಕಾಟ ನಿಲ್ಲಿಸಿ", "वॉइस सर्च रोकें")
+                    : tr("Search by voice", "ಧ್ವನಿ ಮೂಲಕ ಹುಡುಕಿ", "आवाज़ से खोजें")
+                }
+                title={
+                  listening
+                    ? tr("Listening… tap to stop", "ಕೇಳಲಾಗುತ್ತಿದೆ… ನಿಲ್ಲಿಸಲು ಒತ್ತಿ", "सुन रहा है… रोकने के लिए दबाएं")
+                    : tr("Search by voice", "ಧ್ವನಿ ಮೂಲಕ ಹುಡುಕಿ", "आवाज़ से खोजें")
+                }
+                className={`absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-lg transition ${
+                  listening
+                    ? "bg-[var(--danger-soft)] text-[var(--danger)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {listening ? (
+                  <MicOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
 
-        <button
-          type="button"
-          aria-pressed={favoritesOnly}
-          onClick={() => setFavoritesOnly((prev) => !prev)}
-          className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border px-4 text-sm font-medium transition ${
-            favoritesOnly
-              ? "border-[var(--secondary)] bg-[var(--secondary-soft)] text-[var(--secondary-ink)]"
-              : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          <Star
-            className={`h-4 w-4 ${favoritesOnly ? "fill-current" : ""}`}
-            aria-hidden="true"
-          />
-          Favourites
-        </button>
+          <button
+            type="button"
+            aria-pressed={favoritesOnly}
+            onClick={() => setFavoritesOnly((prev) => !prev)}
+            className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border px-4 text-sm font-medium transition ${
+              favoritesOnly
+                ? "border-[var(--secondary)] bg-[var(--secondary-soft)] text-[var(--secondary-ink)]"
+                : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Star
+              className={`h-4 w-4 ${favoritesOnly ? "fill-current" : ""}`}
+              aria-hidden="true"
+            />
+            {tr("Favourites", "ನೆಚ್ಚಿನವು", "पसंदीदा")}
+          </button>
+        </div>
+        {voiceNote && (
+          <p className="text-[11px] text-[var(--text-muted)]">{voiceNote}</p>
+        )}
       </div>
 
       {/* Prep style segmented filter */}
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by preparation style">
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={tr("Filter by preparation style", "ತಯಾರಿ ಶೈಲಿ ಫಿಲ್ಟರ್", "तैयारी शैली फ़िल्टर")}>
         {PREP_OPTIONS.map((opt) => {
           const active = prepFilter === opt.value;
+          const localizedLabel =
+            opt.value === "ALL"
+              ? tr("Any prep", "ಎಲ್ಲಾ ವಿಧ", "सभी")
+              : opt.value === "NO_COOK"
+                ? tr("No-cook", "ಅಡುಗೆ ಇಲ್ಲ", "बिना पकाए")
+                : opt.value === "KETTLE"
+                  ? tr("Kettle", "ಕೆಟಲ್", "केटल")
+                  : opt.value === "READY_TO_EAT"
+                    ? tr("Ready to eat", "ಸಿದ್ಧ ಆಹಾರ", "तैयार भोजन")
+                    : tr("Stove", "ಒಲೆ", "चूल्हा");
           return (
             <button
               key={opt.value}
@@ -441,7 +607,7 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
                   : "bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {opt.label}
+              {localizedLabel}
             </button>
           );
         })}
@@ -449,16 +615,38 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
 
       {/* Category strip */}
       <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {CATEGORY_OPTIONS.map((opt) => (
-          <Chip
-            key={opt.value}
-            selected={category === opt.value}
-            onClick={() => setCategory(opt.value)}
-            className="shrink-0 text-xs"
-          >
-            {opt.label}
-          </Chip>
-        ))}
+        {CATEGORY_OPTIONS.map((opt) => {
+          const catLabel =
+            opt.value === "ALL"
+              ? tr("All", "ಎಲ್ಲಾ", "सभी")
+              : opt.value === "PREPARED_DISH"
+                ? tr("Dishes", "ಭಕ್ಷ್ಯಗಳು", "व्यंजन")
+                : opt.value === "PROTEIN"
+                  ? tr("Protein", "ಪ್ರೋಟೀನ್", "प्रोटीन")
+                  : opt.value === "PULSE"
+                    ? tr("Pulses", "ಬೇಳೆಕಾಳು", "दालें")
+                    : opt.value === "DAIRY"
+                      ? tr("Dairy", "ಹಾಲು/ಮೊಸರು", "डेयरी")
+                      : opt.value === "GRAIN"
+                        ? tr("Grains", "ಧಾನ್ಯಗಳು", "अनाज")
+                        : opt.value === "FRUIT"
+                          ? tr("Fruits", "ಹಣ್ಣುಗಳು", "फल")
+                          : opt.value === "VEGETABLE"
+                            ? tr("Vegetables", "ತರಕಾರಿಗಳು", "सब्जियाँ")
+                            : opt.value === "NUTS_SEEDS"
+                              ? tr("Nuts & seeds", "ಬೀಜಗಳು", "मेवे और बीज")
+                              : tr("Other", "ಇತರೆ", "अन्य");
+          return (
+            <Chip
+              key={opt.value}
+              selected={category === opt.value}
+              onClick={() => setCategory(opt.value)}
+              className="shrink-0 text-xs"
+            >
+              {catLabel}
+            </Chip>
+          );
+        })}
       </div>
 
       {loading ? (
@@ -474,20 +662,32 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
             {error}
           </p>
           <Button className="mt-3" size="sm" onClick={() => void loadFoods()}>
-            Try again
+            {tr("Try again", "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ", "फिर से कोशिश करें")}
           </Button>
         </Card>
       ) : foods.length === 0 ? (
         <EmptyState
-          title={favoritesOnly ? "No favourite foods match" : "No matching foods"}
+          title={
+            favoritesOnly
+              ? tr("No favourite foods match", "ಯಾವುದೇ ನೆಚ್ಚಿನ ಆಹಾರ ಕಂಡುಬಂದಿಲ್ಲ", "कोई पसंदीदा भोजन नहीं मिला")
+              : tr("No matching foods", "ಹೊಂದಾಣಿಕೆಯಾಗುವ ಆಹಾರಗಳಿಲ್ಲ", "कोई मेल खाता भोजन नहीं मिला")
+          }
           description={
             favoritesOnly
-              ? "Star foods you eat often to pin them here and inside the meal logger."
-              : "Try another spelling, clear a filter, or add a custom food from a package label."
+              ? tr(
+                  "Star foods you eat often to pin them here and inside the meal logger.",
+                  "ನೀವು ಆಗಾಗ್ಗೆ ತಿನ್ನುವ ಆಹಾರಗಳಿಗೆ ಸ್ಟಾರ್ ಹಾಕಿ.",
+                  "जिन्हें आप बार-बार खाते हैं उन्हें स्टार करें ताकि वे यहाँ दिखें।"
+                )
+              : tr(
+                  "Try another spelling, clear a filter, or add a custom food from a package label.",
+                  "ಬೇರೆ ಹೆಸರಿನಿಂದ ಹುಡುಕಿ, ಫಿಲ್ಟರ್ ತೆರವುಗೊಳಿಸಿ ಅಥವಾ ಹೊಸ ಆಹಾರ ಸೇರಿಸಿ.",
+                  "अन्य नाम से खोजें, फ़िल्टर हटाएं या नया कस्टम फ़ूड जोड़ें।"
+                )
           }
           action={
             <Button variant="secondary" size="sm" onClick={openCreateForm}>
-              Add custom food
+              {tr("Add custom food", "ಹೊಸ ಆಹಾರ ಸೇರಿಸಿ", "कस्टम फ़ूड जोड़ें")}
             </Button>
           }
         />

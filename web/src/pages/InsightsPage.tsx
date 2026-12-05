@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, Printer } from "lucide-react";
+import { ChevronLeft, ChevronRight, Compass, Download, Printer } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { WeeklyReflectionCard } from "../components/WeeklyReflectionCard";
 import { Badge, Button, Card, ProgressBar, Skeleton } from "../components/ui";
@@ -15,6 +15,7 @@ import {
   type MonthlyAnalyticsResponse,
   type WeeklyAnalyticsResponse,
 } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 
 const LazyAnalyticsReportCharts = lazy(
   () => import("../components/AnalyticsReportCharts")
@@ -49,6 +50,7 @@ function formatDurationMin(mins: number | null): string {
 }
 
 export function InsightsPage() {
+  const { tr, localizeHabit } = useI18n();
   // Legacy 7-day insights
   const [data, setData] = useState<MealsInsightsResponse | null>(null);
   const [healthData, setHealthData] = useState<HealthInsightsResponse | null>(null);
@@ -197,9 +199,15 @@ export function InsightsPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
-          <h1 className="text-2xl font-semibold">Insights &amp; Reports</h1>
+          <h1 className="text-2xl font-semibold">
+            {tr("Insights & Reports", "ಒಳನೋಟಗಳು ಮತ್ತು ವರದಿಗಳು", "इनसाइट्स और रिपोर्ट")}
+          </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Descriptive personal summaries — patterns, not medical advice.
+            {tr(
+              "Descriptive personal summaries — patterns, not medical advice.",
+              "ವಿವರಣಾತ್ಮಕ ವೈಯಕ್ತಿಕ ಸಾರಾಂಶಗಳು — ಮಾದರಿಗಳು ಮಾತ್ರ, ವೈದ್ಯಕೀಯ ಸಲಹೆಯಲ್ಲ.",
+              "व्यक्तिगत सारांश और पैटर्न — चिकित्सीय सलाह नहीं।"
+            )}
           </p>
         </div>
 
@@ -215,7 +223,7 @@ export function InsightsPage() {
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              Weekly
+              {tr("Weekly", "ವಾರದ", "साप्ताहिक")}
             </button>
             <button
               type="button"
@@ -226,7 +234,7 @@ export function InsightsPage() {
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              Monthly
+              {tr("Monthly", "ತಿಂಗಳ", "मासिक")}
             </button>
           </div>
 
@@ -255,7 +263,7 @@ export function InsightsPage() {
             onClick={() => window.print()}
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            Print / PDF
+            {tr("Print / PDF", "ಪ್ರಿಂಟ್ / PDF", "प्रिंट / PDF")}
           </Button>
         </div>
       </div>
@@ -274,7 +282,7 @@ export function InsightsPage() {
           <div className="text-center">
             <div className="text-sm font-semibold">{activeReport.bounds.label}</div>
             <div className="text-[11px] text-[var(--text-secondary)]">
-              Compared with {activeReport.bounds.prevLabel}
+              {tr("Compared with", "ಇದರೊಂದಿಗೆ ಹೋಲಿಕೆ", "तुलना")} {activeReport.bounds.prevLabel}
             </div>
           </div>
           <button
@@ -298,10 +306,10 @@ export function InsightsPage() {
       ) : reportError || !activeSummary || !activeDelta ? (
         <Card className="text-center">
           <p role="alert" className="text-sm text-[var(--danger)]">
-            {reportError ?? "Could not load period report"}
+            {reportError ?? tr("Could not load period report", "ವರದಿಯನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ", "रिपोर्ट लोड नहीं हो सकी")}
           </p>
           <Button className="mt-4" onClick={() => void loadReport()}>
-            Try again
+            {tr("Try again", "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ", "फिर से कोशिश करें")}
           </Button>
         </Card>
       ) : (
@@ -309,9 +317,11 @@ export function InsightsPage() {
           {!activeSummary.dataQuality.hasEnoughData && (
             <Card className="border-[var(--amber)]/40 bg-[var(--amber-soft)]">
               <p className="text-xs text-[var(--amber-ink)]">
-                Sparse data notice: {activeSummary.dataQuality.activeDays} active day(s) logged in this{" "}
-                {mode === "weekly" ? "week" : "month"} (recommended ≥{" "}
-                {activeSummary.dataQuality.minDaysRequired} days for clearer patterns).
+                {tr(
+                  `Sparse data notice: ${activeSummary.dataQuality.activeDays} active day(s) logged in this ${mode === "weekly" ? "week" : "month"} (recommended ≥ ${activeSummary.dataQuality.minDaysRequired} days for clearer patterns).`,
+                  `ಕಡಿಮೆ ಡೇಟಾ ಸೂಚನೆ: ಈ ಅವಧಿಯಲ್ಲಿ ${activeSummary.dataQuality.activeDays} ಸಕ್ರಿಯ ದಿನಗಳನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ (ಸ್ಪಷ್ಟ ಮಾದರಿಗಳಿಗೆ ಕನಿಷ್ಠ ${activeSummary.dataQuality.minDaysRequired} ದಿನಗಳು ಶಿಫಾರಸು).`,
+                  `कम डेटा सूचना: इस अवधि में ${activeSummary.dataQuality.activeDays} सक्रिय दिन दर्ज हैं (स्पष्ट पैटर्न के लिए कम से कम ${activeSummary.dataQuality.minDaysRequired} दिन अनुशंसित हैं)।`
+                )}
               </p>
             </Card>
           )}
@@ -326,20 +336,23 @@ export function InsightsPage() {
             {/* 1. Habits & Hydration */}
             <Card>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold">Habits &amp; Hydration</h2>
+                <h2 className="text-base font-semibold">
+                  {tr("Habits & Hydration", "ಅಭ್ಯಾಸಗಳು ಮತ್ತು ನೀರು", "आदतें और पानी")}
+                </h2>
                 <Badge tone="neutral">
-                  {activeSummary.habitsAndHydration.daysWithWaterLogged}/{activeSummary.totalDays} water days
+                  {activeSummary.habitsAndHydration.daysWithWaterLogged}/{activeSummary.totalDays}{" "}
+                  {tr("water days", "ನೀರಿನ ದಿನಗಳು", "पानी के दिन")}
                 </Badge>
               </div>
               <div className="mb-3 text-xs text-[var(--text-secondary)]">
-                Avg daily water:{" "}
+                {tr("Avg daily water:", "ಸರಾಸರಿ ದೈನಂದಿನ ನೀರು:", "औसत दैनिक पानी:")}{" "}
                 <span className="font-semibold text-[var(--text-primary)]">
                   {activeSummary.habitsAndHydration.avgDailyWaterMl !== null
                     ? `${activeSummary.habitsAndHydration.avgDailyWaterMl} ml`
                     : "—"}
                 </span>
                 {activeSummary.habitsAndHydration.waterTargetMl !== null &&
-                  ` (target ${activeSummary.habitsAndHydration.waterTargetMl} ml · met ${activeSummary.habitsAndHydration.daysWaterTargetMet}d)`}
+                  ` (${tr("target", "ಗುರಿ", "लक्ष्य")} ${activeSummary.habitsAndHydration.waterTargetMl} ml · ${tr("met", "ಪೂರ್ಣ", "पूरा")} ${activeSummary.habitsAndHydration.daysWaterTargetMet}d)`}
                 {formatDelta(activeDelta.waterAvgDeltaMl, "ml") && (
                   <span className="ml-1.5 text-[var(--text-muted)]">
                     · {formatDelta(activeDelta.waterAvgDeltaMl, "ml")}
@@ -347,31 +360,39 @@ export function InsightsPage() {
                 )}
               </div>
               <div className="space-y-2">
-                {activeSummary.habitsAndHydration.dailyHabits.slice(0, 6).map((h) => (
-                  <div key={h.key} className="space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span>{h.label}</span>
-                      <span className="text-[var(--text-secondary)]">
-                        {h.daysCompleted}/{h.totalDays}d ({h.consistencyPct}%)
-                      </span>
+                {activeSummary.habitsAndHydration.dailyHabits.slice(0, 6).map((h) => {
+                  const localized = localizeHabit(h.key, h.label);
+                  return (
+                    <div key={h.key} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span>{localized}</span>
+                        <span className="text-[var(--text-secondary)]">
+                          {h.daysCompleted}/{h.totalDays}d ({h.consistencyPct}%)
+                        </span>
+                      </div>
+                      <ProgressBar value={h.daysCompleted} max={h.totalDays} label={localized} />
                     </div>
-                    <ProgressBar value={h.daysCompleted} max={h.totalDays} label={h.label} />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </Card>
 
             {/* 2. Nutrition & Meals */}
             <Card>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold">Nutrition &amp; Meals (approx.)</h2>
+                <h2 className="text-base font-semibold">
+                  {tr("Nutrition & Meals (approx.)", "ಪೋಷಣೆ ಮತ್ತು ಊಟಗಳು (ಅಂದಾಜು)", "पोषण और भोजन (लगभग)")}
+                </h2>
                 <Badge tone="neutral">
-                  {activeSummary.nutritionAndMeals.daysWithMeals}d · {activeSummary.nutritionAndMeals.totalMeals} meals
+                  {activeSummary.nutritionAndMeals.daysWithMeals}d · {activeSummary.nutritionAndMeals.totalMeals}{" "}
+                  {tr("meals", "ಊಟಗಳು", "भोजन")}
                 </Badge>
               </div>
               <dl className="grid grid-cols-3 gap-2 text-xs">
                 <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
-                  <dt className="text-[var(--text-secondary)]">Avg protein</dt>
+                  <dt className="text-[var(--text-secondary)]">
+                    {tr("Avg protein", "ಸರಾಸರಿ ಪ್ರೋಟೀನ್", "औसत प्रोटीन")}
+                  </dt>
                   <dd className="mt-0.5 text-sm font-semibold">
                     {activeSummary.nutritionAndMeals.avgDailyProteinG !== null
                       ? `${activeSummary.nutritionAndMeals.avgDailyProteinG} g`
@@ -384,7 +405,9 @@ export function InsightsPage() {
                   )}
                 </div>
                 <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
-                  <dt className="text-[var(--text-secondary)]">Avg fibre</dt>
+                  <dt className="text-[var(--text-secondary)]">
+                    {tr("Avg fibre", "ಸರಾಸರಿ ನಾರು", "औसत फाइबर")}
+                  </dt>
                   <dd className="mt-0.5 text-sm font-semibold">
                     {activeSummary.nutritionAndMeals.avgDailyFibreG !== null
                       ? `${activeSummary.nutritionAndMeals.avgDailyFibreG} g`
@@ -392,7 +415,9 @@ export function InsightsPage() {
                   </dd>
                 </div>
                 <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
-                  <dt className="text-[var(--text-secondary)]">Avg energy</dt>
+                  <dt className="text-[var(--text-secondary)]">
+                    {tr("Avg energy", "ಸರಾಸರಿ ಶಕ್ತಿ", "औसत ऊर्जा")}
+                  </dt>
                   <dd className="mt-0.5 text-sm font-semibold">
                     {activeSummary.nutritionAndMeals.avgDailyKcal !== null
                       ? `${activeSummary.nutritionAndMeals.avgDailyKcal} kcal`
@@ -402,7 +427,7 @@ export function InsightsPage() {
               </dl>
               <div className="mt-3 flex flex-wrap gap-3 text-xs text-[var(--text-secondary)]">
                 <span>
-                  Avg satisfaction:{" "}
+                  {tr("Avg satisfaction:", "ಸರಾಸರಿ ತೃಪ್ತಿ:", "औसत संतुष्टि:")}{" "}
                   <strong className="text-[var(--text-primary)]">
                     {activeSummary.nutritionAndMeals.avgSatisfaction !== null
                       ? `${activeSummary.nutritionAndMeals.avgSatisfaction}/5`
@@ -410,7 +435,7 @@ export function InsightsPage() {
                   </strong>
                 </span>
                 <span>
-                  Avg fullness:{" "}
+                  {tr("Avg fullness:", "ಸರಾಸರಿ ಹೊಟ್ಟೆ ತುಂಬಿರುವಿಕೆ:", "औसत पूर्णता:")}{" "}
                   <strong className="text-[var(--text-primary)]">
                     {activeSummary.nutritionAndMeals.avgFullness !== null
                       ? `${activeSummary.nutritionAndMeals.avgFullness}/5`
@@ -420,17 +445,25 @@ export function InsightsPage() {
               </div>
               {activeSummary.nutritionAndMeals.missingDataItemCount > 0 && (
                 <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-                  Estimated totals: {activeSummary.nutritionAndMeals.missingDataItemCount} logged item(s) had missing nutrient fields.
+                  {tr(
+                    `Estimated totals: ${activeSummary.nutritionAndMeals.missingDataItemCount} logged item(s) had missing nutrient fields.`,
+                    `ಅಂದಾಜು ಒಟ್ಟು: ${activeSummary.nutritionAndMeals.missingDataItemCount} ಪದಾರ್ಥಗಳ ಪೋಷಕಾಂಶ ಮಾಹಿತಿ ಅಪೂರ್ಣವಾಗಿದೆ.`,
+                    `अनुमानित कुल: ${activeSummary.nutritionAndMeals.missingDataItemCount} दर्ज खाद्य पदार्थों में कुछ पोषक मान उपलब्ध नहीं थे।`
+                  )}
                 </p>
               )}
             </Card>
 
             {/* 3. Body, Sleep, Outdoor & Check-ins */}
             <Card>
-              <h2 className="mb-2 text-base font-semibold">Body, Sleep &amp; Check-ins</h2>
+              <h2 className="mb-2 text-base font-semibold">
+                {tr("Body, Sleep & Check-ins", "ದೇಹ, ನಿದ್ರೆ ಮತ್ತು ಚೆಕ್-ಇನ್", "शरीर, नींद और चेक-इन")}
+              </h2>
               <dl className="grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
-                  <dt className="text-[var(--text-secondary)]">Avg weight</dt>
+                  <dt className="text-[var(--text-secondary)]">
+                    {tr("Avg weight", "ಸರಾಸರಿ ತೂಕ", "औसत वजन")}
+                  </dt>
                   <dd className="mt-0.5 text-sm font-semibold">
                     {activeSummary.health.weight.avgKg !== null
                       ? `${activeSummary.health.weight.avgKg} kg`
@@ -443,7 +476,9 @@ export function InsightsPage() {
                   )}
                 </div>
                 <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
-                  <dt className="text-[var(--text-secondary)]">Avg sleep</dt>
+                  <dt className="text-[var(--text-secondary)]">
+                    {tr("Avg sleep", "ಸರಾಸರಿ ನಿದ್ರೆ", "औसत नींद")}
+                  </dt>
                   <dd className="mt-0.5 text-sm font-semibold">
                     {formatDurationMin(activeSummary.health.sleep.avgDurationMinutes)}
                   </dd>
@@ -454,13 +489,17 @@ export function InsightsPage() {
                   )}
                 </div>
                 <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
-                  <dt className="text-[var(--text-secondary)]">Outdoor total</dt>
+                  <dt className="text-[var(--text-secondary)]">
+                    {tr("Outdoor total", "ಒಟ್ಟು ಹೊರಾಂಗಣ", "कुल बाहरी समय")}
+                  </dt>
                   <dd className="mt-0.5 text-sm font-semibold">
-                    {activeSummary.health.outdoor.totalMinutes} min
+                    {activeSummary.health.outdoor.totalMinutes} {tr("min", "ನಿಮಿಷ", "मिनट")}
                   </dd>
                 </div>
                 <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
-                  <dt className="text-[var(--text-secondary)]">Check-in avgs (1–5)</dt>
+                  <dt className="text-[var(--text-secondary)]">
+                    {tr("Check-in avgs (1–5)", "ಚೆಕ್-ಇನ್ ಸರಾಸರಿ (1–5)", "चेक-इन औसत (1–5)")}
+                  </dt>
                   <dd className="mt-0.5 text-xs font-medium">
                     E: {activeSummary.health.checkins.avgEnergy ?? "—"} · A:{" "}
                     {activeSummary.health.checkins.avgAppetite ?? "—"} · W:{" "}
@@ -470,12 +509,12 @@ export function InsightsPage() {
                 {activeSummary.health.activity && activeSummary.health.activity.daysLogged > 0 && (
                   <div className="col-span-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
                     <dt className="text-[var(--text-secondary)]">
-                      Daily activity ({activeSummary.health.activity.daysLogged}d)
+                      {tr("Daily activity", "ದೈನಂದಿನ ಚಟುವಟಿಕೆ", "दैनिक गतिविधि")} ({activeSummary.health.activity.daysLogged}d)
                     </dt>
                     <dd className="mt-0.5 flex flex-wrap gap-3 text-xs font-medium">
                       {activeSummary.health.activity.avgSteps !== null && (
                         <span>
-                          Avg steps:{" "}
+                          {tr("Avg steps:", "ಸರಾಸರಿ ಹೆಜ್ಜೆಗಳು:", "औसत कदम:")}{" "}
                           <strong className="text-[var(--text-primary)]">
                             {activeSummary.health.activity.avgSteps.toLocaleString()}
                           </strong>
@@ -483,7 +522,7 @@ export function InsightsPage() {
                       )}
                       {activeSummary.health.activity.avgDistanceMeters !== null && (
                         <span>
-                          Avg distance:{" "}
+                          {tr("Avg distance:", "ಸರಾಸರಿ ದೂರ:", "औसत दूरी:")}{" "}
                           <strong className="text-[var(--text-primary)]">
                             {(activeSummary.health.activity.avgDistanceMeters / 1000).toFixed(1)} km
                           </strong>
@@ -491,7 +530,7 @@ export function InsightsPage() {
                       )}
                       {activeSummary.health.activity.avgRestingHrBpm !== null && (
                         <span>
-                          Avg resting HR:{" "}
+                          {tr("Avg resting HR:", "ಸರಾಸರಿ ಹೃದಯ ಬಡಿತ:", "औसत रेस्टिंग HR:")}{" "}
                           <strong className="text-[var(--text-primary)]">
                             {activeSummary.health.activity.avgRestingHrBpm} bpm
                           </strong>
@@ -505,28 +544,35 @@ export function InsightsPage() {
 
             {/* 4. Supplements & Workouts */}
             <Card>
-              <h2 className="mb-2 text-base font-semibold">Supplements &amp; Workouts</h2>
+              <h2 className="mb-2 text-base font-semibold">
+                {tr("Supplements & Workouts", "ಸಪ್ಲಿಮೆಂಟ್‌ಗಳು ಮತ್ತು ವ್ಯಾಯಾಮ", "सप्लीमेंट्स और वर्कआउट")}
+              </h2>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
-                  <div className="text-[var(--text-secondary)]">Supplements</div>
+                  <div className="text-[var(--text-secondary)]">
+                    {tr("Supplements", "ಸಪ್ಲಿಮೆಂಟ್‌ಗಳು", "सप्लीमेंट्स")}
+                  </div>
                   <div className="mt-0.5 text-sm font-semibold">
                     {activeSummary.supplementsAndWorkouts.supplements.adherencePct !== null
-                      ? `${activeSummary.supplementsAndWorkouts.supplements.adherencePct}% taken`
+                      ? `${activeSummary.supplementsAndWorkouts.supplements.adherencePct}% ${tr("taken", "ತೆಗೆದುಕೊಂಡಿದೆ", "लिया गया")}`
                       : "—"}
                   </div>
                   <div className="text-[10px] text-[var(--text-muted)]">
-                    Taken: {activeSummary.supplementsAndWorkouts.supplements.takenCount} · Skipped:{" "}
-                    {activeSummary.supplementsAndWorkouts.supplements.skippedCount}
+                    {tr("Taken", "ತೆಗೆದುಕೊಂಡಿದೆ", "लिया")}: {activeSummary.supplementsAndWorkouts.supplements.takenCount} ·{" "}
+                    {tr("Skipped", "ಬಿಟ್ಟಿದೆ", "छोड़ा")}: {activeSummary.supplementsAndWorkouts.supplements.skippedCount}
                   </div>
                 </div>
                 <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-2.5">
-                  <div className="text-[var(--text-secondary)]">Workouts</div>
+                  <div className="text-[var(--text-secondary)]">
+                    {tr("Workouts", "ವ್ಯಾಯಾಮಗಳು", "वर्कआउट")}
+                  </div>
                   <div className="mt-0.5 text-sm font-semibold">
-                    {activeSummary.supplementsAndWorkouts.workouts.totalSessions} sessions (
-                    {activeSummary.supplementsAndWorkouts.workouts.totalMinutes} min)
+                    {activeSummary.supplementsAndWorkouts.workouts.totalSessions}{" "}
+                    {tr("sessions", "ಅವಧಿಗಳು", "सत्र")} (
+                    {activeSummary.supplementsAndWorkouts.workouts.totalMinutes} {tr("min", "ನಿಮಿಷ", "मिनट")})
                   </div>
                   <div className="text-[10px] text-[var(--text-muted)]">
-                    Strength: {activeSummary.supplementsAndWorkouts.workouts.strengthSessions}
+                    {tr("Strength", "ಬಲ ತರಬೇತಿ", "स्ट्रेंथ")}: {activeSummary.supplementsAndWorkouts.workouts.strengthSessions}
                     {activeSummary.supplementsAndWorkouts.workouts.strengthTarget !== null &&
                       ` / ${activeSummary.supplementsAndWorkouts.workouts.strengthTarget}`}
                   </div>
@@ -538,34 +584,145 @@ export function InsightsPage() {
           {/* 5. Food Spend & Waste Summary */}
           <Card>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-base font-semibold">Food Expenses &amp; Pantry Waste</h2>
-              <span className="text-base font-semibold">
+              <h2 className="text-base font-semibold">
+                {tr("Food Expenses & Pantry Waste", "ಆಹಾರ ವೆಚ್ಚ ಮತ್ತು ವ್ಯರ್ಥ", "भोजन खर्च और पैंट्री व्यर्थ")}
+              </h2>
+              <span className="font-metric text-base font-semibold">
                 ₹{activeSummary.expensesAndInventory.totalSpentInr}
               </span>
             </div>
             <div className="mt-1 flex flex-wrap gap-3 text-xs text-[var(--text-secondary)]">
               {activeSummary.expensesAndInventory.monthlyBudgetInr !== null && (
                 <span>
-                  Monthly budget: ₹{activeSummary.expensesAndInventory.monthlyBudgetInr} (
+                  {tr("Monthly budget", "ತಿಂಗಳ ಬಜೆಟ್", "मासिक बजट")}: ₹{activeSummary.expensesAndInventory.monthlyBudgetInr} (
                   {activeSummary.expensesAndInventory.remainingInr! >= 0
-                    ? `₹${activeSummary.expensesAndInventory.remainingInr} remaining`
-                    : `₹${Math.abs(activeSummary.expensesAndInventory.remainingInr!)} over`}
+                    ? `₹${activeSummary.expensesAndInventory.remainingInr} ${tr("remaining", "ಉಳಿದಿದೆ", "शेष")}`
+                    : `₹${Math.abs(activeSummary.expensesAndInventory.remainingInr!)} ${tr("over", "ಹೆಚ್ಚು", "अधिक")}`}
                   )
                 </span>
               )}
               <span>
-                Expired/waste entries: {activeSummary.expensesAndInventory.wasteEntryCount} (qty{" "}
+                {tr("Expired/waste entries:", "ಅವಧಿ ಮೀರಿದ / ವ್ಯರ್ಥ:", "व्यर्थ प्रविष्टियाँ:")} {activeSummary.expensesAndInventory.wasteEntryCount} (qty{" "}
                 {activeSummary.expensesAndInventory.wasteTotalQty})
               </span>
               {activeSummary.expensesAndInventory.byCategory[0] && (
                 <span>
-                  Top category:{" "}
+                  {tr("Top category:", "ಮುಖ್ಯ ವಿಭಾಗ:", "प्रमुख श्रेणी:")}{" "}
                   {EXPENSE_CATEGORY_LABELS[activeSummary.expensesAndInventory.byCategory[0].category]} (₹
                   {activeSummary.expensesAndInventory.byCategory[0].amountInr})
                 </span>
               )}
             </div>
           </Card>
+
+          {/* 6. P25 — Descriptive Routine Pattern Explorer */}
+          {activeSummary.patterns && (
+            <Card>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Compass className="h-4 w-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                  <h2 className="font-display text-base font-semibold">
+                    {tr("Routine Pattern Explorer", "ದಿನಚರಿ ಮಾದರಿ ಪರಿಶೋಧಕ", "रूटीन पैटर्न एक्सप्लोरर")}
+                  </h2>
+                </div>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {tr("Descriptive observations only", "ವಿವರಣಾತ್ಮಕ ಅವಲೋಕನಗಳು ಮಾತ್ರ", "केवल वर्णनात्मक अवलोकन")}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                {tr(
+                  "Compares your own logged days side by side — observational patterns, not causation or medical advice.",
+                  "ನಿಮ್ಮ ಸ್ವಂತ ದಾಖಲಿಸಿದ ದಿನಗಳನ್ನು ಪಕ್ಕಪಕ್ಕದಲ್ಲಿ ಹೋಲಿಸುತ್ತದೆ — ವೈದ್ಯಕೀಯ ಸಲಹೆಯಲ್ಲ.",
+                  "आपके दर्ज किए गए दिनों की तुलना करता है — यह केवल अवलोकन है, चिकित्सीय सलाह नहीं।"
+                )}
+              </p>
+
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                {/* Pattern 1: Breakfast vs Protein */}
+                <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 p-3 text-xs">
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    {tr("Breakfast vs Daily Protein", "ತಿಂಡಿ ಮತ್ತು ದೈನಂದಿನ ಪ್ರೋಟೀನ್", "नाश्ता बनाम दैनिक प्रोटीन")}
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[var(--text-secondary)]">
+                        {tr("With breakfast", "ತಿಂಡಿ ಇರುವ ದಿನ", "नाश्ते वाले दिन")} ({activeSummary.patterns.breakfastVsProtein.breakfastDays}d)
+                      </span>
+                      <span className="font-metric font-semibold text-[var(--text-primary)]">
+                        {activeSummary.patterns.breakfastVsProtein.avgProteinWithBreakfastG !== null
+                          ? `${activeSummary.patterns.breakfastVsProtein.avgProteinWithBreakfastG} g`
+                          : "—"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[var(--text-secondary)]">
+                        {tr("Without breakfast", "ತಿಂಡಿ ಇಲ್ಲದ ದಿನ", "बिना नाश्ते के दिन")} ({activeSummary.patterns.breakfastVsProtein.nonBreakfastDays}d)
+                      </span>
+                      <span className="font-metric font-semibold text-[var(--text-primary)]">
+                        {activeSummary.patterns.breakfastVsProtein.avgProteinWithoutBreakfastG !== null
+                          ? `${activeSummary.patterns.breakfastVsProtein.avgProteinWithoutBreakfastG} g`
+                          : "—"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pattern 2: Workout Days vs Hydration & Energy */}
+                <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 p-3 text-xs">
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    {tr("Workout vs Rest Days", "ವ್ಯಾಯಾಮ ಮತ್ತು ವಿಶ್ರಾಂತಿ ದಿನಗಳು", "वर्कआउट बनाम विश्राम दिन")}
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[var(--text-secondary)]">
+                        {tr("Workout days", "ವ್ಯಾಯಾಮ ದಿನ", "वर्कआउट दिन")} ({activeSummary.patterns.workoutVsHydrationAndEnergy.workoutDays}d)
+                      </span>
+                      <span className="font-metric font-semibold text-[var(--text-primary)]">
+                        {activeSummary.patterns.workoutVsHydrationAndEnergy.avgWaterOnWorkoutDaysMl !== null
+                          ? `${activeSummary.patterns.workoutVsHydrationAndEnergy.avgWaterOnWorkoutDaysMl} ml`
+                          : "—"}
+                        {activeSummary.patterns.workoutVsHydrationAndEnergy.avgEnergyOnWorkoutDays !== null
+                          ? ` · E ${activeSummary.patterns.workoutVsHydrationAndEnergy.avgEnergyOnWorkoutDays}/5`
+                          : ""}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[var(--text-secondary)]">
+                        {tr("Rest days", "ವಿಶ್ರಾಂತಿ ದಿನ", "विश्राम दिन")} ({activeSummary.patterns.workoutVsHydrationAndEnergy.restDays}d)
+                      </span>
+                      <span className="font-metric font-semibold text-[var(--text-primary)]">
+                        {activeSummary.patterns.workoutVsHydrationAndEnergy.avgWaterOnRestDaysMl !== null
+                          ? `${activeSummary.patterns.workoutVsHydrationAndEnergy.avgWaterOnRestDaysMl} ml`
+                          : "—"}
+                        {activeSummary.patterns.workoutVsHydrationAndEnergy.avgEnergyOnRestDays !== null
+                          ? ` · E ${activeSummary.patterns.workoutVsHydrationAndEnergy.avgEnergyOnRestDays}/5`
+                          : ""}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pattern 3: Outside Food Spend Share */}
+                <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 p-3 text-xs">
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    {tr("Outside Food Spend Share", "ಹೊರಗಿನ ಆಹಾರ ವೆಚ್ಚದ ಪಾಲು", "बाहरी भोजन खर्च का हिस्सा")}
+                  </div>
+                  <div className="mt-2">
+                    <div className="font-metric text-lg font-semibold text-[var(--text-primary)]">
+                      {activeSummary.patterns.outsideFoodSpendShare.outsideFoodPct !== null
+                        ? `${activeSummary.patterns.outsideFoodSpendShare.outsideFoodPct}%`
+                        : "—"}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                      {activeSummary.patterns.outsideFoodSpendShare.totalSpentInr > 0
+                        ? `₹${activeSummary.patterns.outsideFoodSpendShare.outsideFoodInr} / ₹${activeSummary.patterns.outsideFoodSpendShare.totalSpentInr}`
+                        : tr("Log food expenses to compare.", "ಹೋಲಿಸಲು ಆಹಾರ ವೆಚ್ಚ ದಾಖಲಿಸಿ.", "तुलना के लिए भोजन खर्च दर्ज करें।")}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          )}
 
           {/* Lazy-loaded Period Charts */}
           <Suspense fallback={<Skeleton className="h-64 w-full" />}>

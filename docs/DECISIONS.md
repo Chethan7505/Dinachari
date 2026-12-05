@@ -13,7 +13,7 @@ This document records the technical choices, free-tier limits, documentation URL
 | **PostgreSQL Row Level Security (RLS)** | Enabled **and forced** (`FORCE ROW LEVEL SECURITY`) on `user_profiles` and `sessions`. Because Neon's default owner role belongs to `neon_superuser` (which has `BYPASSRLS` and ignores all RLS policies even with `FORCE ROW LEVEL SECURITY`), a migration creates a restricted SQL role `app_user` (`NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`) for runtime `DATABASE_URL` queries, while `DIRECT_URL` keeps the owner role for migrations and seeding only. At API boot, `assertNonBypassRlsRole()` queries `pg_roles` for `current_user` and refuses to start if `rolsuper` or `rolbypassrls` is true. Every request wraps DB access in `prisma.$transaction` with `SELECT set_config('app.current_user_id', $userId, true)` (transaction-local, safe with Neon PgBouncer transaction pooling). Session lookup before `userId` is known uses `app.current_session_token_hash`. | Included in PostgreSQL / Neon Free. | [Neon Managing Roles](https://neon.com/docs/manage/roles), [Prisma RLS with PgBouncer](https://www.prisma.io/docs/orm/prisma-client/queries/transactions) |
 | **CSRF & Rate Limiting** | State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) verify `Origin` against `APP_URL` and match `X-CSRF-Token` header against the `dinachari_csrf` cookie. Auth routes are rate-limited (60 req / 15 min per IP). | Built into Express / open-source packages. | N/A |
 
-## 2. Dependencies Added (All Free / Open-Source, Rs 0)
+## 2. Dependencies Added (Open-Source)
 
 ### Root
 - `concurrently` (MIT, free): Runs `api` and `web` dev servers together with `npm run dev`.
@@ -147,7 +147,7 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 
 - **Swappable provider (`AiFoodProvider`):** `GroqFoodProvider` uses native Node `fetch` against Groq's OpenAI-compatible API (`/openai/v1/chat/completions` and `/models`). Model IDs are read from `GROQ_TEXT_MODEL` / `GROQ_VISION_MODEL` env vars with a cached `/models` lookup fallback, never hardcoded. `GROQ_API_KEY` stays strictly server-side.
 - **Privacy (zero photo retention):** Plate photos are compressed client-side via Canvas (`<= 1024px`, JPEG), sent in memory as base64 to `POST /api/ai/estimate-photo`, forwarded to Groq, and discarded immediately after the response—never written to disk, database, or object storage.
-- **Voice input:** Uses the browser's native Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`, ₹0) and hides the mic button when unsupported.
+- **Voice input:** Uses the browser's native Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) and hides the mic button when unsupported.
 - **Confirmation-gated & quota-capped:** AI estimation never creates `Meal` rows automatically. Users review, match/edit quantities against Dinachari's `Food` DB, and confirm (`POST /api/meals` with `source = AI_CONFIRMED`), followed by the existing habit-credit flow. Per-user daily usage is tracked in RLS-enforced `ai_usage_logs` (`AI_DAILY_USER_LIMIT`, default `10/day`) with clean fallback to manual meal logging when unconfigured or capped.
 
 ## Groq 404 Rectification & Phase 8 — Wearable Integration (Health Connect / NoiseFit)
@@ -164,7 +164,7 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 
 ## Batch 1 — Findings Resolution, Profile Editing & Mobile/Offline Hardening
 
-- **Zero new dependencies (₹0 forever):** All Batch 1 fixes and enhancements (including Proposals **P01**, **P02**, and **P24**) use existing dependencies and standard Web/Node APIs only—no paid services, external APIs, or added npm packages.
+- **Zero new dependencies:** All Batch 1 fixes and enhancements (including Proposals **P01**, **P02**, and **P24**) use existing dependencies and standard Web/Node APIs only—no external paid APIs or added npm packages.
 - **Database & transaction safety:**
   - `PUT /api/meals/:id` checks for existing `HabitLog` entries before inserting rather than catching `P2002` inside a PostgreSQL transaction (preventing PG `25P02` aborted transaction errors).
   - `DELETE /api/foods/:id` performs a soft delete (`isActive = false`) so historical meals referencing a custom food are preserved.
@@ -188,7 +188,7 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 
 ## Batch 2 — Everyday PG & Student Nutrition Superpowers & Modern UI Redesign
 
-- **Zero new paid dependencies or services (₹0 forever):** All Batch 2 features (**P03** PG Mess Menu Calendar, **P04** Rule-Based "What Should I Eat Next?", **P16** Multi-Add Food Picker & Copy Recent Meal, **P23** Food Favourites & PG Prep-Type Filtering) run entirely on the existing React/Vite/Tailwind + Express/Prisma/PostgreSQL stack with zero added npm packages and zero AI billing requirements.
+- **Zero new dependencies:** All Batch 2 features (**P03** PG Mess Menu Calendar, **P04** Rule-Based "What Should I Eat Next?", **P16** Multi-Add Food Picker & Copy Recent Meal, **P23** Food Favourites & PG Prep-Type Filtering) run entirely on the existing React/Vite/Tailwind + Express/Prisma/PostgreSQL stack with zero added npm packages.
 - **Additive schema & strict RLS (`20261203000012_batch2_nutrition_superpowers`):**
   - Added `FoodPrepType` enum (`NO_COOK`, `KETTLE`, `STOVE`, `READY_TO_EAT`) and nullable `foods.prep_type` column (inferred transparently in `api/src/domain/messMenu.ts` for existing seeded foods).
   - Added 4 user-owned tables: `user_favorite_foods`, `mess_menus`, `mess_menu_slots`, and `mess_menu_slot_items` — each with `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, strict `current_setting('app.current_user_id', true)::uuid` isolation policies, `GRANT SELECT, INSERT, UPDATE, DELETE` to `app_user`, and coverage in `api/tests/rls.live.test.ts`.
@@ -204,7 +204,7 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 
 ## Live Watch Auto-Sync & Batch 3 — Packaged Foods, PG Recipes & Pantry Value
 
-- **Zero paid dependencies or cloud relays (₹0 forever):** All Live Sync, Barcode Lookup, Recipe Builder, Auto-Grocery Planner, and Protein Value analytics run with zero new npm packages and zero paid services.
+- **Zero new dependencies or cloud relays:** All Live Sync, Barcode Lookup, Recipe Builder, Auto-Grocery Planner, and Protein Value analytics run with zero new npm packages.
 - **Automatic Live Watch Sync (`POST /api/wearables/live-sync`):**
   - Because Google Fit REST APIs are being retired, Android Health Connect is strictly on-device, and NoiseFit has no public consumer cloud API, Dinachari provides per-user hashed Bearer sync tokens (`wearable_sync_tokens` table with `ENABLE` + `FORCE ROW LEVEL SECURITY` and `app.current_sync_token_hash` lookup policy matching `sessions`).
   - Raw tokens (`dnc_live_...`) are shown once at creation, stored strictly as SHA-256 hashes, revocable anytime, and verified with timing-safe equality. Live pushes reuse the exact `classifyWearableImport` deduplication, manual-record-protection, and habit-reconciliation pipeline.
@@ -220,7 +220,7 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 
 ## Batch 4 — Flexible Life Modes, Custom Habits, Reflections, Workout PRs/Timer & Supplement Refills
 
-- **Zero new dependencies or paid services (₹0 forever):** All Batch 4 features (**P08** Flexible Life Modes, **P09** Missed-Habit Context Tags & Gentle Weekly Review, **P10** Workout PRs/Last-Session Hints/Rest Timer & Gentle Weight Checkpoints, **P17** Custom Habit Builder & Diet-Aware Packs, **P18** Multi-Dose Supplement Schedule Editor & Bottle Refill Countdown, **P22** Custom Water Bottle Presets) run strictly on existing React/Tailwind/Express/Prisma/PostgreSQL primitives with zero added npm packages.
+- **Zero new dependencies:** All Batch 4 features (**P08** Flexible Life Modes, **P09** Missed-Habit Context Tags & Gentle Weekly Review, **P10** Workout PRs/Last-Session Hints/Rest Timer & Gentle Weight Checkpoints, **P17** Custom Habit Builder & Diet-Aware Packs, **P18** Multi-Dose Supplement Schedule Editor & Bottle Refill Countdown, **P22** Custom Water Bottle Presets) run strictly on existing React/Tailwind/Express/Prisma/PostgreSQL primitives with zero added npm packages.
 - **Additive schema & strict RLS (`20261204000014_batch4_modes_habits_refills`):**
   - Added `LifeModeType` enum (`SICK_REST`, `EXAM_WEEK`, `TRAVEL`, `FESTIVAL_HOME`), `user_profiles.water_presets_ml`, `habit_definitions.is_custom` + `archived_at`, and optional bottle tracking columns (`servings_remaining`, `low_stock_threshold`, `linked_grocery_name`) on `supplements`.
   - Added 3 user-owned tables: `life_mode_periods`, `habit_skip_contexts`, and `weekly_reflections` — each with `user_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, strict `current_setting('app.current_user_id', true)::uuid` isolation policies, `GRANT SELECT, INSERT, UPDATE, DELETE` to `app_user`, and coverage in `api/tests/rls.live.test.ts`.
@@ -237,20 +237,25 @@ All domain calculations in `api/src/domain/nutrition.ts` are pure functions, lab
 
 ## Batch 5, Nutrition Accuracy, Guest Mode, Guided Workout Coach & Multi-Language (EN / KN / HI)
 
-- **Zero paid dependencies or cloud services (₹0 forever):** All upgrades use native Web APIs (Web Speech API, Web Audio API, CSS `@media print`, SVG animations) and existing Express/Prisma/PostgreSQL primitives with zero added npm packages.
+- **Zero new dependencies:** All upgrades use native Web APIs (Web Speech API, Web Audio API, CSS `@media print`, SVG animations) and existing Express/Prisma/PostgreSQL primitives with zero added npm packages.
 - **Activity- & Goal-Aware Protein & Diet Suggestions:**
   - Replaced hardcoded sedentary `0.83 g/kg` protein with activity- and goal-aware rates (`0.83–1.8 g/kg/day`) combining **ICMR-NIN 2024** baseline and **ACSM/ISSN** active adult ranges, with conservative adjusted reference weight when `BMI >= 30`, activity-scaled hydration (`2000 / 2500 / 3000 ml`), and quick g/kg presets in Settings.
   - Upgraded `buildEatNextRecommendations` to exclude dry/raw ingredients (e.g. `Soya Chunks (Dry)`), deduplicate food families, and scale practical portions (`2 ×` servings) when protein gaps are large. Seeded Whey Protein, Hung Curd, and Roasted Sattu plus Kannada & Hindi aliases.
 - **Guest Mode, Neutral Watermarks, Conditional Budget & Contextual `?` Guides:**
   - Added "Explore as Guest" mode backed by stateless read-only public endpoints (`POST /api/public/estimate-targets`, `GET /api/foods/public`, `GET /api/public/workouts/guided-catalog`, `POST /api/public/workouts/preview-plan`); all personal logging and saving strictly requires Google Sign-In.
-  - Removed all prefilled personal defaults across inputs in favor of neutral demo placeholders, removed `(₹0)` UI labels, hid the optional Monthly Food Budget input behind an explicit `"I have a limited monthly food budget"` toggle in Onboarding and Settings, and added `?` `HelpGuideButton` overlays (including step-by-step Google Fit, Health Connect, and NoiseFit live sync & JSON/CSV export instructions).
+  - Removed all prefilled personal defaults across inputs in favor of neutral demo placeholders, hid the optional Monthly Food Budget input behind an explicit `"I have a limited monthly food budget"` toggle in Onboarding and Settings, and added `?` `HelpGuideButton` overlays (including step-by-step Google Fit, Health Connect, and NoiseFit live sync & JSON/CSV export instructions).
 - **Personalized Guided Workout Planner & Live Animated Audio Coach:**
   - `api/src/domain/workoutPlans.ts` provides 30 coached exercises (with benefits, form rules, Inhale/Exhale breathing cues, and safety notes), 12 curated Trainer Library routines across **Strength, HIIT, Yoga, and Mobility**, equipment-aware weekly plan generation (**Home — No equipment**, **Home — Dumbbells/Bands**, **Full Gym**), and accurate estimated duration calculation (`estimateRoutineDurationMinutes`).
   - Plans are persisted per user inside an RLS-protected `WorkoutTemplate` row (`__DINACHARI_GUIDED_PLAN__`) without requiring new database tables. Users can freely reorder, swap, add, or remove exercises and edit sets/reps/rest with live completion time updates.
   - `GuidedWorkoutPlayer` pairs 17 `prefers-reduced-motion`-safe biomechanical SVG animations, circular timers, and a Web Speech + Web Audio live coach (countdowns, benefits, form rules, breathing cues in EN/KN/HI), and auto-logs finished sessions (`POST /api/workouts/guided-complete`) directly into `WorkoutSession` + `strength_training` habit tracking.
-- **Multi-Language Support (`English`, `ಕನ್ನಡ`, `हिन्दी`) & Pantry Unit Normalization:**
-  - Added `LanguageProvider`, `useI18n`, and `LanguageSwitcher` (`web/src/lib/i18n.tsx`) with `Noto Sans Kannada` and `Noto Sans Devanagari` font support and localized Web Speech API voice matching (`en-IN`, `kn-IN`, `hi-IN`).
+- **Full Multi-Language UI (`English`, `ಕನ್ನಡ`, `हिन्दी`), Voice Search & Pantry Unit Normalization (`P13`):**
+  - Expanded `LanguageProvider`, `useI18n`, and `LanguageSwitcher` (`web/src/lib/i18n.tsx`) with page-wide translation across Home, Meals, Mess Menu, Health, Activity, Workouts, Insights, Foods, Pantry, Supplements, Settings, Onboarding, Landing, and Guest views, plus native browser Web Speech voice food search (`en-IN`, `kn-IN`, `hi-IN`).
   - Standardized Pantry stock/grocery units (`g`, `kg`, `ml`, `L`, `pcs`, `pack`, `scoops`, `bottle`, `dozen`), auto-synced units to linked food basis (`G`/`ML`), added human-readable unit formatting, and added compatible metric unit conversion (`g <-> kg`, `ml <-> L`) on inventory edits and grocery purchases (`convertCompatibleUnit`).
+- **Batch 5 Roadmap Completion (`P11`, `P14`, `P20`, `P25`):**
+  - **P11:** Added Web Push notification action buttons (`+250 ml water` quick-log action and `Open checklist`) in `web/src/sw.ts`.
+  - **P14:** Enhanced wearable CSV parsing (`api/src/domain/wearables.ts`) to auto-detect Google Fit Takeout `Daily activity metrics.csv` exports and extract deduplicated workout sessions alongside daily activity metrics.
+  - **P20:** Added `POST /api/account/restore` (`preview` and safe idempotent `restore` modes) and a Backup Preview & Restore panel inside `Settings → Data & Privacy`.
+  - **P25:** Added descriptive Routine Pattern Explorer metrics (`breakfastVsProtein`, `workoutVsHydrationAndEnergy`, `outsideFoodSpendShare`) to `computePeriodAnalytics` and surfaced them in `InsightsPage.tsx`.
 - **PWA Shortcuts, Body Measurement Trends & Printable PDF Reports:**
   - Added PWA launcher shortcuts in `vite.config.ts`, an optional Body Measurement Trends chart in `HealthCharts.tsx`, and a clean `@media print` / Print-to-PDF button in `InsightsPage.tsx`.
 

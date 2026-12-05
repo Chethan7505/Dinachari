@@ -16,6 +16,7 @@ import {
   type LifeModeType,
 } from "../lib/api";
 import { formatReadableDate } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { Button, Sheet, TextField } from "./ui";
 
 const LIFE_MODE_OPTIONS: Array<{
@@ -80,6 +81,7 @@ export function LifeModeBanner({
   onChanged: () => Promise<void>;
   onNotify: (msg: string, tone?: "neutral" | "danger") => void;
 }) {
+  const { tr } = useI18n();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [selectedMode, setSelectedMode] = useState<LifeModeType>("EXAM_WEEK");
   const [endDate, setEndDate] = useState("");
@@ -188,13 +190,13 @@ export function LifeModeBanner({
                   {activeMode.softenTargets && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)]/80 px-2.5 py-0.5">
                       <Sparkles className="h-3 w-3" aria-hidden="true" />
-                      Softened targets
+                      {tr("Softened targets", "ಮೃದು ಗುರಿಗಳು", "सौम्य लक्ष्य")}
                     </span>
                   )}
                   {activeMode.pauseReminders && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)]/80 px-2.5 py-0.5">
                       <BellOff className="h-3 w-3" aria-hidden="true" />
-                      Reminders paused
+                      {tr("Reminders paused", "ಜ್ಞಾಪನೆಗಳು ವಿರಾಮದಲ್ಲಿವೆ", "रिमाइंडर रुके हैं")}
                     </span>
                   )}
                 </div>
@@ -204,7 +206,7 @@ export function LifeModeBanner({
             {isEditable && (
               <div className="flex shrink-0 items-center gap-1.5">
                 <Button size="sm" variant="secondary" onClick={openSwitcher}>
-                  Switch
+                  {tr("Switch", "ಬದಲಿಸಿ", "बदलें")}
                 </Button>
                 <Button
                   size="sm"
@@ -214,7 +216,7 @@ export function LifeModeBanner({
                   aria-label="End life mode"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  End
+                  {tr("End", "ಮುಗಿಸಿ", "समाप्त")}
                 </Button>
               </div>
             )}
@@ -225,13 +227,20 @@ export function LifeModeBanner({
           <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
             <Compass className="h-4 w-4 text-[var(--accent-ink)]" aria-hidden="true" />
             <span>
-              <strong className="font-medium text-[var(--text-primary)]">Normal rhythm</strong> ·
-              Sick, exam week, or travelling? Switch to a gentler mode anytime.
+              <strong className="font-medium text-[var(--text-primary)]">
+                {tr("Normal rhythm", "ಸಾಮಾನ್ಯ ಲಯ", "सामान्य लय")}
+              </strong>{" "}
+              ·{" "}
+              {tr(
+                "Sick, exam week, or travelling? Switch to a gentler mode anytime.",
+                "ಅನಾರೋಗ್ಯ, ಪರೀಕ್ಷೆ ಅಥವಾ ಪ್ರಯಾಣದಲ್ಲಿದ್ದೀರಾ? ಯಾವಾಗ ಬೇಕಾದರೂ ಶಾಂತ ಮೋಡ್ ಆಯ್ಕೆಮಾಡಿ.",
+                "बीमार, परीक्षा सप्ताह या यात्रा में हैं? कभी भी सौम्य मोड चुनें।"
+              )}
             </span>
           </div>
           {isEditable && (
             <Button size="sm" variant="ghost" onClick={openSwitcher}>
-              Life mode
+              {tr("Life mode", "ಜೀವನ ಮೋಡ್", "लाइफ़ मोड")}
             </Button>
           )}
         </div>
@@ -240,22 +249,25 @@ export function LifeModeBanner({
       <Sheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title="Life rhythm mode"
+        title={tr("Life rhythm mode", "ಜೀವನ ಲಯ ಮೋಡ್", "लाइफ़ रिदम मोड")}
         footer={
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" onClick={() => setSheetOpen(false)}>
-              Cancel
+              {tr("Cancel", "ರದ್ದುಮಾಡಿ", "रद्द करें")}
             </Button>
             <Button onClick={() => void handleActivate()} loading={saving}>
-              Activate mode
+              {tr("Activate mode", "ಮೋಡ್ ಸಕ್ರಿಯಗೊಳಿಸಿ", "मोड चालू करें")}
             </Button>
           </div>
         }
       >
         <div className="space-y-4">
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            Real life isn&apos;t always a regular week. Turning on a mode adjusts tone and
-            optionally pauses reminder notifications until you&apos;re ready to resume.
+            {tr(
+              "Real life isn't always a regular week. Turning on a mode adjusts tone and optionally pauses reminder notifications until you're ready to resume.",
+              "ಪ್ರತಿ ವಾರವೂ ಒಂದೇ ರೀತಿ ಇರುವುದಿಲ್ಲ. ಈ ಮೋಡ್ ಆನ್ ಮಾಡುವುದರಿಂದ ಗುರಿಗಳು ಮೃದುವಾಗುತ್ತವೆ ಮತ್ತು ಬೇಕಿದ್ದರೆ ಜ್ಞಾಪನೆಗಳು ವಿರಾಮಗೊಳ್ಳುತ್ತವೆ.",
+              "हर सप्ताह एक जैसा नहीं होता। यह मोड चालू करने से लक्ष्य सौम्य हो जाते हैं और चाहें तो रिमाइंडर रुक जाते हैं।"
+            )}
           </p>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

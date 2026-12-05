@@ -200,10 +200,11 @@ export function createFoodsRouter(deps: {
           kcalPer100,
           proteinPer100,
           defaultServingNutrients,
+          perDefaultServing: defaultServingNutrients,
         };
       });
 
-      res.json({ items, total: ranked.length, guestPreview: true });
+      res.json({ items, foods: items, total: ranked.length, guestPreview: true });
     } catch (err) {
       next(err);
     }

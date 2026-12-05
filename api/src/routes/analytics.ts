@@ -108,6 +108,7 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
             where: { userId, logDate: { gte: prevStartUtc, lte: endUtc }, deletedAt: null },
             select: {
               logDate: true,
+              mealType: true,
               satisfaction: true,
               fullness: true,
               items: { select: { nutrients: true } },
@@ -219,6 +220,7 @@ export function createAnalyticsRouter(deps: { db: PrismaClient }): Router {
               .filter((m) => inRange(m.logDate))
               .map((m) => ({
                 logDate: toIsoDate(m.logDate),
+                mealType: m.mealType,
                 satisfaction: m.satisfaction,
                 fullness: m.fullness,
                 items: m.items.map((i) => ({

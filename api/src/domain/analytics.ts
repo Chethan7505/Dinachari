@@ -162,6 +162,7 @@ export interface AnalyticsPeriodInput {
   };
   meals: ReadonlyArray<{
     logDate: string;
+    mealType?: string | null;
     satisfaction: number | null;
     fullness: number | null;
     items: ReadonlyArray<{ nutrients: Record<string, number | null> }>;
@@ -297,6 +298,30 @@ export interface PeriodAnalyticsSummary {
     sleepMinutes: number | null;
     spentInr: number;
   }>;
+  patterns: {
+    breakfastVsProtein: {
+      breakfastDays: number;
+      nonBreakfastDays: number;
+      avgProteinWithBreakfastG: number | null;
+      avgProteinWithoutBreakfastG: number | null;
+      hasEnoughData: boolean;
+    };
+    workoutVsHydrationAndEnergy: {
+      workoutDays: number;
+      restDays: number;
+      avgWaterOnWorkoutDaysMl: number | null;
+      avgWaterOnRestDaysMl: number | null;
+      avgEnergyOnWorkoutDays: number | null;
+      avgEnergyOnRestDays: number | null;
+      hasEnoughData: boolean;
+    };
+    outsideFoodSpendShare: {
+      outsideFoodInr: number;
+      totalSpentInr: number;
+      outsideFoodPct: number | null;
+      hasEnoughData: boolean;
+    };
+  };
 }
 
 export function computePeriodAnalytics(input: AnalyticsPeriodInput): PeriodAnalyticsSummary {
@@ -657,6 +682,83 @@ export function computePeriodAnalytics(input: AnalyticsPeriodInput): PeriodAnaly
       wasteTotalQty,
     },
     dailySeries,
+    patterns: (() => {
+      const minGroup = input.period === "monthly" ? 3 : 2;
+      const breakfastDaySet = new Set<string>();
+      for (const m of input.meals) {
+        if (m.mealType === "BREAKFAST") {
+          breakfastDaySet.add(m.logDate);
+        }
+      }
+      const proteinWithBreakfast: number[] = [];
+      const proteinWithoutBreakfast: number[] = [];
+      for (const [dateStr, nut] of dayNutritionMap.entries()) {
+        if (nut.proteinG === null) continue;
+        if (breakfastDaySet.has(dateStr)) {
+          proteinWithBreakfast.push(nut.proteinG);
+        } else {
+          proteinWithoutBreakfast.push(nut.proteinG);
+        }
+      }
+
+      const workoutDaySet = new Set<string>(input.workoutSessions.map((w) => w.logDate));
+      const waterOnWorkout: number[] = [];
+      const waterOnRest: number[] = [];
+      for (const [dateStr, ml] of waterByDay.entries()) {
+        if (ml <= 0) continue;
+        if (workoutDaySet.has(dateStr)) {
+          waterOnWorkout.push(ml);
+        } else {
+          waterOnRest.push(ml);
+        }
+      }
+
+      const energyOnWorkout: number[] = [];
+      const energyOnRest: number[] = [];
+      for (const c of input.checkins) {
+        if (c.energy == null) continue;
+        if (workoutDaySet.has(c.logDate)) {
+          energyOnWorkout.push(c.energy);
+        } else {
+          energyOnRest.push(c.energy);
+        }
+      }
+
+      const outsideFoodInr = round2(
+        input.expenses
+          .filter((e) => e.category === "EATING_OUT")
+          .reduce((sum, e) => sum + e.amountInr, 0)
+      );
+      const totalSpentInr = expenseSummary.totalSpentInr;
+      const outsideFoodPct =
+        totalSpentInr > 0 ? Math.round((outsideFoodInr / totalSpentInr) * 100) : null;
+
+      return {
+        breakfastVsProtein: {
+          breakfastDays: proteinWithBreakfast.length,
+          nonBreakfastDays: proteinWithoutBreakfast.length,
+          avgProteinWithBreakfastG: avgOrNull(proteinWithBreakfast, 1),
+          avgProteinWithoutBreakfastG: avgOrNull(proteinWithoutBreakfast, 1),
+          hasEnoughData:
+            proteinWithBreakfast.length >= minGroup && proteinWithoutBreakfast.length >= minGroup,
+        },
+        workoutVsHydrationAndEnergy: {
+          workoutDays: waterOnWorkout.length,
+          restDays: waterOnRest.length,
+          avgWaterOnWorkoutDaysMl: avgOrNull(waterOnWorkout, 0),
+          avgWaterOnRestDaysMl: avgOrNull(waterOnRest, 0),
+          avgEnergyOnWorkoutDays: avgOrNull(energyOnWorkout, 2),
+          avgEnergyOnRestDays: avgOrNull(energyOnRest, 2),
+          hasEnoughData: waterOnWorkout.length >= minGroup && waterOnRest.length >= minGroup,
+        },
+        outsideFoodSpendShare: {
+          outsideFoodInr,
+          totalSpentInr,
+          outsideFoodPct,
+          hasEnoughData: totalSpentInr > 0 && input.expenses.length >= 2,
+        },
+      };
+    })(),
   };
 }
 

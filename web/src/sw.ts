@@ -130,7 +130,10 @@ self.addEventListener("push", (event) => {
       notificationId: payload.notificationId,
       type: payload.type,
     },
-    actions: [{ action: "review", title: "Review today's data" }],
+    actions: [
+      { action: "log_water", title: "+250 ml water" },
+      { action: "review", title: "Open checklist" },
+    ],
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
@@ -140,7 +143,10 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
   const rawData = (event.notification.data ?? {}) as { targetRoute?: string };
-  const targetUrl = buildSafeSameOriginRoute(rawData.targetRoute, true);
+  const targetUrl =
+    event.action === "log_water"
+      ? buildSafeSameOriginRoute("/app?quickWater=250", false)
+      : buildSafeSameOriginRoute(rawData.targetRoute, true);
 
   event.waitUntil(
     self.clients

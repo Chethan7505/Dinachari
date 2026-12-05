@@ -21,6 +21,7 @@ import {
   type ReminderFrequency,
   type ReminderScheduleRecord,
 } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import { getBrowserPermissionState, subscribeCurrentBrowser } from "../lib/notifications";
 import { Badge, Button, Card, Chip, ConfirmSheet, SelectField, Sheet, Skeleton, TextField } from "./ui";
 
@@ -35,6 +36,7 @@ const WEEKDAYS = [
 ];
 
 export function NotificationSettingsSection() {
+  const { t, tr } = useI18n();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -262,23 +264,44 @@ export function NotificationSettingsSection() {
 
   const permissionBadge =
     permissionState === "unavailable"
-      ? { label: "Unavailable in this browser", tone: "neutral" as const }
+      ? {
+          label: tr("Unavailable in this browser", "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ", "इस ब्राउज़र में उपलब्ध नहीं"),
+          tone: "neutral" as const,
+        }
       : permissionState === "denied"
-        ? { label: "Permission denied", tone: "amber" as const }
+        ? {
+            label: tr("Permission denied", "ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ", "अनुमति अस्वीकृत"),
+            tone: "amber" as const,
+          }
         : subscriptions.length > 0 && pref?.pushEnabled
-          ? { label: "Subscription active", tone: "accent" as const }
+          ? {
+              label: tr("Subscription active", "ಸಕ್ರಿಯವಾಗಿದೆ", "सदस्यता सक्रिय"),
+              tone: "accent" as const,
+            }
           : permissionState === "granted"
-            ? { label: "Permission granted", tone: "neutral" as const }
-            : { label: "Not enabled", tone: "neutral" as const };
+            ? {
+                label: tr("Permission granted", "ಅನುಮತಿ ನೀಡಲಾಗಿದೆ", "अनुमति दी गई"),
+                tone: "neutral" as const,
+              }
+            : {
+                label: tr("Not enabled", "ಸಕ್ರಿಯವಾಗಿಲ್ಲ", "सक्रिय नहीं"),
+                tone: "neutral" as const,
+              };
 
   return (
     <div className="space-y-4">
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold">Notifications &amp; Daily Reminders</h2>
+            <h2 className="text-base font-semibold">
+              {tr("Notifications & Daily Reminders", "ಸೂಚನೆಗಳು ಮತ್ತು ದೈನಂದಿನ ಜ್ಞಾಪನೆಗಳು", "सूचनाएँ और दैनिक रिमाइंडर")}
+            </h2>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Daily data-entry reminder at {pref?.dailyReviewTime ?? "20:45"} ({pref?.timezone ?? "Asia/Kolkata"}).
+              {tr(
+                `Daily data-entry reminder at ${pref?.dailyReviewTime ?? "20:45"} (${pref?.timezone ?? "Asia/Kolkata"}).`,
+                `ದೈನಂದಿನ ಜ್ಞಾಪನೆ ${pref?.dailyReviewTime ?? "20:45"} (${pref?.timezone ?? "Asia/Kolkata"}).`,
+                `दैनिक रिमाइंडर ${pref?.dailyReviewTime ?? "20:45"} (${pref?.timezone ?? "Asia/Kolkata"}) पर।`
+              )}
             </p>
           </div>
           <Badge tone={permissionBadge.tone}>{permissionBadge.label}</Badge>
@@ -409,12 +432,12 @@ export function NotificationSettingsSection() {
         {/* Quiet hours */}
         <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            Quiet hours (optional)
+            {tr("Quiet hours (optional)", "ನಿಶ್ಯಬ್ದ ಸಮಯ (ಐಚ್ಛಿಕ)", "शांत समय (वैकल्पिक)")}
           </h3>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <div>
               <label htmlFor="qh-start" className="block text-xs text-[var(--text-secondary)]">
-                Start
+                {tr("Start", "ಪ್ರಾರಂಭ", "शुरू")}
               </label>
               <input
                 id="qh-start"
@@ -426,7 +449,7 @@ export function NotificationSettingsSection() {
             </div>
             <div>
               <label htmlFor="qh-end" className="block text-xs text-[var(--text-secondary)]">
-                End
+                {tr("End", "ಅಂತ್ಯ", "समाप्त")}
               </label>
               <input
                 id="qh-end"
@@ -437,7 +460,7 @@ export function NotificationSettingsSection() {
               />
             </div>
             <Button size="sm" variant="secondary" onClick={() => void handleSaveQuietHours()}>
-              Save quiet hours
+              {tr("Save quiet hours", "ನಿಶ್ಯಬ್ದ ಸಮಯ ಉಳಿಸಿ", "शांत समय सहेजें")}
             </Button>
           </div>
         </div>
@@ -446,10 +469,12 @@ export function NotificationSettingsSection() {
       {/* Reminder schedules */}
       <Card>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Reminder schedules</h2>
+          <h2 className="text-base font-semibold">
+            {tr("Reminder schedules", "ಜ್ಞಾಪನೆ ವೇಳಾಪಟ್ಟಿ", "रिमाइंडर शेड्यूल")}
+          </h2>
           <Button size="sm" variant="secondary" onClick={() => openReminderEditor(null)}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Add reminder
+            {tr("Add reminder", "ಜ್ಞಾಪನೆ ಸೇರಿಸಿ", "रिमाइंडर जोड़ें")}
           </Button>
         </div>
 
@@ -460,7 +485,9 @@ export function NotificationSettingsSection() {
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold">{rem.title}</span>
                   <Badge tone={rem.enabled ? "accent" : "neutral"}>
-                    {rem.enabled ? "Enabled" : "Disabled"}
+                    {rem.enabled
+                      ? tr("Enabled", "ಸಕ್ರಿಯ", "सक्रिय")
+                      : tr("Disabled", "ನಿಷ್ಕ್ರಿಯ", "निष्क्रिय")}
                   </Badge>
                 </div>
                 <p className="text-xs text-[var(--text-secondary)]">
@@ -535,14 +562,20 @@ export function NotificationSettingsSection() {
       <Sheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title={editingReminder ? "Edit reminder" : "New reminder"}
+        title={
+          editingReminder
+            ? tr("Edit reminder", "ಜ್ಞಾಪನೆ ತಿದ್ದುಪಡಿ", "रिमाइंडर संपादित करें")
+            : tr("New reminder", "ಹೊಸ ಜ್ಞಾಪನೆ", "नया रिमाइंडर")
+        }
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setSheetOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleSaveReminder()} disabled={savingRem}>
-              {savingRem ? "Saving..." : "Save reminder"}
+              {savingRem
+                ? tr("Saving...", "ಉಳಿಸಲಾಗುತ್ತಿದೆ...", "सहेजा जा रहा है...")
+                : tr("Save reminder", "ಜ್ಞಾಪನೆ ಉಳಿಸಿ", "रिमाइंडर सहेजें")}
             </Button>
           </div>
         }

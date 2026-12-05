@@ -65,6 +65,8 @@ export function createApp(deps: AppDependencies = {}) {
   app.disable("x-powered-by");
 
   app.use("/api/ai", express.json({ limit: "3mb" }));
+  app.use("/api/account/restore", express.json({ limit: "5mb" }));
+  app.use("/api/wearables", express.json({ limit: "2mb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
 

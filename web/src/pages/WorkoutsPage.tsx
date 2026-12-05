@@ -39,7 +39,7 @@ const LazyWorkoutProgressChart = lazy(
 );
 
 export function WorkoutsPage() {
-  const { t } = useI18n();
+  const { t, tr } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<"plan" | "library" | "history">(() => {
     const qTab = searchParams.get("tab");
@@ -287,30 +287,42 @@ export function WorkoutsPage() {
         <>
           <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">This week</h2>
+          <h2 className="text-base font-semibold">
+            {tr("This week", "ಈ ವಾರ", "इस सप्ताह")}
+          </h2>
           <span className="text-xs text-[var(--text-secondary)]">
-            {w.weekStart} to {w.weekEnd}
+            {w.weekStart} — {w.weekEnd}
           </span>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="text-xs text-[var(--text-secondary)]">Strength</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              {tr("Strength", "ಬಲ ತರಬೇತಿ", "स्ट्रेंथ")}
+            </div>
             <div className="mt-0.5 text-lg font-semibold">
               {w.strengthSessions} / {w.strengthTarget}
             </div>
           </div>
           <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="text-xs text-[var(--text-secondary)]">Walking</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              {tr("Walking", "ನಡಿಗೆ", "वॉकिंग")}
+            </div>
             <div className="mt-0.5 text-lg font-semibold">{w.walkingSessions}</div>
           </div>
           <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="text-xs text-[var(--text-secondary)]">Total sessions</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              {tr("Total sessions", "ಒಟ್ಟು ಅವಧಿಗಳು", "कुल सत्र")}
+            </div>
             <div className="mt-0.5 text-lg font-semibold">{w.totalSessions}</div>
           </div>
           <div className="rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] p-3">
-            <div className="text-xs text-[var(--text-secondary)]">Duration</div>
-            <div className="mt-0.5 text-lg font-semibold">{w.totalDurationMinutes} min</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              {tr("Duration", "ಅವಧಿ", "अवधि")}
+            </div>
+            <div className="mt-0.5 text-lg font-semibold">
+              {w.totalDurationMinutes} {tr("min", "ನಿಮಿಷ", "मिनट")}
+            </div>
           </div>
         </div>
 
@@ -318,7 +330,7 @@ export function WorkoutsPage() {
           <ProgressBar
             value={w.strengthSessions}
             max={w.strengthTarget}
-            label="Weekly strength training progress"
+            label={tr("Weekly strength training progress", "ವಾರದ ಬಲ ತರಬೇತಿ ಪ್ರಗತಿ", "साप्ताहिक स्ट्रेंथ प्रगति")}
           />
         </div>
 
@@ -326,7 +338,7 @@ export function WorkoutsPage() {
           <div className="w-44">
             <NumberField
               id="strength-target-input"
-              label="Weekly strength target"
+              label={tr("Weekly strength target", "ವಾರದ ಬಲ ಗುರಿ", "साप्ताहिक स्ट्रेंथ लक्ष्य")}
               integerOnly
               value={strengthTargetInput}
               onValueChange={setStrengthTargetInput}
@@ -338,7 +350,9 @@ export function WorkoutsPage() {
             disabled={savingTarget}
             onClick={() => void handleSaveStrengthTarget()}
           >
-            {savingTarget ? "Saving..." : "Update target"}
+            {savingTarget
+              ? tr("Saving...", "ಉಳಿಸಲಾಗುತ್ತಿದೆ...", "सहेजा जा रहा है...")
+              : tr("Update target", "ಗುರಿ ನವೀಕರಿಸಿ", "लक्ष्य अपडेट करें")}
           </Button>
         </div>
       </Card>
@@ -346,7 +360,9 @@ export function WorkoutsPage() {
       {/* Workout Templates */}
       {templates.length > 0 && dash.isEditable && (
         <section className="space-y-2.5">
-          <h2 className="text-base font-semibold">Routine templates</h2>
+          <h2 className="text-base font-semibold">
+            {tr("Routine templates", "ದಿನಚರಿ ಟೆಂಪ್ಲೇಟ್‌ಗಳು", "रूटीन टेम्पलेट")}
+          </h2>
           <div className="flex flex-wrap gap-2">
             {templates.map((tpl) => (
               <div
@@ -395,9 +411,13 @@ export function WorkoutsPage() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Award className="h-4.5 w-4.5 text-[var(--accent-ink)]" aria-hidden="true" />
-              <h2 className="font-display text-base font-semibold">Personal records</h2>
+              <h2 className="font-display text-base font-semibold">
+                {tr("Personal records", "ವೈಯಕ್ತಿಕ ದಾಖಲೆಗಳು", "व्यक्तिगत रिकॉर्ड")}
+              </h2>
             </div>
-            <span className="text-xs text-[var(--text-muted)]">Tap to view progression</span>
+            <span className="text-xs text-[var(--text-muted)]">
+              {tr("Tap to view progression", "ಪ್ರಗತಿ ನೋಡಲು ಒತ್ತಿ", "प्रगति देखने के लिए टैप करें")}
+            </span>
           </div>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {dash.exercisePrs.slice(0, 6).map((pr) => (
@@ -420,11 +440,11 @@ export function WorkoutsPage() {
                   )}
                 </div>
                 <div className="mt-1 font-metric text-xs text-[var(--text-secondary)]">
-                  {pr.lastSessionSummary ? `Last: ${pr.lastSessionSummary}` : `${pr.sessionsLogged} sessions`}
+                  {pr.lastSessionSummary ? `${tr("Last", "ಕೊನೆಯದು", "पिछला")}: ${pr.lastSessionSummary}` : `${pr.sessionsLogged} ${tr("sessions", "ಅವಧಿಗಳು", "सत्र")}`}
                 </div>
                 {pr.lastSessionDate && (
                   <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                    {pr.sessionsLogged} {pr.sessionsLogged === 1 ? "session" : "sessions"} ·{" "}
+                    {pr.sessionsLogged} {tr("sessions", "ಅವಧಿಗಳು", "सत्र")} ·{" "}
                     {pr.lastSessionDate}
                   </div>
                 )}
@@ -439,15 +459,21 @@ export function WorkoutsPage() {
         <Card>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold">Exercise progression</h2>
+              <h2 className="text-base font-semibold">
+                {tr("Exercise progression", "ವ್ಯಾಯಾಮ ಪ್ರಗತಿ", "व्यायाम प्रगति")}
+              </h2>
               <p className="text-xs text-[var(--text-secondary)]">
-                Review reps, weight, or duration across sessions.
+                {tr(
+                  "Review reps, weight, or duration across sessions.",
+                  "ಅವಧಿಗಳಲ್ಲಿ ರೆಪ್ಸ್, ತೂಕ ಅಥವಾ ಸಮಯದ ಪ್ರಗತಿ ನೋಡಿ.",
+                  "सत्रों में रेप्स, वजन या अवधि की प्रगति देखें।"
+                )}
               </p>
             </div>
             <div className="w-56">
               <SelectField
                 id="prog-ex-select"
-                label="Exercise"
+                label={tr("Exercise", "ವ್ಯಾಯಾಮ", "व्यायाम")}
                 value={selectedExerciseId}
                 onChange={(e) => setSelectedExerciseId(e.target.value)}
               >
@@ -462,7 +488,11 @@ export function WorkoutsPage() {
 
           {progression.length < 2 ? (
             <p className="mt-3 text-xs text-[var(--text-muted)]">
-              Log at least 2 completed sessions with this exercise to view its progression chart.
+              {tr(
+                "Log at least 2 completed sessions with this exercise to view its progression chart.",
+                "ಪ್ರಗತಿ ಚಾರ್ಟ್ ನೋಡಲು ಈ ವ್ಯಾಯಾಮದ ಕನಿಷ್ಠ 2 ಅವಧಿಗಳನ್ನು ದಾಖಲಿಸಿ.",
+                "प्रगति चार्ट देखने के लिए इस व्यायाम के कम से कम 2 सत्र दर्ज करें।"
+              )}
             </p>
           ) : (
             <Suspense fallback={<Skeleton className="mt-4 h-56 w-full" />}>
@@ -474,11 +504,17 @@ export function WorkoutsPage() {
 
       {/* Workout History */}
       <section className="space-y-3">
-        <h2 className="text-base font-semibold">Recent workouts</h2>
+        <h2 className="text-base font-semibold">
+          {tr("Recent workouts", "ಇತ್ತೀಚಿನ ವ್ಯಾಯಾಮಗಳು", "हालिया वर्कआउट")}
+        </h2>
         {dash.recentWorkouts.length === 0 ? (
           <EmptyState
-            title="No workouts logged yet"
-            description="Log a quick session or detailed exercises to track your weekly progress."
+            title={tr("No workouts logged yet", "ಇನ್ನೂ ವ್ಯಾಯಾಮ ದಾಖಲಾಗಿಲ್ಲ", "अभी कोई वर्कआउट दर्ज नहीं है")}
+            description={tr(
+              "Log a quick session or detailed exercises to track your weekly progress.",
+              "ನಿಮ್ಮ ವಾರದ ಪ್ರಗತಿಯನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಲು ವ್ಯಾಯಾಮವನ್ನು ದಾಖಲಿಸಿ.",
+              "अपनी साप्ताहिक प्रगति ट्रैक करने के लिए वर्कआउट दर्ज करें।"
+            )}
             action={
               dash.isEditable ? (
                 <Button
@@ -489,7 +525,7 @@ export function WorkoutsPage() {
                   }}
                 >
                   <Dumbbell className="h-4 w-4" aria-hidden="true" />
-                  Log your first workout
+                  {tr("Log your first workout", "ನಿಮ್ಮ ಮೊದಲ ವ್ಯಾಯಾಮ ದಾಖಲಿಸಿ", "अपना पहला वर्कआउट दर्ज करें")}
                 </Button>
               ) : undefined
             }

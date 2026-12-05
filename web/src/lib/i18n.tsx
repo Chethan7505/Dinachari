@@ -28,6 +28,7 @@ const TRANSLATIONS = {
     "nav.insights": "Insights",
     "nav.foods": "Foods",
     "nav.inventory": "Inventory",
+    "nav.supplements": "Supplements",
     "nav.settings": "Settings",
     "nav.more": "More",
     "nav.signOut": "Sign out",
@@ -45,6 +46,7 @@ const TRANSLATIONS = {
     // Language & Common
     "common.language": "Language",
     "common.save": "Save",
+    "common.saving": "Saving…",
     "common.cancel": "Cancel",
     "common.edit": "Edit",
     "common.delete": "Delete",
@@ -54,6 +56,12 @@ const TRANSLATIONS = {
     "common.optional": "optional",
     "common.loading": "Loading…",
     "common.minutes": "min",
+    "common.today": "Today",
+    "common.retry": "Retry",
+    "common.add": "Add",
+    "common.done": "Done",
+    "common.search": "Search",
+    "common.refresh": "Refresh",
 
     // Onboarding & Limited Budget
     "onboarding.stepOf": "Step {step} of {total}",
@@ -78,6 +86,33 @@ const TRANSLATIONS = {
     "home.addWater": "Add water",
     "home.logWorkout": "Log workout",
     "home.startWorkout": "Start guided workout",
+    "home.dailyRhythm": "Daily rhythm",
+    "home.dailyHabits": "Daily habits",
+    "home.weeklyHabits": "Weekly habits",
+    "home.manageHabits": "Manage habits",
+    "home.hydration": "Hydration",
+    "home.mealsToday": "Meals today",
+    "home.supplementsDue": "Supplements",
+    "home.pantryAlerts": "Pantry alerts",
+    "home.weeklyGrid": "This week at a glance",
+
+    // Meals
+    "meals.title": "Meals",
+    "meals.subtitle": "Log daily meals, track approximate protein & calories, and use your PG mess menu.",
+    "meals.logMealBtn": "Log meal",
+    "meals.aiEstimateBtn": "AI estimate",
+    "meals.templatesBtn": "Templates",
+    "meals.noMealsTitle": "No meals logged for this day yet",
+    "meals.noMealsDesc": "Tap Log meal, pick from your PG mess menu, or copy a recent meal in one tap.",
+
+    // Health
+    "health.title": "Health",
+    "health.subtitle": "Track weight trends, body measurements, sleep, sunlight, daily check-ins, and watch activity.",
+    "health.tabBody": "Body",
+    "health.tabSleep": "Sleep",
+    "health.tabOutdoor": "Outdoor",
+    "health.tabCheckin": "Check-in",
+    "health.tabActivity": "Activity & Watch",
 
     // Workouts & Guided Coach
     "workouts.title": "Workouts",
@@ -146,9 +181,47 @@ const TRANSLATIONS = {
     "workouts.saveChanges": "Save changes",
     "workouts.saveAndStart": "Save & Start Guided",
 
+    // Insights
+    "insights.title": "Insights",
+    "insights.subtitle": "Weekly & monthly summaries, descriptive personal patterns, and printable reports.",
+    "insights.weekly": "Weekly",
+    "insights.monthly": "Monthly",
+    "insights.printPdf": "Print / Save PDF",
+    "insights.exportCsv": "CSV",
+    "insights.exportJson": "JSON",
+    "insights.patternsTitle": "Routine pattern explorer",
+    "insights.patternsDisclaimer": "Personal patterns from your logs — descriptive observations only, not causes or medical advice.",
+
+    // Foods & Recipes
+    "foods.title": "Foods & Recipes",
+    "foods.subtitle": "Browse Indian & PG staples, scan packaged barcodes, or build custom kettle recipes.",
+    "foods.tabFoods": "Food library",
+    "foods.tabRecipes": "My recipes",
+    "foods.scanBarcode": "Scan barcode",
+    "foods.addCustom": "Add custom food",
+    "foods.searchPlaceholder": "Search in English, ಕನ್ನಡ, or हिन्दी…",
+    "foods.voiceSearch": "Voice search",
+    "foods.voiceListening": "Listening…",
+
+    // Pantry & Budget
+    "pantry.title": "Pantry & Budget",
+    "pantry.subtitle": "Track room stock with expiry alerts, auto-fill groceries, and monitor food spend.",
+    "pantry.tabStock": "Stock",
+    "pantry.tabGrocery": "Grocery",
+    "pantry.tabExpenses": "Expenses",
+    "pantry.tabValue": "Value",
+
+    // Supplements
+    "supplements.title": "Supplements",
+    "supplements.subtitle": "Track your custom supplement schedules, daily intakes, and bottle refill counts.",
+    "supplements.addBtn": "Add supplement",
+
     // Settings
     "settings.title": "Settings",
+    "settings.subtitle": "Manage your language, profile, nutrition targets, reminders, and data portability.",
     "settings.languageDesc": "Choose your preferred display and audio coach language across Dinachari.",
+    "settings.backupRestoreTitle": "Restore from JSON backup",
+    "settings.backupRestoreDesc": "Upload a previously exported Dinachari JSON file to preview and safely merge missing records.",
   },
   kn: {
     // Brand & Navigation
@@ -161,6 +234,7 @@ const TRANSLATIONS = {
     "nav.insights": "ವಿಶ್ಲೇಷಣೆ",
     "nav.foods": "ಆಹಾರ ಪಟ್ಟಿ",
     "nav.inventory": "ದಾಸ್ತಾನು",
+    "nav.supplements": "ಪೂರಕಗಳು",
     "nav.settings": "ಸೆಟ್ಟಿಂಗ್ಸ್",
     "nav.more": "ಇನ್ನಷ್ಟು",
     "nav.signOut": "ಸೈನ್ ಔಟ್",
@@ -178,6 +252,7 @@ const TRANSLATIONS = {
     // Language & Common
     "common.language": "ಭಾಷೆ",
     "common.save": "ಉಳಿಸಿ",
+    "common.saving": "ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
     "common.cancel": "ರದ್ದುಮಾಡಿ",
     "common.edit": "ತಿದ್ದುಪಡಿ",
     "common.delete": "ಅಳಿಸಿ",
@@ -187,6 +262,12 @@ const TRANSLATIONS = {
     "common.optional": "ಐಚ್ಛಿಕ",
     "common.loading": "ಲೋಡ್ ಆಗುತ್ತಿದೆ…",
     "common.minutes": "ನಿಮಿಷ",
+    "common.today": "ಇಂದು",
+    "common.retry": "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+    "common.add": "ಸೇರಿಸಿ",
+    "common.done": "ಮುಗಿಯಿತು",
+    "common.search": "ಹುಡುಕಿ",
+    "common.refresh": "ರಿಫ್ರೆಶ್",
 
     // Onboarding & Limited Budget
     "onboarding.stepOf": "ಹಂತ {step} / {total}",
@@ -211,6 +292,33 @@ const TRANSLATIONS = {
     "home.addWater": "ನೀರು ಸೇರಿಸಿ",
     "home.logWorkout": "ವ್ಯಾಯಾಮ ದಾಖಲಿಸಿ",
     "home.startWorkout": "ವ್ಯಾಯಾಮ ಪ್ರಾರಂಭಿಸಿ",
+    "home.dailyRhythm": "ದೈನಂದಿನ ಲಯ",
+    "home.dailyHabits": "ದೈನಂದಿನ ಅಭ್ಯಾಸಗಳು",
+    "home.weeklyHabits": "ವಾರದ ಅಭ್ಯಾಸಗಳು",
+    "home.manageHabits": "ಅಭ್ಯಾಸ ನಿರ್ವಹಿಸಿ",
+    "home.hydration": "ನೀರಿನ ಪ್ರಮಾಣ",
+    "home.mealsToday": "ಇಂದಿನ ಆಹಾರ",
+    "home.supplementsDue": "ಪೂರಕಗಳು",
+    "home.pantryAlerts": "ದಾಸ್ತಾನು ಎಚ್ಚರಿಕೆಗಳು",
+    "home.weeklyGrid": "ಈ ವಾರದ ನೋಟ",
+
+    // Meals
+    "meals.title": "ಆಹಾರ",
+    "meals.subtitle": "ದೈನಂದಿನ ಊಟ, ಅಂದಾಜು ಪ್ರೋಟೀನ್ ಮತ್ತು ಕ್ಯಾಲೋರಿ ದಾಖಲಿಸಿ ಹಾಗೂ PG ಮೆಸ್ ಮೆನು ಬಳಸಿ.",
+    "meals.logMealBtn": "ಆಹಾರ ಸೇರಿಸಿ",
+    "meals.aiEstimateBtn": "AI ಅಂದಾಜು",
+    "meals.templatesBtn": "ಟೆಂಪ್ಲೇಟ್‌ಗಳು",
+    "meals.noMealsTitle": "ಈ ದಿನಕ್ಕೆ ಇನ್ನೂ ಯಾವುದೇ ಆಹಾರ ದಾಖಲಾಗಿಲ್ಲ",
+    "meals.noMealsDesc": "ಆಹಾರ ಸೇರಿಸಿ ಒತ್ತಿ, PG ಮೆಸ್ ಮೆನುವಿನಿಂದ ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ ಇತ್ತೀಚಿನ ಊಟವನ್ನು ನಕಲಿಸಿ.",
+
+    // Health
+    "health.title": "ಆರೋಗ್ಯ",
+    "health.subtitle": "ತೂಕದ ಪ್ರವೃತ್ತಿ, ದೇಹದ ಅಳತೆಗಳು, ನಿದ್ರೆ, ಬಿಸಿಲು, ದೈನಂದಿನ ಚೆಕ್-ಇನ್ ಮತ್ತು ವಾಚ್ ಚಟುವಟಿಕೆ ದಾಖಲಿಸಿ.",
+    "health.tabBody": "ದೇಹ",
+    "health.tabSleep": "ನಿದ್ರೆ",
+    "health.tabOutdoor": "ಹೊರಾಂಗಣ",
+    "health.tabCheckin": "ಚೆಕ್-ಇನ್",
+    "health.tabActivity": "ಚಟುವಟಿಕೆ & ವಾಚ್",
 
     // Workouts & Guided Coach
     "workouts.title": "ವ್ಯಾಯಾಮಗಳು",
@@ -279,9 +387,47 @@ const TRANSLATIONS = {
     "workouts.saveChanges": "ಬದಲಾವಣೆ ಉಳಿಸಿ",
     "workouts.saveAndStart": "ಉಳಿಸಿ ಮತ್ತು ಪ್ರಾರಂಭಿಸಿ",
 
+    // Insights
+    "insights.title": "ವಿಶ್ಲೇಷಣೆ",
+    "insights.subtitle": "ವಾರದ ಮತ್ತು ಮಾಸಿಕ ಸಾರಾಂಶ, ವೈಯಕ್ತಿಕ ದಿನಚರಿ ಮಾದರಿಗಳು ಹಾಗೂ ಮುದ್ರಿಸಬಹುದಾದ PDF ವರದಿಗಳು.",
+    "insights.weekly": "ವಾರದ",
+    "insights.monthly": "ಮಾಸಿಕ",
+    "insights.printPdf": "ಪ್ರಿಂಟ್ / PDF ಉಳಿಸಿ",
+    "insights.exportCsv": "CSV",
+    "insights.exportJson": "JSON",
+    "insights.patternsTitle": "ದಿನಚರಿ ಮಾದರಿ ಅನ್ವೇಷಕ",
+    "insights.patternsDisclaimer": "ನಿಮ್ಮ ದಾಖಲೆಗಳಿಂದ ಕಂಡುಬಂದ ವೈಯಕ್ತಿಕ ಮಾದರಿಗಳು — ಇವು ಕೇವಲ ವಿವರಣೆ ಮಾತ್ರ, ವೈದ್ಯಕೀಯ ಸಲಹೆ ಅಲ್ಲ.",
+
+    // Foods & Recipes
+    "foods.title": "ಆಹಾರ ಪಟ್ಟಿ ಮತ್ತು ಪಾಕವಿಧಾನಗಳು",
+    "foods.subtitle": "ಭಾರತೀಯ ಮತ್ತು PG ಆಹಾರಗಳನ್ನು ಹುಡುಕಿ, ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಅಥವಾ ಸ್ವಂತ ರೆಸಿಪಿ ರಚಿಸಿ.",
+    "foods.tabFoods": "ಆಹಾರ ಪಟ್ಟಿ",
+    "foods.tabRecipes": "ನನ್ನ ರೆಸಿಪಿಗಳು",
+    "foods.scanBarcode": "ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್",
+    "foods.addCustom": "ಹೊಸ ಆಹಾರ ಸೇರಿಸಿ",
+    "foods.searchPlaceholder": "ಕನ್ನಡ, English ಅಥವಾ हिन्दी ಯಲ್ಲಿ ಹುಡುಕಿ…",
+    "foods.voiceSearch": "ಧ್ವನಿ ಹುಡುಕಾಟ",
+    "foods.voiceListening": "ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ…",
+
+    // Pantry & Budget
+    "pantry.title": "ದಾಸ್ತಾನು ಮತ್ತು ಬಜೆಟ್",
+    "pantry.subtitle": "ಕೊಠಡಿಯ ದಾಸ್ತಾನು, ಅವಧಿ ಎಚ್ಚರಿಕೆಗಳು, ಕಿರಾಣಿ ಪಟ್ಟಿ ಮತ್ತು ಆಹಾರ ವೆಚ್ಚವನ್ನು ನಿರ್ವಹಿಸಿ.",
+    "pantry.tabStock": "ದಾಸ್ತಾನು",
+    "pantry.tabGrocery": "ಕಿರಾಣಿ ಪಟ್ಟಿ",
+    "pantry.tabExpenses": "ವೆಚ್ಚಗಳು",
+    "pantry.tabValue": "ಮೌಲ್ಯ",
+
+    // Supplements
+    "supplements.title": "ಪೂರಕಗಳು (Supplements)",
+    "supplements.subtitle": "ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಪೂರಕಗಳ ವೇಳಾಪಟ್ಟಿ, ದೈನಂದಿನ ಸೇವನೆ ಮತ್ತು ಬಾಟಲಿ ದಾಸ್ತಾನು ದಾಖಲಿಸಿ.",
+    "supplements.addBtn": "ಪೂರಕ ಸೇರಿಸಿ",
+
     // Settings
     "settings.title": "ಸೆಟ್ಟಿಂಗ್ಸ್",
+    "settings.subtitle": "ನಿಮ್ಮ ಭಾಷೆ, ಪ್ರೊಫೈಲ್, ಪೋಷಕಾಂಶ ಗುರಿಗಳು, ಜ್ಞಾಪನೆಗಳು ಮತ್ತು ಡೇಟಾ ಬ್ಯಾಕಪ್ ನಿರ್ವಹಿಸಿ.",
     "settings.languageDesc": "ಅಪ್ಲಿಕೇಶನ್ ಮತ್ತು ವ್ಯಾಯಾಮ ಧ್ವನಿ ಮಾರ್ಗದರ್ಶನಕ್ಕೆ ನಿಮ್ಮ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ.",
+    "settings.backupRestoreTitle": "JSON ಬ್ಯಾಕಪ್ ಮರುಸ್ಥಾಪಿಸಿ",
+    "settings.backupRestoreDesc": "ಹಿಂದೆ ರಫ್ತು ಮಾಡಿದ ದಿನಚರಿ JSON ಫೈಲ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಮತ್ತು ಕಾಣೆಯಾದ ದಾಖಲೆಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಸೇರಿಸಿ.",
   },
   hi: {
     // Brand & Navigation
@@ -294,6 +440,7 @@ const TRANSLATIONS = {
     "nav.insights": "विश्लेषण",
     "nav.foods": "खाद्य सूची",
     "nav.inventory": "इन्वेंटरी",
+    "nav.supplements": "सप्लीमेंट्स",
     "nav.settings": "सेटिंग्स",
     "nav.more": "अधिक",
     "nav.signOut": "साइन आउट",
@@ -311,6 +458,7 @@ const TRANSLATIONS = {
     // Language & Common
     "common.language": "भाषा",
     "common.save": "सेव करें",
+    "common.saving": "सेव हो रहा है…",
     "common.cancel": "रद्द करें",
     "common.edit": "संपादित करें",
     "common.delete": "हटाएं",
@@ -320,6 +468,12 @@ const TRANSLATIONS = {
     "common.optional": "वैकल्पिक",
     "common.loading": "लोड हो रहा है…",
     "common.minutes": "मिनट",
+    "common.today": "आज",
+    "common.retry": "पुनः प्रयास करें",
+    "common.add": "जोड़ें",
+    "common.done": "पूर्ण",
+    "common.search": "खोजें",
+    "common.refresh": "रिफ्रेश",
 
     // Onboarding & Limited Budget
     "onboarding.stepOf": "चरण {step} / {total}",
@@ -344,6 +498,33 @@ const TRANSLATIONS = {
     "home.addWater": "पानी जोड़ें",
     "home.logWorkout": "वर्कआउट लॉग करें",
     "home.startWorkout": "गाइडेड वर्कआउट शुरू करें",
+    "home.dailyRhythm": "दैनिक लय",
+    "home.dailyHabits": "दैनिक आदतें",
+    "home.weeklyHabits": "साप्ताहिक आदतें",
+    "home.manageHabits": "आदतें संभालें",
+    "home.hydration": "पानी / हाइड्रेशन",
+    "home.mealsToday": "आज का भोजन",
+    "home.supplementsDue": "सप्लीमेंट्स",
+    "home.pantryAlerts": "पैंट्री अलर्ट",
+    "home.weeklyGrid": "इस सप्ताह का सारांश",
+
+    // Meals
+    "meals.title": "आहार (Meals)",
+    "meals.subtitle": "दैनिक भोजन, अनुमानित प्रोटीन व कैलोरी लॉग करें और अपने PG मेस मेन्यू का उपयोग करें।",
+    "meals.logMealBtn": "भोजन लॉग करें",
+    "meals.aiEstimateBtn": "AI अनुमान",
+    "meals.templatesBtn": "टेम्पलेट्स",
+    "meals.noMealsTitle": "इस दिन के लिए अभी कोई भोजन लॉग नहीं है",
+    "meals.noMealsDesc": "भोजन लॉग करें पर टैप करें, अपने PG मेस मेन्यू से चुनें या हाल के भोजन को कॉपी करें।",
+
+    // Health
+    "health.title": "स्वास्थ्य (Health)",
+    "health.subtitle": "वजन, शरीर के माप, नींद, धूप, दैनिक चेक-इन और स्मार्टवॉच गतिविधि ट्रैक करें।",
+    "health.tabBody": "शरीर",
+    "health.tabSleep": "नींद",
+    "health.tabOutdoor": "बाहरी समय",
+    "health.tabCheckin": "चेक-इन",
+    "health.tabActivity": "गतिविधि और वॉच",
 
     // Workouts & Guided Coach
     "workouts.title": "व्यायाम (Workouts)",
@@ -412,18 +593,101 @@ const TRANSLATIONS = {
     "workouts.saveChanges": "बदलाव सेव करें",
     "workouts.saveAndStart": "सेव करें और शुरू करें",
 
+    // Insights
+    "insights.title": "विश्लेषण (Insights)",
+    "insights.subtitle": "साप्ताहिक और मासिक सारांश, व्यक्तिगत पैटर्न और प्रिंट करने योग्य PDF रिपोर्ट।",
+    "insights.weekly": "साप्ताहिक",
+    "insights.monthly": "मासिक",
+    "insights.printPdf": "प्रिंट / PDF सेव करें",
+    "insights.exportCsv": "CSV",
+    "insights.exportJson": "JSON",
+    "insights.patternsTitle": "दिनचर्या पैटर्न एक्सप्लोरर",
+    "insights.patternsDisclaimer": "आपके लॉग से व्यक्तिगत पैटर्न — केवल वर्णनात्मक अवलोकन, चिकित्सा सलाह नहीं।",
+
+    // Foods & Recipes
+    "foods.title": "खाद्य सूची और रेसिपी",
+    "foods.subtitle": "भारतीय व PG खाद्य पदार्थ खोजें, बारकोड स्कैन करें या अपनी केटल रेसिपी बनाएं।",
+    "foods.tabFoods": "खाद्य सूची",
+    "foods.tabRecipes": "मेरी रेसिपी",
+    "foods.scanBarcode": "बारकोड स्कैन",
+    "foods.addCustom": "नया भोजन जोड़ें",
+    "foods.searchPlaceholder": "हिन्दी, English या ಕನ್ನಡ में खोजें…",
+    "foods.voiceSearch": "वॉइस सर्च",
+    "foods.voiceListening": "सुन रहा है…",
+
+    // Pantry & Budget
+    "pantry.title": "पैंट्री और बजट",
+    "pantry.subtitle": "रूम स्टॉक, एक्सपायरी अलर्ट, ऑटो-ग्रोसरी लिस्ट और भोजन खर्च ट्रैक करें।",
+    "pantry.tabStock": "स्टॉक",
+    "pantry.tabGrocery": "ग्रोसरी",
+    "pantry.tabExpenses": "खर्च",
+    "pantry.tabValue": "मूल्य",
+
+    // Supplements
+    "supplements.title": "सप्लीमेंट्स",
+    "supplements.subtitle": "अपने सप्लीमेंट शेड्यूल, दैनिक खुराक और बोतल रिफिल काउंटडाउन ट्रैक करें।",
+    "supplements.addBtn": "सप्लीमेंट जोड़ें",
+
     // Settings
     "settings.title": "सेटिंग्स",
+    "settings.subtitle": "अपनी भाषा, प्रोफ़ाइल, पोषण लक्ष्य, रिमाइंडर और डेटा बैकअप प्रबंधित करें।",
     "settings.languageDesc": "ऐप और वर्कआउट ऑडियो कोच के लिए अपनी पसंदीदा भाषा चुनें।",
+    "settings.backupRestoreTitle": "JSON बैकअप से पुनर्स्थापित करें",
+    "settings.backupRestoreDesc": "पहले एक्सपोर्ट की गई दिनचर्या JSON फ़ाइल अपलोड करें और रिकॉर्ड सुरक्षित रूप से मर्ज करें।",
   },
 } as const;
 
 export type TranslationKey = keyof typeof TRANSLATIONS.en;
 
+const HABIT_LABELS: Record<string, { kn: string; hi: string }> = {
+  protein_source: { kn: "ಪ್ರೋಟೀನ್ ಆಹಾರ", hi: "प्रोटीन स्रोत" },
+  fruits: { kn: "ಹಣ್ಣುಗಳು", hi: "फल" },
+  vegetables: { kn: "ತರಕಾರಿಗಳು", hi: "सब्ज़ियाँ" },
+  dairy: { kn: "ಹಾಲು / ಮೊಸರು", hi: "डेयरी (दूध / दही)" },
+  nuts_seeds: { kn: "ಬೀಜಗಳು ಮತ್ತು ಒಣಹಣ್ಣು", hi: "मेवे और बीज" },
+  pulses_dal: { kn: "ಬೇಳೆಕಾಳುಗಳು", hi: "दाल / फलियाँ" },
+  leafy_greens: { kn: "ಸೊಪ್ಪುಗಳು", hi: "हरी पत्तेदार सब्ज़ियाँ" },
+  soya_chunks: { kn: "ಸೋಯಾ ಚಂಕ್ಸ್", hi: "सोया चंक्स" },
+  chicken_or_fish: { kn: "ಚಿಕನ್ ಅಥವಾ ಮೀನು", hi: "चिकन या मछली" },
+  strength_training: { kn: "ಶಕ್ತಿ ವ್ಯಾಯಾಮ", hi: "स्ट्रेंथ ट्रेनिंग" },
+  weight_recordings: { kn: "ತೂಕ ದಾಖಲೆ", hi: "वजन रिकॉर्ड" },
+  outdoor_sunlight: { kn: "ಹೊರಾಂಗಣ ಬಿಸಿಲು", hi: "बाहरी धूप" },
+};
+
+const MEAL_TYPE_LABELS: Record<string, { en: string; kn: string; hi: string }> = {
+  BREAKFAST: { en: "Breakfast", kn: "ತಿಂಡಿ (Breakfast)", hi: "नाश्ता" },
+  MORNING_SNACK: { en: "Morning Snack", kn: "ಬೆಳಗಿನ ತಿಂಡಿ", hi: "सुबह का स्नैक" },
+  LUNCH: { en: "Lunch", kn: "ಮಧ್ಯಾಹ್ನದ ಊಟ", hi: "दोपहर का भोजन" },
+  EVENING_SNACK: { en: "Evening Snack", kn: "ಸಂಜೆಯ ತಿಂಡಿ", hi: "शाम का स्नैक" },
+  DINNER: { en: "Dinner", kn: "ರಾತ್ರಿಯ ಊಟ", hi: "रात का भोजन" },
+  OTHER: { en: "Other", kn: "ಇತರೆ", hi: "अन्य" },
+};
+
+const DAY_LABELS: Record<string, { kn: string; hi: string }> = {
+  Mon: { kn: "ಸೋಮ", hi: "सोम" },
+  Tue: { kn: "ಮಂಗಳ", hi: "मंगल" },
+  Wed: { kn: "ಬುಧ", hi: "बुध" },
+  Thu: { kn: "ಗುರು", hi: "गुरु" },
+  Fri: { kn: "ಶುಕ್ರ", hi: "शुक्र" },
+  Sat: { kn: "ಶನಿ", hi: "शनि" },
+  Sun: { kn: "ಭಾನು", hi: "रवि" },
+  Monday: { kn: "ಸೋಮವಾರ", hi: "सोमवार" },
+  Tuesday: { kn: "ಮಂಗಳವಾರ", hi: "मंगलवार" },
+  Wednesday: { kn: "ಬುಧವಾರ", hi: "बुधवार" },
+  Thursday: { kn: "ಗುರುವಾರ", hi: "गुरुवार" },
+  Friday: { kn: "ಶುಕ್ರವಾರ", hi: "शुक्रवार" },
+  Saturday: { kn: "ಶನಿವಾರ", hi: "शनिवार" },
+  Sunday: { kn: "ಭಾನುವಾರ", hi: "रविवार" },
+};
+
 interface I18nContextValue {
   lang: AppLanguage;
   setLang: (lang: AppLanguage) => void;
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
+  tr: (en: string, kn: string, hi: string) => string;
+  localizeHabit: (key: string, fallbackLabel: string) => string;
+  localizeMealType: (mealType: string) => string;
+  localizeDay: (dayLabel: string) => string;
   speechLocale: string;
 }
 
@@ -468,11 +732,46 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     return text;
   }
 
+  function tr(en: string, kn: string, hi: string): string {
+    if (lang === "kn") return kn;
+    if (lang === "hi") return hi;
+    return en;
+  }
+
+  function localizeHabit(key: string, fallbackLabel: string): string {
+    if (lang === "en") return fallbackLabel;
+    const hit = HABIT_LABELS[key];
+    return hit ? hit[lang] : fallbackLabel;
+  }
+
+  function localizeMealType(mealType: string): string {
+    const hit = MEAL_TYPE_LABELS[mealType];
+    if (!hit) return mealType;
+    return hit[lang] ?? hit.en;
+  }
+
+  function localizeDay(dayLabel: string): string {
+    if (lang === "en") return dayLabel;
+    const hit = DAY_LABELS[dayLabel];
+    return hit ? hit[lang] : dayLabel;
+  }
+
   const speechLocale =
     LANGUAGE_OPTIONS.find((o) => o.code === lang)?.speechLocale ?? "en-IN";
 
   return (
-    <I18nContext.Provider value={{ lang, setLang, t, speechLocale }}>
+    <I18nContext.Provider
+      value={{
+        lang,
+        setLang,
+        t,
+        tr,
+        localizeHabit,
+        localizeMealType,
+        localizeDay,
+        speechLocale,
+      }}
+    >
       {children}
     </I18nContext.Provider>
   );
@@ -493,6 +792,10 @@ export function useI18n(): I18nContextValue {
         }
         return text;
       },
+      tr: (en) => en,
+      localizeHabit: (_key, fallback) => fallback,
+      localizeMealType: (mealType) => MEAL_TYPE_LABELS[mealType]?.en ?? mealType,
+      localizeDay: (dayLabel) => dayLabel,
       speechLocale: "en-IN",
     };
   }
@@ -522,7 +825,7 @@ export function LanguageSwitcher({
             onClick={() => setLang(opt.code)}
             aria-pressed={active}
             title={opt.englishName}
-            className={`min-h-[32px] rounded-full px-2.5 text-xs font-medium transition-colors ${
+            className={`min-h-[32px] whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors ${
               active
                 ? "bg-[var(--bg-surface)] text-[var(--accent-ink)] shadow-xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"

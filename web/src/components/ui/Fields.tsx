@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import { useI18n } from "../../lib/i18n";
 
 const BASE_INPUT =
   "w-full min-h-[44px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-base text-[var(--text-primary)] placeholder:italic placeholder:text-[var(--text-muted)]/70 transition focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25 disabled:opacity-60";
@@ -32,12 +33,15 @@ function FieldWrapper({
   error,
   children,
 }: BaseFieldProps & { children: ReactNode }) {
+  const { tr } = useI18n();
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-[var(--text-primary)]">
         {label}
         {optional && (
-          <span className="ml-1 font-normal text-[var(--text-muted)]">(optional)</span>
+          <span className="ml-1 font-normal text-[var(--text-muted)]">
+            {tr("(optional)", "(ಐಚ್ಛಿಕ)", "(वैकल्पिक)")}
+          </span>
         )}
       </label>
       {hint && (
