@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["bom1"],
   "services": {
     "api": {
       "root": "api",
@@ -8,7 +9,13 @@
     },
     "web": {
       "root": "web",
-      "framework": "vite"
+      "framework": "vite",
+      "rewrites": [
+        {
+          "source": "/((?!assets/|sw\\.js|manifest\\.webmanifest|icon-|favicon).*)",
+          "destination": "/index.html"
+        }
+      ]
     }
   },
   "rewrites": [

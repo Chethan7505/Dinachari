@@ -3,7 +3,7 @@ declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
 };
 
-const CACHE_NAME = "dinachari-shell-v1";
+const CACHE_NAME = "dinachari-shell-v2";
 const PRECACHE_URLS = (self.__WB_MANIFEST ?? []).map((entry) => entry.url);
 
 self.addEventListener("install", (event) => {

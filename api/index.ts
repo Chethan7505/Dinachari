@@ -81,10 +81,35 @@ app.get("/api/health", async (_req, res) => {
     await db.$queryRaw`SELECT 1`;
     await ensureRlsRoleVerified(db);
 
+    let schemaStatus: "up_to_date" | "migrations_pending" = "up_to_date";
+    try {
+      const schemaRows = await db.$queryRaw<Array<{ has_water_presets: boolean; has_milestones: boolean }>>`
+        SELECT
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'user_profiles' AND column_name = 'water_presets_ml'
+          ) AS has_water_presets,
+          to_regclass('public.milestones') IS NOT NULL AS has_milestones
+      `;
+      const row = schemaRows[0];
+      if (!row || !row.has_water_presets || !row.has_milestones) {
+        schemaStatus = "migrations_pending";
+      }
+    } catch {
+      schemaStatus = "migrations_pending";
+    }
+
     res.json({
       ok: true,
       status: "ok",
       db: "connected",
+      schema: schemaStatus,
+      ...(schemaStatus === "migrations_pending"
+        ? {
+            schemaHint:
+              "Pending Prisma migrations detected on Neon. Set DIRECT_URL in Vercel or run `npm run db:migrate --workspace=@dinachari/api`.",
+          }
+        : {}),
       ...(warnings.length > 0 ? { envWarnings: warnings } : {}),
       timestamp: new Date().toISOString(),
     });

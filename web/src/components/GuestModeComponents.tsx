@@ -14,11 +14,14 @@ import {
   Utensils,
   UtensilsCrossed,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../lib/i18n";
-import { GuidedWorkoutsSection } from "./GuidedWorkoutsSection";
-import { Badge, Button, Card, HelpGuideButton, Sheet } from "./ui";
+import { Badge, Button, Card, HelpGuideButton, Sheet, Skeleton } from "./ui";
+
+const LazyGuidedWorkoutsSection = lazy(() =>
+  import("./GuidedWorkoutsSection").then((m) => ({ default: m.GuidedWorkoutsSection }))
+);
 
 function GoogleGlyph() {
   return (
@@ -943,12 +946,14 @@ export function GuestWorkoutsView() {
         })}
       </div>
 
-      <GuidedWorkoutsSection
-        activeSubTab={subTab}
-        guestMode
-        onRequireAuth={(action) => setGateAction(action)}
-        onManualLogClick={() => setGateAction("log a finished workout")}
-      />
+      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+        <LazyGuidedWorkoutsSection
+          activeSubTab={subTab}
+          guestMode
+          onRequireAuth={(action) => setGateAction(action)}
+          onManualLogClick={() => setGateAction("log a finished workout")}
+        />
+      </Suspense>
 
       <GuestSignInSheet
         open={Boolean(gateAction)}

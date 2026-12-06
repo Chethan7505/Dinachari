@@ -30,7 +30,49 @@ export function errorHandler(
     return;
   }
 
-  console.error("Unhandled API error:", err instanceof Error ? err.message : "Unknown error");
+  const prismaCode =
+    typeof err === "object" && err !== null && "code" in err
+      ? String((err as { code?: unknown }).code ?? "")
+      : "";
+  const errMsg = err instanceof Error ? err.message : "Unknown error";
+
+  console.error(
+    "Unhandled API error:",
+    prismaCode ? `[${prismaCode}]` : "",
+    errMsg
+  );
+
+  if (prismaCode === "P2021" || prismaCode === "P2022") {
+    res.status(503).json({
+      error: {
+        code: "SCHEMA_OUTDATED",
+        message:
+          "Database schema is missing recent updates. Please run database migrations (prisma migrate deploy) or redeploy with DIRECT_URL set.",
+      },
+    });
+    return;
+  }
+
+  if (prismaCode === "P2028") {
+    res.status(503).json({
+      error: {
+        code: "DB_TIMEOUT",
+        message: "The database took too long to wake up. Please tap Retry in a moment.",
+      },
+    });
+    return;
+  }
+
+  if (prismaCode === "P1001" || prismaCode === "P1002" || prismaCode === "P1008") {
+    res.status(503).json({
+      error: {
+        code: "DB_UNAVAILABLE",
+        message: "Could not reach the database right now. Please try again in a few seconds.",
+      },
+    });
+    return;
+  }
+
   res.status(500).json({
     error: {
       code: "INTERNAL_ERROR",

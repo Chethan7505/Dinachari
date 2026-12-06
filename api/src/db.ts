@@ -82,6 +82,11 @@ export async function assertNonBypassRlsRole(
   return role;
 }
 
+const INTERACTIVE_TX_OPTIONS = {
+  maxWait: 10_000,
+  timeout: 15_000,
+};
+
 /**
  * Runs a database callback inside a transaction with `app.current_user_id` set
  * locally (`is_local = true`). Safe for Neon's PgBouncer transaction pooling
@@ -95,7 +100,7 @@ export async function withUserDb<T>(
   return client.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
     return fn(tx);
-  });
+  }, INTERACTIVE_TX_OPTIONS);
 }
 
 /**
@@ -110,7 +115,7 @@ export async function withSessionTokenDb<T>(
   return client.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.current_session_token_hash', ${tokenHash}, true)`;
     return fn(tx);
-  });
+  }, INTERACTIVE_TX_OPTIONS);
 }
 
 /**
@@ -126,6 +131,6 @@ export async function withSyncTokenDb<T>(
   return client.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.current_sync_token_hash', ${tokenHash}, true)`;
     return fn(tx);
-  });
+  }, INTERACTIVE_TX_OPTIONS);
 }
 

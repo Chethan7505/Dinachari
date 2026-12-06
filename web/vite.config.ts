@@ -67,7 +67,10 @@ export default defineConfig({
         ],
       },
       injectManifest: {
-        globPatterns: ["**/*.{js,css,html,png,svg,webmanifest}"],
+        // Only precache the tiny app shell + PWA icons (~20 KB).
+        // Hashed JS/CSS route chunks under /assets/ are cached on demand by sw.ts
+        // so first visit on mobile networks does not download all 40+ chunks upfront.
+        globPatterns: ["index.html", "manifest.webmanifest", "icon-*.png"],
       },
     }),
   ],
@@ -85,5 +88,25 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/recharts") || id.includes("node_modules/d3-")) {
+            return "vendor-charts";
+          }
+          if (id.includes("node_modules/lucide-react")) {
+            return "vendor-icons";
+          }
+          if (
+            id.includes("node_modules/react/") ||
+            id.includes("node_modules/react-dom/") ||
+            id.includes("node_modules/react-router")
+          ) {
+            return "vendor-react";
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

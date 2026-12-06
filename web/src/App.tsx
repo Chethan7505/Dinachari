@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -10,11 +10,6 @@ import {
 import { CalendarClock, CheckCircle2, Lock, Sparkles } from "lucide-react";
 import { AppShell } from "./components/AppShell";
 import { BrandMark } from "./components/BrandMark";
-import {
-  GuestHomeView,
-  GuestPreviewSection,
-  GuestWorkoutsView,
-} from "./components/GuestModeComponents";
 import { ThemeToggle, useThemePreference } from "./components/ThemeToggle";
 import { Button, Card, Skeleton } from "./components/ui";
 import { LanguageProvider, LanguageSwitcher, useI18n } from "./lib/i18n";
@@ -43,6 +38,15 @@ const LazyFoodsPage = lazy(() => import("./pages/FoodsPage"));
 const LazyInsightsPage = lazy(() => import("./pages/InsightsPage"));
 const LazyOnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
 const LazySettingsPage = lazy(() => import("./pages/SettingsPage"));
+const LazyGuestHomeView = lazy(() =>
+  import("./components/GuestModeComponents").then((m) => ({ default: m.GuestHomeView }))
+);
+const LazyGuestPreviewSection = lazy(() =>
+  import("./components/GuestModeComponents").then((m) => ({ default: m.GuestPreviewSection }))
+);
+const LazyGuestWorkoutsView = lazy(() =>
+  import("./components/GuestModeComponents").then((m) => ({ default: m.GuestWorkoutsView }))
+);
 
 function PageFallback() {
   return (
@@ -64,12 +68,13 @@ function LandingPage() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [signedInUser, setSignedInUser] = useState<AuthUser | null>(null);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const guestClickedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
     fetchMe()
       .then((data) => {
-        if (active) {
+        if (active && !guestClickedRef.current) {
           exitGuestMode();
           setSignedInUser(data.user);
           setNeedsOnboarding(!data.profile?.onboardingCompletedAt);
@@ -174,6 +179,7 @@ function LandingPage() {
                 size="lg"
                 className="w-full"
                 onClick={() => {
+                  guestClickedRef.current = true;
                   enterGuestMode();
                   navigate("/app");
                 }}
@@ -529,17 +535,17 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" |
   if (status === "guest") {
     return (
       <AppShell user={GUEST_AUTH_USER} isGuest onLogout={() => void handleLogout()}>
-        {view === "home" ? (
-          <GuestHomeView />
-        ) : view === "foods" ? (
-          <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          {view === "home" ? (
+            <LazyGuestHomeView />
+          ) : view === "foods" ? (
             <LazyFoodsPage guestMode />
-          </Suspense>
-        ) : view === "workouts" ? (
-          <GuestWorkoutsView />
-        ) : (
-          <GuestPreviewSection view={view} />
-        )}
+          ) : view === "workouts" ? (
+            <LazyGuestWorkoutsView />
+          ) : (
+            <LazyGuestPreviewSection view={view} />
+          )}
+        </Suspense>
       </AppShell>
     );
   }
