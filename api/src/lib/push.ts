@@ -3,8 +3,11 @@
  * Never logs or exposes subscription keys/endpoints or VAPID private keys.
  */
 
-import * as webpushModule from "web-push";
 import type { AppEnv } from "../env.js";
+
+type WebPushModule = typeof import("web-push");
+const loadWebPush = () =>
+  new Function('return import("web-push")')() as Promise<WebPushModule>;
 
 export interface PushSubscriptionTarget {
   id: string;
@@ -41,24 +44,31 @@ export function createWebPushProvider(env: AppEnv): WebPushProvider {
   const privateKey = env.VAPID_PRIVATE_KEY?.trim() || null;
   const subject = env.VAPID_SUBJECT?.trim() || "mailto:admin@example.com";
 
-  const wp =
-    (webpushModule as unknown as { default?: typeof webpushModule }).default ??
-    webpushModule;
-
   let configured = Boolean(publicKey && privateKey);
-  if (configured && publicKey && privateKey && env.NODE_ENV !== "test") {
-    try {
-      wp.setVapidDetails(subject, publicKey, privateKey);
-    } catch {
-      configured = false;
+  let vapidInitialized = false;
+
+  async function getWebPush(): Promise<WebPushModule | null> {
+    if (!configured || !publicKey || !privateKey) return null;
+    const mod = await loadWebPush();
+    const wp = (mod as unknown as { default?: WebPushModule }).default ?? mod;
+    if (!vapidInitialized && env.NODE_ENV !== "test") {
+      try {
+        wp.setVapidDetails(subject, publicKey, privateKey);
+        vapidInitialized = true;
+      } catch {
+        configured = false;
+        return null;
+      }
     }
+    return wp;
   }
 
   return {
     isConfigured: () => configured,
     getPublicKey: () => publicKey,
     async send(subscription, payload) {
-      if (!configured) {
+      const wp = await getWebPush();
+      if (!wp) {
         return {
           ok: false,
           permanent: false,

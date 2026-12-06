@@ -1,10 +1,19 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
+type JoseModule = typeof import("jose");
+const loadJose = () =>
+  new Function('return import("jose")')() as Promise<JoseModule>;
 
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
-const GOOGLE_JWKS = createRemoteJWKSet(
-  new URL("https://www.googleapis.com/oauth2/v3/certs")
-);
+const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
+
+let cachedGoogleJwks: ReturnType<JoseModule["createRemoteJWKSet"]> | null = null;
+
+function getGoogleJwks(jose: JoseModule) {
+  if (!cachedGoogleJwks) {
+    cachedGoogleJwks = jose.createRemoteJWKSet(new URL(GOOGLE_JWKS_URL));
+  }
+  return cachedGoogleJwks;
+}
 
 export interface GoogleUserClaims {
   sub: string;
@@ -78,7 +87,8 @@ export const googleOidcProvider: OidcProvider = {
       throw new Error("Google token response did not include an id_token");
     }
 
-    const { payload } = await jwtVerify(tokenJson.id_token, GOOGLE_JWKS, {
+    const jose = await loadJose();
+    const { payload } = await jose.jwtVerify(tokenJson.id_token, getGoogleJwks(jose), {
       issuer: ["https://accounts.google.com", "accounts.google.com"],
       audience: clientId,
     });
