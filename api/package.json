@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "tsx src/server.ts",
     "build": "prisma generate && tsc",
+    "vercel-build": "prisma generate && tsc",
+    "prisma:generate": "prisma generate",
     "start": "node dist/src/server.js",
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",

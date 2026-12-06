@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { validateEnv } from "../src/env.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { getEnv, getEnvWarnings, resetEnvCache, validateEnv } from "../src/env.js";
 
 const validEnv = {
   NODE_ENV: "test",
@@ -20,6 +20,20 @@ describe("validateEnv", () => {
     expect(parsed.NODE_ENV).toBe("test");
   });
 
+  it("strips accidental quotes, whitespace, empty optionals, and normalizes bare APP_URL", () => {
+    const parsed = validateEnv({
+      ...validEnv,
+      DATABASE_URL: `  "${validEnv.DATABASE_URL}"  `,
+      DIRECT_URL: "   ",
+      APP_URL: "dinachari-ccm.vercel.app/",
+      AI_DAILY_USER_LIMIT: "",
+    });
+    expect(parsed.DATABASE_URL).toBe(validEnv.DATABASE_URL);
+    expect(parsed.DIRECT_URL).toBeUndefined();
+    expect(parsed.APP_URL).toBe("https://dinachari-ccm.vercel.app");
+    expect(parsed.AI_DAILY_USER_LIMIT).toBeUndefined();
+  });
+
   it("fails fast with a clear message when required variables are missing or invalid", () => {
     expect(() =>
       validateEnv({
@@ -27,5 +41,33 @@ describe("validateEnv", () => {
         SESSION_SECRET: "too-short",
       })
     ).toThrowError(/Invalid environment configuration/);
+  });
+});
+
+describe("getEnv resilience", () => {
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    resetEnvCache();
+  });
+
+  it("never throws synchronously even when Vercel env vars are partially malformed", () => {
+    process.env = {
+      ...originalEnv,
+      NODE_ENV: "production",
+      DATABASE_URL: "not-a-valid-url",
+      DIRECT_URL: "also-not-a-url",
+      SESSION_SECRET: "short",
+      APP_URL: "not valid url with spaces",
+      AI_DAILY_USER_LIMIT: "0",
+    };
+    resetEnvCache();
+
+    const env = getEnv();
+    expect(env.NODE_ENV).toBe("production");
+    expect(env.SESSION_SECRET.length).toBeGreaterThanOrEqual(32);
+    expect(env.APP_URL).toMatch(/^http/);
+    expect(getEnvWarnings().length).toBeGreaterThan(0);
   });
 });

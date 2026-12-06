@@ -352,15 +352,19 @@ function LandingPage() {
 }
 
 function OnboardingRoute() {
+  const { tr } = useI18n();
   const [status, setStatus] = useState<
     "loading" | "ready" | "guest" | "unauthenticated" | "error"
-  >("loading");
+  >(() => (isGuestMode() ? "guest" : "loading"));
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setStatus("loading");
+    const guestActive = isGuestMode();
+    if (!guestActive) {
+      setStatus("loading");
+    }
     setErrorMessage(null);
     try {
       const me = await fetchMe();
@@ -374,11 +378,11 @@ function OnboardingRoute() {
       }
       setStatus("ready");
     } catch (err) {
+      if (isGuestMode()) {
+        setStatus("guest");
+        return;
+      }
       if (err instanceof ApiError && err.status === 401) {
-        if (isGuestMode()) {
-          setStatus("guest");
-          return;
-        }
         setStatus("unauthenticated");
         return;
       }
@@ -417,9 +421,20 @@ function OnboardingRoute() {
       <main className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] px-5">
         <Card className="w-full max-w-sm text-center">
           <p className="text-sm text-[var(--danger)]">{errorMessage ?? "Something went wrong."}</p>
-          <Button className="mt-4" onClick={() => void load()}>
-            Try again
-          </Button>
+          <div className="mt-4 flex flex-col gap-2">
+            <Button onClick={() => void load()}>
+              {tr("Try again", "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ", "फिर से कोशिश करें")}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                enterGuestMode();
+                setStatus("guest");
+              }}
+            >
+              {tr("Continue as Guest", "ಅತಿಥಿಯಾಗಿ ಮುಂದುವರಿಯಿರಿ", "अतिथि के रूप में जारी रखें")}
+            </Button>
+          </div>
         </Card>
       </main>
     );
@@ -446,17 +461,21 @@ function OnboardingRoute() {
 }
 
 function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" | "workouts" | "supplements" | "pantry" | "foods" | "insights" | "settings" }) {
+  const { tr } = useI18n();
   const navigate = useNavigate();
   const [status, setStatus] = useState<
     "loading" | "ready" | "guest" | "unauthenticated" | "error"
-  >("loading");
+  >(() => (isGuestMode() ? "guest" : "loading"));
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const loadSession = useCallback(async () => {
-    setStatus("loading");
+    const guestActive = isGuestMode();
+    if (!guestActive) {
+      setStatus("loading");
+    }
     setErrorMessage(null);
     try {
       const data = await fetchMe();
@@ -465,11 +484,11 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" |
       setProfile(data.profile);
       setStatus("ready");
     } catch (err) {
+      if (isGuestMode()) {
+        setStatus("guest");
+        return;
+      }
       if (err instanceof ApiError && err.status === 401) {
-        if (isGuestMode()) {
-          setStatus("guest");
-          return;
-        }
         setStatus("unauthenticated");
         return;
       }
@@ -530,9 +549,20 @@ function AuthenticatedShellRoute({ view }: { view: "home" | "meals" | "health" |
       <main className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] px-5">
         <Card className="w-full max-w-sm text-center">
           <p className="text-sm text-[var(--danger)]">{errorMessage ?? "Something went wrong."}</p>
-          <Button className="mt-4" onClick={() => void loadSession()}>
-            Try again
-          </Button>
+          <div className="mt-4 flex flex-col gap-2">
+            <Button onClick={() => void loadSession()}>
+              {tr("Try again", "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ", "फिर से कोशिश करें")}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                enterGuestMode();
+                setStatus("guest");
+              }}
+            >
+              {tr("Explore as Guest", "ಅತಿಥಿಯಾಗಿ ಅನ್ವೇಷಿಸಿ", "अतिथि के रूप में देखें")}
+            </Button>
+          </div>
         </Card>
       </main>
     );

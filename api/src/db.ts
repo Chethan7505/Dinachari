@@ -24,7 +24,14 @@ export function getPrismaClient(): PrismaClient {
       return switchToMockDb();
     }
     try {
+      const rawUrl = process.env.DATABASE_URL?.trim() ?? "";
+      const cleanedUrl =
+        (rawUrl.startsWith('"') && rawUrl.endsWith('"')) ||
+        (rawUrl.startsWith("'") && rawUrl.endsWith("'"))
+          ? rawUrl.slice(1, -1).trim()
+          : rawUrl;
       globalForPrisma.prisma = new PrismaClient({
+        ...(cleanedUrl ? { datasources: { db: { url: cleanedUrl } } } : {}),
         log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
       });
       globalForPrisma.usingMockDb = false;

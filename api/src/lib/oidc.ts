@@ -2,6 +2,12 @@ type JoseModule = typeof import("jose");
 const loadJose = () =>
   new Function('return import("jose")')() as Promise<JoseModule>;
 
+// Ensure static file tracers (e.g., Vercel NFT) include "jose" in the serverless bundle
+// without executing require("jose") at runtime in CommonJS.
+if (process.env.__NFT_TRACE_NEVER__ === "1") {
+  void import("jose");
+}
+
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";

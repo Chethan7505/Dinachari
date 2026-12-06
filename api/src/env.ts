@@ -35,8 +35,61 @@ export const envSchema = z.object({
 
 export type AppEnv = z.infer<typeof envSchema>;
 
+function cleanEnvValue(value: string | undefined): string | undefined {
+  if (typeof value !== "string") return undefined;
+  let trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function normalizeAppUrl(
+  rawAppUrl: string | undefined,
+  rawVercelUrl: string | undefined
+): string | undefined {
+  const cleaned = cleanEnvValue(rawAppUrl);
+  if (cleaned) {
+    if (!/^https?:\/\//i.test(cleaned) && /^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(cleaned)) {
+      return `https://${cleaned}`;
+    }
+    return cleaned;
+  }
+  const vercelUrl = cleanEnvValue(rawVercelUrl);
+  if (vercelUrl) {
+    return /^https?:\/\//i.test(vercelUrl) ? vercelUrl : `https://${vercelUrl}`;
+  }
+  return undefined;
+}
+
+function sanitizeRawEnv(
+  rawEnv: Record<string, string | undefined>
+): Record<string, string | undefined> {
+  return {
+    NODE_ENV: cleanEnvValue(rawEnv.NODE_ENV),
+    API_PORT: cleanEnvValue(rawEnv.API_PORT),
+    DATABASE_URL: cleanEnvValue(rawEnv.DATABASE_URL),
+    DIRECT_URL: cleanEnvValue(rawEnv.DIRECT_URL),
+    GOOGLE_CLIENT_ID: cleanEnvValue(rawEnv.GOOGLE_CLIENT_ID),
+    GOOGLE_CLIENT_SECRET: cleanEnvValue(rawEnv.GOOGLE_CLIENT_SECRET),
+    SESSION_SECRET: cleanEnvValue(rawEnv.SESSION_SECRET),
+    APP_URL: normalizeAppUrl(rawEnv.APP_URL, rawEnv.VERCEL_URL),
+    VAPID_PUBLIC_KEY: cleanEnvValue(rawEnv.VAPID_PUBLIC_KEY),
+    VAPID_PRIVATE_KEY: cleanEnvValue(rawEnv.VAPID_PRIVATE_KEY),
+    VAPID_SUBJECT: cleanEnvValue(rawEnv.VAPID_SUBJECT),
+    CRON_SECRET: cleanEnvValue(rawEnv.CRON_SECRET),
+    GROQ_API_KEY: cleanEnvValue(rawEnv.GROQ_API_KEY),
+    GROQ_TEXT_MODEL: cleanEnvValue(rawEnv.GROQ_TEXT_MODEL),
+    GROQ_VISION_MODEL: cleanEnvValue(rawEnv.GROQ_VISION_MODEL),
+    AI_DAILY_USER_LIMIT: cleanEnvValue(rawEnv.AI_DAILY_USER_LIMIT),
+  };
+}
+
 export function validateEnv(rawEnv: Record<string, string | undefined>): AppEnv {
-  const parsed = envSchema.safeParse(rawEnv);
+  const parsed = envSchema.safeParse(sanitizeRawEnv(rawEnv));
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((issue) => `  - ${issue.path.join(".") || "env"}: ${issue.message}`)
@@ -56,7 +109,7 @@ function isPlaceholderValue(value: string): boolean {
 export function isDatabaseConfigured(
   rawEnv: Record<string, string | undefined> = process.env
 ): boolean {
-  const url = rawEnv.DATABASE_URL?.trim();
+  const url = cleanEnvValue(rawEnv.DATABASE_URL);
   if (!url || isPlaceholderValue(url)) return false;
   try {
     new URL(url);
@@ -69,48 +122,98 @@ export function isDatabaseConfigured(
 export function isGoogleOAuthConfigured(
   rawEnv: Record<string, string | undefined> = process.env
 ): boolean {
-  const id = rawEnv.GOOGLE_CLIENT_ID?.trim();
-  const secret = rawEnv.GOOGLE_CLIENT_SECRET?.trim();
+  const id = cleanEnvValue(rawEnv.GOOGLE_CLIENT_ID);
+  const secret = cleanEnvValue(rawEnv.GOOGLE_CLIENT_SECRET);
   return Boolean(id && secret && !isPlaceholderValue(id) && !isPlaceholderValue(secret));
 }
 
+function isValidUrl(value: string | undefined): value is string {
+  if (!value) return false;
+  try {
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 let cachedEnv: AppEnv | null = null;
+let cachedEnvWarnings: string[] = [];
+
+export function resetEnvCache(): void {
+  cachedEnv = null;
+  cachedEnvWarnings = [];
+}
+
+export function getEnvWarnings(): string[] {
+  return [...cachedEnvWarnings];
+}
 
 export function getEnv(): AppEnv {
   if (!cachedEnv) {
-    const parsed = envSchema.safeParse(process.env);
+    const sanitized = sanitizeRawEnv(process.env);
+    const parsed = envSchema.safeParse(sanitized);
     if (parsed.success) {
       cachedEnv = parsed.data;
+      cachedEnvWarnings = [];
     } else {
-      const port =
-        process.env.API_PORT ||
-        (process.env.NODE_ENV === "production" ? process.env.PORT : undefined) ||
+      cachedEnvWarnings = parsed.error.issues.map(
+        (issue) => `${issue.path.join(".") || "env"}: ${issue.message}`
+      );
+      const rawPort =
+        sanitized.API_PORT ||
+        (sanitized.NODE_ENV === "production" ? cleanEnvValue(process.env.PORT) : undefined) ||
         "3000";
+      const parsedPort = Number(rawPort);
+      const safePort =
+        Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+          ? String(parsedPort)
+          : "3000";
+
+      const safeNodeEnv =
+        sanitized.NODE_ENV === "production" ||
+        sanitized.NODE_ENV === "development" ||
+        sanitized.NODE_ENV === "test"
+          ? sanitized.NODE_ENV
+          : "development";
+
+      const safeSessionSecret =
+        sanitized.SESSION_SECRET && sanitized.SESSION_SECRET.length >= 32
+          ? sanitized.SESSION_SECRET
+          : "dinachari-local-preview-session-secret-0123456789";
+
+      const parsedAiLimit = sanitized.AI_DAILY_USER_LIMIT
+        ? Number(sanitized.AI_DAILY_USER_LIMIT)
+        : NaN;
+      const safeAiLimit =
+        Number.isInteger(parsedAiLimit) && parsedAiLimit >= 1 && parsedAiLimit <= 200
+          ? String(parsedAiLimit)
+          : undefined;
+
       const fallbackEnv: Record<string, string | undefined> = {
-        NODE_ENV: process.env.NODE_ENV || "development",
-        API_PORT: port,
-        DATABASE_URL:
-          process.env.DATABASE_URL ||
-          "postgresql://mock:mock@localhost:5432/dinachari_mock",
-        DIRECT_URL: process.env.DIRECT_URL || undefined,
-        GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || "local-preview-client-id",
-        GOOGLE_CLIENT_SECRET:
-          process.env.GOOGLE_CLIENT_SECRET || "local-preview-client-secret",
-        SESSION_SECRET:
-          process.env.SESSION_SECRET ||
-          "dinachari-local-preview-session-secret-0123456789",
-        APP_URL: process.env.APP_URL || `http://localhost:${port}`,
-        VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY || undefined,
-        VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY || undefined,
-        VAPID_SUBJECT: process.env.VAPID_SUBJECT || undefined,
-        CRON_SECRET: process.env.CRON_SECRET || undefined,
-        GROQ_API_KEY: process.env.GROQ_API_KEY || undefined,
-        GROQ_TEXT_MODEL: process.env.GROQ_TEXT_MODEL || undefined,
-        GROQ_VISION_MODEL: process.env.GROQ_VISION_MODEL || undefined,
-        AI_DAILY_USER_LIMIT: process.env.AI_DAILY_USER_LIMIT || undefined,
+        NODE_ENV: safeNodeEnv,
+        API_PORT: safePort,
+        DATABASE_URL: isValidUrl(sanitized.DATABASE_URL)
+          ? sanitized.DATABASE_URL
+          : "postgresql://mock:mock@localhost:5432/dinachari_mock",
+        DIRECT_URL: isValidUrl(sanitized.DIRECT_URL) ? sanitized.DIRECT_URL : undefined,
+        GOOGLE_CLIENT_ID: sanitized.GOOGLE_CLIENT_ID || "local-preview-client-id",
+        GOOGLE_CLIENT_SECRET: sanitized.GOOGLE_CLIENT_SECRET || "local-preview-client-secret",
+        SESSION_SECRET: safeSessionSecret,
+        APP_URL: isValidUrl(sanitized.APP_URL)
+          ? sanitized.APP_URL
+          : `http://localhost:${safePort}`,
+        VAPID_PUBLIC_KEY: sanitized.VAPID_PUBLIC_KEY,
+        VAPID_PRIVATE_KEY: sanitized.VAPID_PRIVATE_KEY,
+        VAPID_SUBJECT: sanitized.VAPID_SUBJECT,
+        CRON_SECRET: sanitized.CRON_SECRET,
+        GROQ_API_KEY: sanitized.GROQ_API_KEY,
+        GROQ_TEXT_MODEL: sanitized.GROQ_TEXT_MODEL,
+        GROQ_VISION_MODEL: sanitized.GROQ_VISION_MODEL,
+        AI_DAILY_USER_LIMIT: safeAiLimit,
       };
       console.warn(
-        "[AI Studio] Environment variables not fully configured — using local preview defaults."
+        `[Dinachari] Environment variables incomplete or malformed (${cachedEnvWarnings.join("; ")}) — using safe defaults for missing/invalid fields.`
       );
       cachedEnv = validateEnv(fallbackEnv);
     }

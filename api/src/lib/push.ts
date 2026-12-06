@@ -9,6 +9,12 @@ type WebPushModule = typeof import("web-push");
 const loadWebPush = () =>
   new Function('return import("web-push")')() as Promise<WebPushModule>;
 
+// Ensure static file tracers (e.g., Vercel NFT) include "web-push" in the serverless bundle
+// without executing require("web-push") at runtime in CommonJS.
+if (process.env.__NFT_TRACE_NEVER__ === "1") {
+  void import("web-push");
+}
+
 export interface PushSubscriptionTarget {
   id: string;
   endpoint: string;

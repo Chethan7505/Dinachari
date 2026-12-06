@@ -1,17 +1,43 @@
-import express from "express";
+import type { PrismaClient } from "@prisma/client";
+import express, { type Express } from "express";
 import { createApp } from "./src/app.js";
 import { assertNonBypassRlsRole, getPrismaClient, isUsingMockDb } from "./src/db.js";
-import { getEnv } from "./src/env.js";
+import { getEnv, getEnvWarnings, type AppEnv } from "./src/env.js";
+import { AppError, errorHandler } from "./src/lib/errors.js";
 
-const env = getEnv();
-const db = getPrismaClient();
-const innerApp = createApp({ env, db });
+interface BootState {
+  env: AppEnv;
+  db: PrismaClient;
+  innerApp: Express;
+}
 
-let roleVerified = isUsingMockDb();
+let bootState: BootState | null = null;
+let bootError: Error | null = null;
+let roleVerified = false;
 let inFlightRoleCheck: Promise<void> | null = null;
 
-async function ensureRlsRoleVerified(): Promise<void> {
-  if (roleVerified) return;
+function ensureBooted(): BootState {
+  if (bootState) return bootState;
+  if (bootError) throw bootError;
+  try {
+    const env = getEnv();
+    const db = getPrismaClient();
+    const innerApp = createApp({ env, db });
+    roleVerified = isUsingMockDb();
+    bootState = { env, db, innerApp };
+    return bootState;
+  } catch (err) {
+    bootError = err instanceof Error ? err : new Error(String(err));
+    console.error("[Dinachari] Serverless boot failed:", bootError.message);
+    throw bootError;
+  }
+}
+
+async function ensureRlsRoleVerified(db: PrismaClient): Promise<void> {
+  if (roleVerified || isUsingMockDb()) {
+    roleVerified = true;
+    return;
+  }
   if (!inFlightRoleCheck) {
     inFlightRoleCheck = assertNonBypassRlsRole(db)
       .then(() => {
@@ -24,19 +50,97 @@ async function ensureRlsRoleVerified(): Promise<void> {
   await inFlightRoleCheck;
 }
 
+// Eagerly initialize outside request handlers (satisfies express-rate-limit startup check),
+// while catching any unexpected boot error so the serverless function never crashes on load.
+try {
+  ensureBooted();
+} catch {
+  // Error is recorded in bootError and surfaced cleanly as JSON on incoming requests.
+}
+
 const app = express();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
-app.use(async (_req, _res, next) => {
+// Health endpoint reports live DB connectivity and RLS role status without crashing the function.
+app.get("/api/health", async (_req, res) => {
   try {
-    await ensureRlsRoleVerified();
-    next();
+    const { db } = ensureBooted();
+    const warnings = getEnvWarnings();
+    if (isUsingMockDb()) {
+      res.json({
+        ok: true,
+        status: "ok",
+        db: "mock",
+        ...(warnings.length > 0 ? { envWarnings: warnings } : {}),
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
+    await db.$queryRaw`SELECT 1`;
+    await ensureRlsRoleVerified(db);
+
+    res.json({
+      ok: true,
+      status: "ok",
+      db: "connected",
+      ...(warnings.length > 0 ? { envWarnings: warnings } : {}),
+      timestamp: new Date().toISOString(),
+    });
   } catch (err) {
-    next(err);
+    const message = err instanceof Error ? err.message : "Health check failed";
+    console.error("[Dinachari] /api/health check failed:", message);
+    const isRlsError = /Row Level Security|BYPASSRLS|SUPERUSER/i.test(message);
+    res.status(503).json({
+      ok: false,
+      status: "error",
+      db: "error",
+      code: isRlsError ? "DB_ROLE_UNSAFE" : "DB_UNAVAILABLE",
+      message: isRlsError
+        ? message
+        : "Database connection failed. Check DATABASE_URL and Prisma deployment configuration.",
+      timestamp: new Date().toISOString(),
+    });
   }
 });
 
-app.use(innerApp);
+app.use(async (req, res, next) => {
+  let state: BootState;
+  try {
+    state = ensureBooted();
+  } catch (err) {
+    next(
+      new AppError(
+        503,
+        "STARTUP_ERROR",
+        err instanceof Error ? err.message : "Server initialization failed"
+      )
+    );
+    return;
+  }
+
+  try {
+    await ensureRlsRoleVerified(state.db);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Database role verification failed";
+    console.error("[Dinachari] RLS/DB check failed:", message);
+    const isRlsError = /Row Level Security|BYPASSRLS|SUPERUSER/i.test(message);
+    next(
+      new AppError(
+        503,
+        isRlsError ? "DB_ROLE_UNSAFE" : "DB_UNAVAILABLE",
+        isRlsError
+          ? message
+          : "Database connection unavailable. Please verify DATABASE_URL and Neon database status."
+      )
+    );
+    return;
+  }
+
+  state.innerApp(req, res, next);
+});
+
+app.use(errorHandler);
 
 export default app;

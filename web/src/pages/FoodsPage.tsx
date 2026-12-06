@@ -34,6 +34,7 @@ import {
   type FoodPrepType,
 } from "../lib/api";
 import { parseDecimalInput } from "../lib/format";
+import { filterGuestFallbackFoods } from "../lib/guestFoodsFallback";
 import { useI18n } from "../lib/i18n";
 
 interface BrowserSpeechRecognition {
@@ -199,7 +200,17 @@ export function FoodsPage({ guestMode = false }: { guestMode?: boolean }) {
           });
       setFoods(res.foods);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load foods");
+      if (guestMode) {
+        setFoods(
+          filterGuestFallbackFoods({
+            q: query.trim() || undefined,
+            category: category === "ALL" ? undefined : category,
+            prepType: prepFilter === "ALL" ? undefined : prepFilter,
+          })
+        );
+      } else {
+        setError(err instanceof Error ? err.message : "Could not load foods");
+      }
     } finally {
       setLoading(false);
     }
